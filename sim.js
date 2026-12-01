@@ -6,6 +6,7 @@
 // =====================================================================
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/+esm';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=4';
 
 await RAPIER.init();
 
@@ -84,7 +85,7 @@ const C = (hex) => new THREE.Color(hex);
 // Çizim malzemeleri ana iş parçacığında; burada yalnızca adları var
 const MAT = {}, UNIT = null;
 const GEO = { col: null, beam: null, slab: null };
-const STATIC_TYPES = ['col', 'beam', 'slab', 'brick', 'stucco', 'metal', 'glass', 'deco'];
+const STATIC_TYPES = ['col', 'beam', 'slab', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASSC = new THREE.Color(0xdff0ff), FIRE = new THREE.Color(0xff6a1a), SMOKE = new THREE.Color(0x3a3634);
@@ -93,19 +94,14 @@ const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASS
 // Fizik dünyası + arazi
 // =====================================================================
 // Gerçek Hollywood haritası (OpenStreetMap verisinden üretilmiş city.json)
-const CITY = await (await fetch(new URL('./city.json', import.meta.url))).json();
+const MAP = mapFromUrl(import.meta.url);
+const CITY = await (await fetch(new URL('./' + mapFile(MAP), import.meta.url))).json();
+const TERR = makeTerrain(CITY);
+const terrainH = TERR.terrainH;
 const CB = CITY.bounds;
 const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
 world.timestep = 1 / 60;
 
-function terrainH(x, z) {
-  const sm = THREE.MathUtils.smoothstep;
-  const north = CB.minZ - z;                                  // şehrin kuzeyindeki Hollywood tepeleri
-  let h = sm(north, 40, 280) * (75 + 30 * Math.sin(x * 0.004 + 0.4) + 18 * Math.sin(x * 0.011 + 1.3) + 8 * Math.sin(x * 0.03 + z * 0.02));
-  const ox = Math.max(CB.minX - x, x - CB.maxX, 0), oz = Math.max(z - CB.maxZ, 0);
-  h += sm(Math.max(ox, oz), 40, 400) * (6 + 5 * Math.sin(x * 0.01) * Math.cos(z * 0.012));
-  return h;
-}
 const HN = 220, HSIZE = 3600;
 let groundHandle = -1;
 {
@@ -261,6 +257,12 @@ const cells = new Map();
 const newMeshes = [], deadMeshes = [];
 function cellOf(B) {
   if (B.cell) return B.cell;
+  if (B.spec.bridge) {   // köprünün kendi hücresi (tüm uzunluğu kapsayan sınır küresi)
+    const br = B.spec.bridge, c = { key: 'kopru', cx: (br.a[0] + br.b[0]) / 2, cz: (br.a[1] + br.b[1]) / 2, sm: {}, nb: 0, maxY: B.maxY,
+      rad: Math.hypot(br.a[0] - br.b[0], br.a[1] - br.b[1]) / 2 + 60 };
+    cells.set(c.key, c);
+    return (B.cell = c);
+  }
   const ix = Math.floor(B.cx / CELL), iz = Math.floor(B.cz / CELL), key = ix + ',' + iz;
   let c = cells.get(key);
   if (!c) { c = { key, cx: (ix + 0.5) * CELL, cz: (iz + 0.5) * CELL, sm: {}, nb: 0, maxY: 20 }; cells.set(key, c); }
@@ -268,7 +270,7 @@ function cellOf(B) {
   return (B.cell = c);
 }
 function cellInfo(c, t) {
-  const r = Math.hypot(CELL * 0.71 + 45, c.maxY / 2 + 30);
+  const r = c.rad ? Math.hypot(c.rad, c.maxY / 2 + 20) : Math.hypot(CELL * 0.71 + 45, c.maxY / 2 + 30);
   return { role: 'static', type: t, cell: c.key, bs: [c.cx, c.maxY / 2, c.cz, r] };
 }
 function disposeMesh(mesh) { allMeshes[mesh.id] = null; deadMeshes.push(mesh.id); mesh.dm.clear(); mesh.dc.clear(); }
@@ -321,6 +323,10 @@ const STYLE = {
   store:   { m: 'stucco', cols: 3, rows: [0.14, 0.62, 0.24], win: (c, r) => r === 1, gap: [0.996, 0.996], awning: true, sign: true },
   lobby:   { m: 'metal', cols: 2, rows: [0.08, 0.92], win: (c, r) => r === 1, gap: [0.995, 0.995], mullion: true },
   parapet: { m: 'stucco', cols: 2, rows: [1], win: () => false, gap: [0.996, 0.996], cornice: true },
+  // İstanbul apartmanları: denizlikli pencereler, sütun sütun balkonlar
+  istA: { m: 'stucco', cols: 3, rows: [0.3, 0.5, 0.2], win: (c, r) => c === 1 && r === 1, gap: [0.996, 0.996], sill: true, balcony: true },
+  istB: { m: 'stucco', cols: 5, rows: [0.28, 0.52, 0.2], win: (c, r) => (c === 1 || c === 3) && r === 1, gap: [0.996, 0.996], sill: true, balcony: true },
+  istC: { m: 'brick', cols: 3, rows: [0.3, 0.5, 0.2], win: (c, r) => c === 1 && r === 1, gap: [0.97, 0.95], sill: true, balcony: true },
   // simgesel yapılar
   capitol: { m: 'stucco', cols: 2, rows: [0.3, 0.7], win: (c, r) => r === 1, gap: [0.996, 0.996], louver: true, vfin: true },
   capitolLobby: { m: 'metal', cols: 2, rows: [0.1, 0.9], win: (c, r) => r === 1, gap: [0.995, 0.995], mullion: true, louver: true },
@@ -361,7 +367,7 @@ function constructBuilding(B) {
   const beamHalf = new THREE.Vector3(PW / 2, BEAMH / 2, BEAMW / 2);
   const slabHalf = new THREE.Vector3((S - BEAMW) / 2, SLABT / 2, (S - BEAMW) / 2);
 
-  if (!spec.round) {
+  if (!spec.round && !spec.bridge) {
   for (let j = 0; j < ny; j++) {
     const [i0, i1, k0, k1] = foot[j];
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
@@ -389,7 +395,7 @@ function constructBuilding(B) {
       e.slot = addInst(B, 'slab', pos, IDQ, null, slabColor());
       for (const b of [bx.get(K(i, k, L)), bx.get(K(i, k + 1, L)), bz.get(K(i, k, L)), bz.get(K(i + 1, k, L))]) link(e, b);
       const isRoof = L === ny || !(i >= foot[L][0] && i < foot[L][1] && k >= foot[L][2] && k < foot[L][3]);
-      if (isRoof && rng() < spec.roofGear) { // çatı ekipmanı
+      if (isRoof && !spec.roof && rng() < spec.roofGear) { // çatı ekipmanı
         const s = new THREE.Vector3(1.4 + rng(), 0.9 + rng() * 0.6, 1.1 + rng() * 0.6);
         const dp = pos.clone().add(new THREE.Vector3(rnd(0.8), SLABT / 2 + s.y / 2, rnd(0.8)));
         e.decos.push({ m: 'metal', slot: addInst(B, 'metal', dp, IDQ, s, C(0x8d9196)) });
@@ -427,6 +433,10 @@ function constructBuilding(B) {
       const gp = new THREE.Vector3((wmin.x + wmax.x) / 2, (wmin.y + wmax.y) / 2, 0).applyQuaternion(quat).add(pos);
       const size = new THREE.Vector3(gw, gh, 0.06);
       e.glass = { pos: gp, size, slot: addInst(B, 'glass', gp, quat, size, B.colors.glass), alive: true, col: null };
+      if (st.sill) {   // pencere denizliği
+        const sp = new THREE.Vector3((wmin.x + wmax.x) / 2, wmin.y - 0.06, out * 0.14).applyQuaternion(quat).add(pos);
+        e.decos.push({ m: 'stucco', slot: addInst(B, 'stucco', sp, quat, new THREE.Vector3(gw + 0.3, 0.12, 0.34), B.colors.trim) });
+      }
       if (st.mullion) {
         const mp = new THREE.Vector3((wmin.x + wmax.x) / 2, (wmin.y + wmax.y) / 2, out * 0.06).applyQuaternion(quat).add(pos);
         e.decos.push({ m: 'metal', slot: addInst(B, 'metal', mp, quat, new THREE.Vector3(0.08, gh, 0.12), B.colors.metal) });
@@ -444,6 +454,15 @@ function constructBuilding(B) {
     if (st.cornice) {
       const cp = new THREE.Vector3(0, h / 2 + 0.12, out * 0.16).applyQuaternion(quat).add(pos);
       e.decos.push({ m: 'stucco', slot: addInst(B, 'stucco', cp, quat, new THREE.Vector3(pw + COLW + 0.02, 0.24, 0.62), B.colors.trim) });
+    }
+    if (st.balcony && j >= 1 && j < ny && spec.balc) {   // balkon: aynı sütunda her katta (konuma göre belirlenir)
+      const hv = Math.abs(Math.sin(Math.round(pos.x * 3) * 12.9898 + Math.round(pos.z * 3) * 78.233) * 43758.5453) % 1;
+      if (hv < spec.balc) {
+        const L = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(quat).add(pos), rail = C(0x2b2c2e);
+        e.decos.push({ m: 'deco', slot: addInst(B, 'deco', L(0, -h / 2 + 0.05, out * 0.68), quat, new THREE.Vector3(pw * 0.94, 0.16, 1.3), B.colors.trim) });
+        e.decos.push({ m: 'metal', slot: addInst(B, 'metal', L(0, -h / 2 + 0.6, out * 1.3), quat, new THREE.Vector3(pw * 0.94, 0.95, 0.05), rail) });
+        for (const sx of [-1, 1]) e.decos.push({ m: 'metal', slot: addInst(B, 'metal', L(sx * pw * 0.47, -h / 2 + 0.6, out * 0.7), quat, new THREE.Vector3(0.05, 0.95, 1.25), rail) });
+      }
     }
     if (st.louver) { // yatay güneşlik (plak yığını görünümü)
       const lp = new THREE.Vector3(0, h / 2 + BEAMH * 0.5, out * 0.75).applyQuaternion(quat).add(pos);
@@ -519,7 +538,117 @@ function constructBuilding(B) {
       panel(at(rO, a, j * H + CLEAR / 2), qT(a), 1, j, facadeFor(j), CLEAR, [obAll[j] && obAll[j][i], obAll[j + 1][i]].filter(Boolean), ['o', i], ['o', (i + 1) % N], chord - COLW);
     }
   }
-  if (!spec.round) {
+  // Asma köprü (Boğaziçi): kule bacakları, ana kablolar, eğik askı halatları, tabliye ve yan açıklık ayakları.
+  // Destek zinciri: zemin -> kule/ayak -> kablo -> askı -> tabliye. Askılar kesilirse tabliye parçası düşer.
+  function buildBridge() {
+    const G = bridgeGeom(spec.bridge), br = spec.bridge;
+    const W = br.width, DY = br.deckY, TH = br.towerH;
+    const qDir = qAx(UP, Math.atan2(-G.dz, G.dx)), qSide = qDir.clone().multiply(qAx(UP, Math.PI / 2));
+    const steel = C(0xdcdedb), deckC = C(0xc6c9c5), asph = C(0x303235), white = C(0xf2f2ee), conc = C(0xa9a59c);
+    const story = (y) => Math.max(0, Math.floor(y / H));
+    const colE = (pos, q, hw, hh, hd, color) => {
+      const e = makeElem(B, 'col', pos, q, new THREE.Vector3(hw, hh, hd), story(pos.y));
+      e.hp = 260;
+      e.slot = addInst(B, 'col', pos, q, new THREE.Vector3((hw * 2) / COLW, (hh * 2) / CLEAR, (hd * 2) / COLW), color);
+      return e;
+    };
+    const beamE = (pos, q, hl, hh, hd, color) => {
+      const e = makeElem(B, 'beam', pos, q, new THREE.Vector3(hl, hh, hd), story(pos.y));
+      e.slot = addInst(B, 'beam', pos, q, new THREE.Vector3((hl * 2) / PW, (hh * 2) / BEAMH, (hd * 2) / BEAMW), color);
+      return e;
+    };
+    const dec = (e, m, pos, q, scale, color) => e.decos.push({ m, slot: addInst(B, m, pos, q || IDQ, scale, color) });
+    const between = (a, b, r, color) => {   // iki nokta arasında eğik eleman (kablo / askı)
+      const d = b.clone().sub(a), len = d.length();
+      return colE(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), r, len / 2, r, color);
+    };
+    // tabliye
+    const N = Math.ceil(G.L / 12), l = G.L / N, deck = [];
+    for (let i = 0; i < N; i++) {
+      const sm = (i + 0.5) * l, e = beamE(G.P(sm, 0, DY), qDir, l / 2, 1.6, W / 2, deckC);
+      dec(e, 'deco', G.P(sm, 0, DY + 1.66), qDir, V3(l, 0.12, W - 3), asph);
+      if (i % 2) dec(e, 'deco', G.P(sm, 0, DY + 1.74), qDir, V3(l * 0.5, 0.03, 0.35), white);
+      for (const o of [-1, 1]) dec(e, 'metal', G.P(sm, o * (W / 2 - 0.3), DY + 2.2), qDir, V3(l, 1.1, 0.14), steel);
+      link(e, deck[i - 1]); deck.push(e);
+    }
+    const deckAt = (s) => deck[Math.max(0, Math.min(N - 1, Math.floor(s / l)))];
+    // kuleler (iki bacak + üç portal kirişi) ve deniz tabanına inen temel
+    const tops = [];
+    for (const ts of [G.t1, G.t2]) {
+      const legs = [];
+      for (const side of [-1, 1]) {
+        const segs = [];
+        for (let y = 0; y < TH; y += 6) {
+          const w = 3.4 - 1.4 * (y / TH);
+          const e = colE(G.P(ts, side * (W / 2 + 2), y + 3), qDir, w * 0.8, 3, w, steel);
+          link(e, segs[segs.length - 1]); segs.push(e);
+        }
+        dec(segs[0], 'stucco', G.P(ts, side * (W / 2 + 2), -5), qDir, V3(9, 10, 10), conc);
+        dec(segs[segs.length - 1], 'deco', G.P(ts, side * (W / 2 + 2), TH + 0.7), qDir, V3(1.1, 1.1, 1.1), C(0xff2a1a));   // ikaz lambası
+        legs.push(segs);
+      }
+      for (const hy of [DY - 4.5, 112, TH - 4]) {
+        const k = Math.floor(hy / 6), e = beamE(G.P(ts, 0, hy), qSide, W / 2 + 2, 2.2, 2.4, steel);
+        link(e, legs[0][k]); link(e, legs[1][k]);
+        if (hy < DY) { link(e, deckAt(ts)); link(e, deckAt(ts - l)); link(e, deckAt(ts + l)); }
+      }
+      tops.push(legs.map((g) => g[g.length - 1]));
+    }
+    // yan açıklık ayakları (zeminden tabliyeye)
+    const pierTops = [], hangers = [];
+    for (const ps of G.piers) for (const o of [-1, 1]) {
+      let prev = null;
+      for (let y = 0; y < DY - 1.6; y += 8) {
+        const h = Math.min(8, DY - 1.6 - y), e = colE(G.P(ps, o * (W / 2 - 4), y + h / 2), qDir, 1.6, h / 2, 1.6, conc);
+        link(e, prev); prev = e;
+      }
+      link(prev, deckAt(ps)); link(prev, deckAt(ps - l)); link(prev, deckAt(ps + l));
+      dec(prev, 'stucco', G.P(ps, o * (W / 2 - 4), -5), qDir, V3(5, 10, 5), conc);
+      pierTops.push({ s: ps, e: prev });
+    }
+    // ana kablolar: yan açıklıklarda düz, ana açıklıkta parabol
+    const cy = (s) => {
+      if (s < G.t1) return DY + 3 + (TH - 2 - DY - 3) * (s - G.a0) / (G.t1 - G.a0);
+      if (s > G.t2) return DY + 3 + (TH - 2 - DY - 3) * (G.a1 - s) / (G.a1 - G.t2);
+      const u = (s - (G.t1 + G.t2) / 2) / ((G.t2 - G.t1) / 2);
+      return DY + 4 + (TH - 2 - DY - 4) * u * u;
+    };
+    const pts = [];
+    for (let k = 0; k <= 8; k++) pts.push(G.a0 + ((G.t1 - G.a0) * k) / 8);
+    for (let k = 1; k <= 56; k++) pts.push(G.t1 + ((G.t2 - G.t1) * k) / 56);
+    for (let k = 1; k <= 8; k++) pts.push(G.t2 + ((G.a1 - G.t2) * k) / 8);
+    [-1, 1].forEach((side, si) => {
+      const o = side * (W / 2 + 2), segs = [];
+      for (let k = 0; k < pts.length - 1; k++) {
+        const e = between(G.P(pts[k], o, cy(pts[k])), G.P(pts[k + 1], o, cy(pts[k + 1])), 0.5, steel);
+        e.s0 = pts[k]; e.s1 = pts[k + 1];
+        link(e, segs[k - 1]); segs.push(e);
+        for (const [ti, ts] of [[0, G.t1], [1, G.t2]]) if (Math.abs(pts[k] - ts) < 1 || Math.abs(pts[k + 1] - ts) < 1) link(e, tops[ti][si]);
+      }
+      link(segs[0], deckAt(G.a0)); link(segs[segs.length - 1], deckAt(G.a1));
+      // eğik askı halatları (Boğaziçi Köprüsü'nün zikzak askıları)
+      let n = 0;
+      for (let s = G.t1 + 12; s < G.t2 - 12; s += 18, n++) {
+        const st = s + (n % 2 ? 7 : -7);
+        const top = G.P(st, o, cy(st) - 0.4), bot = G.P(s, o, DY + 1.7);
+        if (top.y - bot.y < 2) continue;
+        const e = between(bot, top, 0.14, white);
+        link(e, segs.find((c) => st >= c.s0 && st <= c.s1)); link(e, deckAt(s));
+        hangers.push({ s, e, side });
+      }
+    });
+    // her tabliye parçası en yakın askılara (ana açıklık) ya da ayaklara (yan açıklık) bağlı taşınır
+    deck.forEach((e, i) => {
+      const sm = (i + 0.5) * l;
+      if (sm > G.t1 && sm < G.t2) {
+        for (const side of [-1, 1]) {
+          const near = hangers.filter((h) => h.side === side).sort((a, b) => Math.abs(a.s - sm) - Math.abs(b.s - sm)).slice(0, 2);
+          for (const h of near) link(e, h.e);
+        }
+      } else for (const pt of pierTops.slice().sort((a, b) => Math.abs(a.s - sm) - Math.abs(b.s - sm)).slice(0, 2)) link(e, pt.e);
+    });
+  }
+  if (!spec.round && !spec.bridge) {
   for (let j = 0; j < ny; j++) {
     const [i0, i1, k0, k1] = foot[j];
     const y = j * H + CLEAR / 2;
@@ -528,7 +657,15 @@ function constructBuilding(B) {
     for (let k = k0; k < k1; k++) for (const [i, out] of [[i0, -1], [i1, 1]])
       panel(new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, out, j, facadeFor(j), CLEAR, [bz.get(K(i, k, j)), bz.get(K(i, k, j + 1))], [i, k], [i, k + 1]);
   }
-  { // çatı korkuluğu + saçak
+  if (spec.roof) { // kiremit kırma çatı: en üst kattaki orta döşemeye bağlı (o döşeme ya da bina çökerse çatı da gider)
+    const [i0, i1, k0, k1] = foot[ny - 1];
+    const w = (i1 - i0) * S + 1.1, d = (k1 - k0) * S + 1.1, h = Math.min(5.5, Math.min(w, d) * 0.3);
+    const c = new THREE.Vector3(x0 + ((i0 + i1) / 2) * S, ny * H, z0 + ((k0 + k1) / 2) * S);
+    let best = null, bd = Infinity;
+    for (const e of B.elems) if (e.type === 'slab' && e.story === ny - 1) { const dd = e.pos.distanceToSquared(c); if (dd < bd) { bd = dd; best = e; } }
+    const col = B.colors.roof || C('#b3532f');
+    if (best) best.decos.push({ m: 'roof', slot: w >= d ? addInst(B, 'roof', c, IDQ, new THREE.Vector3(w, h, d), col) : addInst(B, 'roof', c, Y90, new THREE.Vector3(d, h, w), col) });
+  } else { // çatı korkuluğu + saçak
     const [i0, i1, k0, k1] = foot[ny - 1];
     const ph = 1.1, y = ny * H + ph / 2;
     for (let i = i0; i < i1; i++) for (const [k, out] of [[k0, -1], [k1, 1]])
@@ -536,7 +673,7 @@ function constructBuilding(B) {
     for (let k = k0; k < k1; k++) for (const [i, out] of [[i0, -1], [i1, 1]])
       panel(new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, out, ny, 'parapet', ph, [bz.get(K(i, k, ny))], [i, k], [i, k + 1]);
   }
-  } else buildRound();
+  } else if (spec.round) buildRound(); else buildBridge();
   // simgesel yapı süslemeleri (her biri en yakın taşıyıcı elemana bağlanır: o eleman yıkılınca süs de gider)
   if (spec.lm && LM_DECOR[spec.lm]) {
     const deco = (e, m, pos, quat, scale, color) => { if (e) e.decos.push({ m, slot: addInst(B, m, pos, quat || IDQ, scale, color) }); };
@@ -612,6 +749,10 @@ const PAL = {
   metal: ['#2f353b', '#454c55', '#5b4a3a', '#6e747b'],
   glassTint: ['#3f5a68', '#35505e', '#5a5040', '#2f4654', '#4a6068'],
 };
+if (MAP === 'istanbul') {   // İstanbul apartmanları: pastel sıva, krem, açık gri; daha az tuğla
+  PAL.stucco = ['#e9dccb', '#d9c3a5', '#e4d2b5', '#bfc6c9', '#e8e1d6', '#d6b49a', '#cfd8d0', '#f0e6d6', '#c9b7a0', '#e3c9b5', '#d0d4d8'];
+  PAL.brick = ['#a5583f', '#8f4a36', '#b56b4e'];
+}
 function colorsFor() {
   return {
     wall: C(pick(PAL.stucco)), brick: C(pick(PAL.brick)), awning: C(pick(PAL.awning)), sign: C(pick(PAL.sign)),
@@ -651,6 +792,12 @@ function specFor(b) {
   };
   const base = { x0, z0, nx, nz, ny, kind, name: b.name, colors: colorsFor() };
   if (b.lm) return { ...base, lm: b.lm, ...LM_SPEC[b.lm](b) };
+  if (MAP === 'istanbul' && kind !== 'tower') {
+    const roof = ny <= 9 && rng() < 0.9;
+    base.colors.roof = C(pick(['#b3532f', '#a9472a', '#bd6038', '#9c4529', '#b85b3a'])).offsetHSL(0, 0, rnd(0.03));
+    return { ...base, foot: flatFoot(), facade: pick(['istA', 'istA', 'istB', 'istB', 'istC']), ground: kind === 'shop' || rng() < 0.3 ? 'store' : null,
+             roofGear: 0.2, roof, balc: 0.2 + rng() * 0.4 };
+  }
   if (kind === 'tower') return { ...base, foot: setback(3), facade: 'curtain', ground: 'lobby', roofGear: 0.35 };
   if (kind === 'deco') return { ...base, foot: setback(2), facade: 'deco', ground: 'store', roofGear: 0.2 };
   if (kind === 'shop') return { ...base, foot: flatFoot(), facade: rng() < 0.5 ? 'stucco' : 'stuccoW', ground: 'store', roofGear: 0.25 };
@@ -661,13 +808,36 @@ function specFor(b) {
 // SİMGESEL YAPILAR: gerçek konumlarında, yıkılabilir (iskelet + cephe + bağlı süslemeler).
 // Logo/marka yazısı yoktur; biçim ve renkleriyle tanınırlar.
 // =====================================================================
-const LANDMARKS = [
+// Köprü ekseni: a -> b; kuleler ortadaki ana açıklığın iki ucunda; yan açıklıklarda ayaklar
+function bridgeGeom(br) {
+  const ax = br.a[0], az = br.a[1], L = Math.hypot(br.b[0] - ax, br.b[1] - az);
+  const dx = (br.b[0] - ax) / L, dz = (br.b[1] - az) / L, sx = -dz, sz = dx;
+  const span = Math.min(br.span, L - 160), t1 = (L - span) / 2, t2 = t1 + span, a0 = 8, a1 = L - 8;
+  const piers = [a0];
+  for (let s = a0 + 50; s < t1 - 30; s += 50) piers.push(s);
+  for (let s = t2 + 50; s < a1 - 30; s += 50) piers.push(s);
+  piers.push(a1);
+  const P = (s, o, y) => new THREE.Vector3(ax + dx * s + sx * o, y, az + dz * s + sz * o);
+  return { L, dx, dz, sx, sz, t1, t2, a0, a1, piers, P };
+}
+function bridgeDist(B, px, pz) {
+  const G = B.bridgeG || (B.bridgeG = bridgeGeom(B.spec.bridge)), br = B.spec.bridge;
+  const t = Math.max(0, Math.min(G.L, (px - br.a[0]) * G.dx + (pz - br.a[1]) * G.dz));
+  return Math.hypot(px - (br.a[0] + G.dx * t), pz - (br.a[1] + G.dz * t)) - br.width / 2;
+}
+const LANDMARKS_HOLLYWOOD = [
   { lm: 'capitol', name: 'Capitol Records Building', set: { x0: 648, z0: -193, nx: 6, nz: 6, ny: 13 }, capNear: { r: 40, ny: 5 } },
   { lm: 'chinese', name: 'TCL Chinese Theatre', set: { ny: 4 }, front: 34 },
   { lm: 'elcapitan', name: 'El Capitan Theatre', set: { ny: 5 } },
   { lm: 'pantages', add: { x0: 713, z0: -46, nx: 9, nz: 7, ny: 4, kind: 'deco', name: 'Pantages Theatre' } },
   { lm: 'roosevelt', add: { x0: -800, z0: 22, nx: 8, nz: 8, ny: 12, kind: 'tower', name: 'Hollywood Roosevelt Hotel' } },
 ];
+// İstanbul: saraylar (ibadet yerleri haritaya hiç alınmaz)
+const LANDMARKS_ISTANBUL = [
+  { lm: 'palace', name: 'Beylerbeyi Sarayı', set: { ny: 3 } },
+  { lm: 'palace', name: 'Çırağan Sarayı', set: { ny: 3 } },
+];
+const LANDMARKS = MAP === 'istanbul' ? LANDMARKS_ISTANBUL : LANDMARKS_HOLLYWOOD;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const qAx = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a);
 const AX = V3(1, 0, 0), AZ = V3(0, 0, 1);
@@ -682,6 +852,7 @@ const LM_SPEC = {
   chinese: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'chinese', ground: 'chinese', roofGear: 0, colors: lmColors('#b24a35', '#d6ad5c', '#3a3530') }),
   elcapitan: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'arcade', ground: 'store', roofGear: 0, colors: lmColors('#efe5cf', '#d2ad62', '#3d4f5a') }),
   pantages: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'deco', ground: 'store', roofGear: 0, colors: lmColors('#e6dac0', '#c8a256', '#33454f') }),
+  palace: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'arcade', ground: 'arcade', roofGear: 0, colors: lmColors('#f2eee6', '#ffffff', '#3a4f5c') }),
   roosevelt: (b) => ({ foot: Array.from({ length: b.ny }, (_, j) => (j >= b.ny - 2 ? [1, b.nx - 1, 1, b.nz - 1] : [0, b.nx, 0, b.nz])), facade: 'stuccoW', ground: 'arcade', roofGear: 0, colors: lmColors('#ebdfc4', '#b4613d', '#3a4c58') }),
 };
 // Eğik saçaklı çatı katmanı (Çin tapınağı / kiremit çatı)
@@ -779,7 +950,22 @@ function loadCity() {
     CITY.buildings = CITY.buildings.filter((q) => q === b || q.lm || !(q.x0 < x1 - 0.5 && q.x0 + q.nx * S > b.x0 + 0.5 && q.z0 < z1 - 0.5 && q.z0 + q.nz * S > b.z0 + 0.5));
     if (L.capNear) for (const q of CITY.buildings) if (q !== b && Math.hypot(q.x0 + q.nx * 2 - (b.x0 + b.nx * 2), q.z0 + q.nz * 2 - (b.z0 + b.nz * 2)) < L.capNear.r) q.ny = Math.min(q.ny, L.capNear.ny);
   }
+  // köprü ayaklarının ve kulelerinin oturduğu yerdeki binaları kaldır
+  if (CITY.bridge) {
+    const G = bridgeGeom(CITY.bridge), r = CITY.bridge.width / 2 + 10;
+    const sup = [G.t1, G.t2, ...G.piers].map((s) => G.P(s, 0, 0));
+    CITY.buildings = CITY.buildings.filter((q) => !sup.some((p) => p.x > q.x0 - r && p.x < q.x0 + q.nx * S + r && p.z > q.z0 - r && p.z < q.z0 + q.nz * S + r));
+  }
   for (const b of CITY.buildings) makeBuildingRecord(specFor(b));
+  if (CITY.bridge) {
+    const br = CITY.bridge, m = br.width + 10;
+    const x0 = Math.min(br.a[0], br.b[0]) - m, z0 = Math.min(br.a[1], br.b[1]) - m;
+    const nx = Math.ceil((Math.abs(br.a[0] - br.b[0]) + 2 * m) / S), nz = Math.ceil((Math.abs(br.a[1] - br.b[1]) + 2 * m) / S), ny = Math.ceil(br.towerH / H) + 1;
+    const B = makeBuildingRecord({ x0, z0, nx, nz, ny, kind: 'bridge', lm: 'bridge', name: 'Boğaziçi Köprüsü', bridge: br,
+      foot: Array.from({ length: ny }, () => [0, nx, 0, nz]), facade: 'parapet', roofGear: 0, colors: colorsFor() });
+    B.pinned = true;
+    B.rad = 0;
+  }
   for (const B of buildings) cellOf(B);
 }
 
@@ -934,9 +1120,9 @@ function streamBuildings() {
   const chunkB = new Set();
   for (const c of chunks) chunkB.add(c.B);
   for (const B of buildings) {
-    const d = Math.hypot(B.cx - px, B.cz - pz) - B.rad;
+    const d = B.spec.bridge ? bridgeDist(B, px, pz) : Math.hypot(B.cx - px, B.cz - pz) - B.rad;
     B._d = d;
-    if (!B.built) { if (d < BUILD_R && !(B.buildFail && now - B.buildFail < 3)) cand.push(B); continue; }
+    if (!B.built) { if ((d < BUILD_R || B.spec.bridge) && !(B.buildFail && now - B.buildFail < 3)) cand.push(B); continue; }   // köprü her yerden görünür: hep kurulu
     // hasarlı binalar da uzaklaşınca fizikten çıkar (yıkık hâli korunur); yoksa çarpışma kutuları birikir
     if (B.active) { if (d > DEACT_R && !chunkB.has(B)) deactivate(B); continue; }
     if (d > UNBUILD_R) { deconstructBuilding(B); continue; }
@@ -1480,11 +1666,12 @@ function placeSign() {
 // Sorgular
 // =====================================================================
 function collect(center, r) {
-  const res = { panels: new Set(), elems: new Set(), pieces: new Set(), chunks: new Set(), props: new Set() };
+  const res = { panels: new Set(), elems: new Set(), pieces: new Set(), chunks: new Set(), props: new Set(), ships: new Set() };
   world.intersectionsWithShape(center, IDQ, new RAPIER.Ball(r), (col) => {
     const ref = colRef.get(col.handle);
     if (!ref) return true;
-    if (ref.piece) res.pieces.add(ref.piece);
+    if (ref.ship) res.ships.add(ref.ship);
+    else if (ref.piece) res.pieces.add(ref.piece);
     else if (ref.chunk) res.chunks.add(ref.chunk);
     else if (ref.prop) res.props.add(ref.prop);
     else if (ref.elem.type === 'panel') res.panels.add(ref.elem);
@@ -1503,7 +1690,9 @@ function wakeArea(center, r) {
 // =====================================================================
 // Kahraman
 // =====================================================================
-const player = { pos: new THREE.Vector3(0, 22, 0), vel: new THREE.Vector3(), yaw: -Math.PI / 2, pitch: -0.12, tilt: 0 };
+// İstanbul'da başlangıç: Ortaköy kıyısı, köprüye bakarak
+const START = MAP === 'istanbul' ? { p: [-640, 40, -265], yaw: -1.92 } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
+const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: -0.12, tilt: 0 };
 const playerBody = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(player.pos.x, player.pos.y, player.pos.z));
 const playerCol = world.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.33).setCollisionGroups(GR_PLAYER), playerBody);
 // Karakter denetleyici: kolon / kiriş / döşemeye çarpar ve kayar; duvar-cam-eşya kırılarak geçilir
@@ -1515,7 +1704,7 @@ charCtl.setApplyImpulsesToDynamicBodies(false);
 const solidForPlayer = (col) => {
   if (col.handle === groundHandle) return true;
   const ref = colRef.get(col.handle);
-  return !!(ref && ref.elem && ref.elem.type !== 'panel' && ref.elem.state === 'static');
+  return !!(ref && (ref.ship || (ref.elem && ref.elem.type !== 'panel' && ref.elem.state === 'static')));
 };
 // =====================================================================
 // Yetenekler
@@ -1538,6 +1727,7 @@ function punch() {
   for (const p of res.pieces) hitPiece(p, 40, 'punch', f, 30);
   for (const c of res.chunks) hitChunk(c, f, 12);
   for (const p of res.props) hitProp(p, 40, 'punch', new THREE.Vector3(f.x, f.y + 0.25, f.z).normalize(), 28);
+  for (const sh of res.ships) damageShip(sh, 160, center);
   areaHarmCivs(center, 2.2);
   areaThreat(center, 2.2, `Yumruğun ${RESCUE_NAME}'e isabet etti!`);
   const hitAny = res.panels.size + res.elems.size + res.pieces.size + res.chunks.size + res.props.size > 0;
@@ -1554,6 +1744,7 @@ function slam() {
   slamCd = 1.2;
   const R = 16, c = player.pos.clone();
   const res = collect(c, R);
+  for (const sh of res.ships) damageShip(sh, 450, c);
   for (const e of res.panels) hitPanel(e, c, 7.5, 'slam', null, 20);
   for (const e of res.elems) {
     const fall = Math.max(0, 1 - e.pos.distanceTo(c) / R);
@@ -1645,6 +1836,7 @@ function laserCast(o, d, seen, cut) {
     const point = o.clone().addScaledVector(d, h.toi);
     if (!first) first = point;
     if (ref.stop) { end = h.toi; break; }
+    if (ref.ship) { if (!seen.has(ref.ship)) { seen.add(ref.ship); damageShip(ref.ship, 420 * cut.dt, point); } if (cut.sparks++ < 6) spawnParticles(point, 2, SPARK, 5, 0.5, 14); continue; }
     if (ref.piece) hitPiece(ref.piece, 9999, 'heat', d, 1);
     else if (ref.prop) { if (!seen.has(ref.prop)) { seen.add(ref.prop); hitProp(ref.prop, ref.prop.type === 'car' ? 140 * cut.dt : 9999, 'heat', d, 4); } }
     else if (ref.elem.type === 'panel') {
@@ -1684,6 +1876,7 @@ function smashThrough() {
   const res = collect(player.pos.clone().addScaledVector(dir, 0.3), 0.95);
   for (const e of res.panels) hitPanel(e, player.pos, 1.2, 'smash', dir, Math.max(8, speed * 0.7));
   for (const p of res.props) if (p.state === 'static') hitProp(p, speed, 'smash', dir, Math.max(6, speed * 0.6));
+  for (const sh of res.ships) damageShip(sh, speed * 4, player.pos);
   if (speed > 35) {
     for (const e of collect(player.pos, 0.9).elems) hitElem(e, speed * 1.6, 'smash', player.pos, dir, speed * 0.5, 0);
     for (const ch of res.chunks) hitChunk(ch, dir, speed * 0.3);
@@ -1823,7 +2016,7 @@ function voiceClarity() {
 }
 const clarityLabel = (q) => (q < 0.18 ? 'neredeyse duyulmuyor, sadece cızırtı' : q < 0.4 ? 'çok parazitli' : q < 0.62 ? 'boğuk ama seçilebiliyor' : 'net');
 function placeRescue() {
-  const cands = buildings.filter((B) => B.spec.ny >= 3 && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) > 150 && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) < 700);
+  const cands = buildings.filter((B) => B.spec.ny >= 3 && !B.spec.bridge && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) > 150 && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) < 700);
   for (let tries = 0; tries < 50; tries++) {
     const B = cands[Math.floor(Math.random() * cands.length)];
     B.pinned = true;
@@ -2084,6 +2277,7 @@ function updateThrown(dt) {
     let hit = p.thrownT > 0.1 && (dv > 9 || v.length() < 2);
     if (!hit && p.thrownT > 0.05) {
       for (const B of buildings) {
+        if (B.spec.bridge) continue;
         if (t.x > B.minX && t.x < B.maxX && t.z > B.minZ && t.z < B.maxZ && t.y < B.maxY * (B.intact ?? 1) && (B.intact ?? 1) > 0.3) { hit = true; break; }
       }
     }
@@ -2105,6 +2299,7 @@ function bigBlast(c) {
       else { e.hp -= 620 * fall; B.touched = true; if (e.hp <= 0) breakElem(e, e.pos.clone().sub(c).normalize(), 14 * fall); }
     }
   }
+  for (const sh of ships) if (sh.pos.distanceTo(c) < sh.T.L / 2 + R) damageShip(sh, 600, c);
   areaHarmCivs(c, 9);
   spawnRing(new THREE.Vector3(c.x, Math.max(0.2, c.y - 0.5), c.z));
   spawnParticles(c, 80, DUST, 14, 2, 1.5);
@@ -2214,7 +2409,7 @@ function updateCivilians(dt) {
 const residents = [];
 let residentsDirty = false;
 function placeResidents(n) {
-  const cands = buildings.filter((B) => B.spec.ny >= 2);
+  const cands = buildings.filter((B) => B.spec.ny >= 2 && !B.spec.bridge);
   let own = 0;
   while (residents.length < n) {
     const B = own < 6 && game.lale ? (own++, game.lale.B) : cands[Math.floor(Math.random() * cands.length)];
@@ -2361,6 +2556,7 @@ function dashWave(a, b, dt) {
     else if (pr.state === 'static' || (pr.body && !pr.exploded)) hitProp(pr, 60, 'slam', out, 18 * (1 - d / W) + 6);
   }
   for (const pc of res.pieces) { const t = pc.body.translation(); pushBody(pc.body, new THREE.Vector3(t.x - mid.x, 1, t.z - mid.z).normalize(), 8); }
+  for (const sh of res.ships) damageShip(sh, 1500 * k, mid);
   areaHarmCivs(mid, 6.5);
   areaThreat(mid, 6.5, `Süper hızın şok dalgası ${RESCUE_NAME}'i öldürdü!`);
   if (broke) Sfx.rumble(b.clone(), Math.min(3, broke / 4));
@@ -2376,6 +2572,106 @@ function updateDash(dt) {
 }
 
 // =====================================================================
+// GEMİLER (İstanbul): Boğaz'da iki yönlü trafik. Lazer, yumruk, süper hız ya da fırlatılan araba
+// gemiyi yeterince hasarlarsa patlar, yanarak batar ve bir süre sonra rotanın başından yenisi gelir.
+// =====================================================================
+const SHIP_TYPES = {
+  tanker: { L: 182, W: 30, H: 17, draft: 8, speed: 5.5, hp: 1000 },
+  cargo: { L: 150, W: 24, H: 15, draft: 7, speed: 6.5, hp: 800 },
+  ferry: { L: 62, W: 13, H: 9, draft: 3, speed: 8.5, hp: 300 },
+};
+const ships = [];
+const laneData = (CITY.lanes || []).map((P) => {
+  const cum = [0];
+  for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  return { P, cum, len: cum[cum.length - 1] };
+});
+function laneAt(ld, s) {
+  let i = 1;
+  while (i < ld.P.length - 1 && ld.cum[i] < s) i++;
+  const a = ld.P[i - 1], b = ld.P[i], seg = ld.cum[i] - ld.cum[i - 1] || 1, t = Math.max(0, Math.min(1, (s - ld.cum[i - 1]) / seg));
+  return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, dx: (b[0] - a[0]) / seg, dz: (b[1] - a[1]) / seg };
+}
+function addShip(li, type, s) {
+  const T = SHIP_TYPES[type];
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+  const col = world.createCollider(RAPIER.ColliderDesc.cuboid(T.L / 2, T.H / 2, T.W / 2).setTranslation(0, T.H / 2 - T.draft, 0).setCollisionGroups(GR_STATIC), body);
+  const sh = { type, T, li, dir: li === 0 ? 1 : -1, s, hp: T.hp, state: 'sail', body, col, mesh: placeholder('ship', { type }),
+               pos: new THREE.Vector3(), q: new THREE.Quaternion(), sinkT: 0, roll: 0, pitch: 0, rollT: 0, pitchT: 0, fire: 0, bob: Math.random() * 6 };
+  colRef.set(col.handle, { ship: sh });
+  ships.push(sh);
+  moveShip(sh, 0, true);
+}
+function spawnShips() {
+  if (!laneData.length) return;
+  for (const [li, type, f] of [[0, 'tanker', 0.28], [0, 'ferry', 0.47], [0, 'cargo', 0.7], [1, 'cargo', 0.3], [1, 'ferry', 0.52], [1, 'tanker', 0.74]])
+    addShip(li, type, f * laneData[li].len);
+}
+function moveShip(sh, dt, teleport = false) {
+  const ld = laneData[sh.li];
+  if (sh.state === 'sail') {
+    sh.s += sh.dir * sh.T.speed * dt;
+    if (sh.s > ld.len || sh.s < 0) { sh.s = sh.dir > 0 ? 0 : ld.len; teleport = true; }
+  }
+  const p = laneAt(ld, sh.s);
+  sh.bob += dt;
+  let y = WATER_Y + Math.sin(sh.bob * 0.6) * 0.12;
+  if (sh.state === 'sink') {
+    sh.sinkT += dt;
+    y -= Math.min(sh.T.H + 6, sh.sinkT * sh.sinkT * 0.012 + sh.sinkT * 0.12);
+    sh.roll += (sh.rollT - sh.roll) * Math.min(1, dt * 0.35); sh.pitch += (sh.pitchT - sh.pitch) * Math.min(1, dt * 0.25);
+  }
+  sh.pos.set(p.x, y, p.z);
+  sh.q.copy(qAx(UP, Math.atan2(-p.dz * sh.dir, p.dx * sh.dir))).multiply(qAx(AX, sh.roll)).multiply(qAx(AZ, sh.pitch));
+  if (teleport) { sh.body.setTranslation(sh.pos, true); sh.body.setRotation(sh.q, true); }
+  else { sh.body.setNextKinematicTranslation(sh.pos); sh.body.setNextKinematicRotation(sh.q); }
+  sh.mesh.matrix.compose(sh.pos, sh.q, ONE);
+  sh.mesh.matrixWorldNeedsUpdate = true;
+}
+function damageShip(sh, amount, at) {
+  if (sh.state !== 'sail') return;
+  sh.hp -= amount;
+  if (at && Math.random() < 0.4) spawnParticles(at, 4, SPARK, 6, 0.5, 14);
+  if (sh.hp <= 0) explodeShip(sh);
+}
+function explodeShip(sh) {
+  sh.state = 'sink'; sh.sinkT = 0; sh.fire = 28;
+  sh.rollT = (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.2); sh.pitchT = (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.1);
+  const f = new THREE.Vector3(1, 0, 0).applyQuaternion(sh.q);
+  for (let k = -2; k <= 2; k++) {
+    const c = sh.pos.clone().addScaledVector(f, (k * sh.T.L) / 5).setY(WATER_Y + sh.T.H * 0.6);
+    spawnParticles(c, 50, FIRE, 16, 1.3, -2);
+    spawnParticles(c, 40, SMOKE, 7, 3, -3);
+  }
+  const c = sh.pos.clone().setY(WATER_Y + sh.T.H * 0.6);
+  spawnRing(c.clone().setY(WATER_Y + 0.3));
+  Sfx.boom(c, 2.5);
+  shake = Math.max(shake, Math.max(0, 1.2 - camera.position.distanceTo(c) / 150));
+  areaHarmCivs(c, sh.T.L / 2);
+  areaThreat(c, sh.T.L / 2 + 10, `Patlayan gemi ${RESCUE_NAME}'i öldürdü!`);
+  game.ships = (game.ships || 0) + 1;
+}
+function updateShips(dt) {
+  for (const sh of ships) {
+    moveShip(sh, dt);
+    if (sh.fire > 0) {
+      sh.fire -= dt;
+      if (Math.random() < 0.6) {
+        const f = new THREE.Vector3(1, 0, 0).applyQuaternion(sh.q);
+        const c = sh.pos.clone().addScaledVector(f, rnd(sh.T.L * 0.45)).add(V3(0, sh.T.H - sh.T.draft, 0));
+        spawnParticles(c, 8, FIRE, 5, 1.1, -4);
+        spawnParticles(c, 6, SMOKE, 4, 5, -3);
+      }
+    }
+    if (sh.state === 'sink' && sh.sinkT > 40) {   // yenisi rotanın başından gelir
+      sh.state = 'sail'; sh.hp = sh.T.hp; sh.roll = sh.pitch = 0; sh.fire = 0;
+      sh.s = sh.dir > 0 ? 0 : laneData[sh.li].len;
+      moveShip(sh, 0, true);
+    }
+  }
+}
+
+// =====================================================================
 // Röntgen (yalnızca enerji tarafı; görüntü ana iş parçacığında)
 // =====================================================================
 let xrayOn = false;
@@ -2387,7 +2683,8 @@ const tBuild = performance.now();
 loadCity();
 placeStreetProps();
 placeBillboards();
-placeSign();
+if (MAP === 'hollywood') placeSign();
+spawnShips();
 placeRescue();
 placeResidents(600);
 makeCivMeshes();
@@ -2478,6 +2775,7 @@ function tick() {
   xrayOn = inp.locked && inp.xray && drainEnergy(COST.xray, dt);
   { const _t = performance.now(); updateEnergy(dt); SECT.updateEnergy = Math.max(SECT.updateEnergy || 0, performance.now() - _t); }
   { const _t = performance.now(); updateThrown(dt); SECT.updateThrown = Math.max(SECT.updateThrown || 0, performance.now() - _t); }
+  updateShips(dt);
   { const _t = performance.now(); updateCivilians(dt); SECT.updateCivilians = Math.max(SECT.updateCivilians || 0, performance.now() - _t); }
   if (held) { if (held.person) writePerson(held, heldPersonMatrix(_m)); else held.T.mesh.setMatrixAt(held.slot, heldMatrix(held, _m)); }
   { const _t = performance.now(); updateFlyingPeople(dt); SECT.updateFlyingPeople = Math.max(SECT.updateFlyingPeople || 0, performance.now() - _t); }
@@ -2510,7 +2808,7 @@ let debugStall = 0;
 // Test / hata ayıklama için iç erişim
 const SIM = {
   SECT,
-  THREE, RAPIER, world, colRef, player, pieces, chunks, buildings, props, game, energy, civs, cells, terrainH, constructBuilding, deconstructBuilding, ensureBuilt,
+  THREE, RAPIER, world, colRef, player, pieces, chunks, buildings, props, game, energy, civs, cells, ships, MAP, terrainH, constructBuilding, deconstructBuilding, ensureBuilt,
   punch, slam, smashThrough, updateHeat, hitElem, breakElem, updateSupport, collect, activate, streamBuildings, hitProp,
   spawnCivilians, clearCivilians, grabOrThrow, throwHeld, updateThrown, bigBlast, voiceClarity, updateDestruction, killLale, rescueLale,
   flyingPeople, residents, updateResidents, toggleDash, dash, dashCarve, updateGame, laleDist, processActivation, flushRemovals, updatePlayer, camera, inp, get held() { return held; },
@@ -2547,7 +2845,7 @@ self.onmessage = async (e) => {
   newMeshes.length = 0; deadMeshes.length = 0;
   const meshes = allMeshes.filter(Boolean).map((mm) => { const m = mm.m.slice(), c = mm.c.slice(); transfer.push(m.buffer, c.buffer); mm.dm.clear(); mm.dc.clear(); return { id: mm.id, info: mm.info, count: mm.count, m, c }; });
   const bspecs = buildings.map((B) => ({
-    x0: B.spec.x0, z0: B.spec.z0, nx: B.spec.nx, nz: B.spec.nz, ny: B.spec.ny, foot: B.spec.foot, facade: B.spec.facade, lm: B.spec.lm || null, R: B.spec.round ? B.spec.round.R : 0,
+    x0: B.spec.x0, z0: B.spec.z0, nx: B.spec.nx, nz: B.spec.nz, ny: B.spec.ny, foot: B.spec.foot, facade: B.spec.facade, lm: B.spec.lm || null, R: B.spec.round ? B.spec.round.R : 0, roof: B.spec.roof ? 1 : 0, roofC: B.spec.roof ? B.colors.roof.getHex() : 0,
     colors: { wall: B.colors.wall.getHex(), brick: B.colors.brick.getHex(), metal: B.colors.metal.getHex(), glass: B.colors.glass.getHex() }, cx: B.cx, cz: B.cz,
   }));
   const L = game.lale;

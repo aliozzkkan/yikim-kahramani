@@ -1,10 +1,10 @@
 # 🦸 Yıkım Kahramanı
 
 **Tarayıcıda çalışan, her şeyin yıkılabildiği bir süper kahraman oyunu.**
-Gerçek Hollywood haritası üzerinde uç, binaları lazerle kes, süper hızla bir mahalleyi yerle bir et.
+Gerçek **Hollywood** ya da **İstanbul Boğazı** haritası üzerinde uç, binaları lazerle kes, süper hızla bir mahalleyi yerle bir et.
 Ama dikkat: şehirde bir yerde saklanan **Lois**'i yanlışlıkla öldürürsen kaybedersin.
 
-### ▶️ [Hemen tarayıcında oyna](https://aliozzkkan.github.io/yikim-kahramani/)
+### ▶️ [Hollywood'da oyna](https://aliozzkkan.github.io/yikim-kahramani/) · [İstanbul Boğazı'nda oyna](https://aliozzkkan.github.io/yikim-kahramani/?harita=istanbul)
 
 Kurulum gerekmez. Masaüstü bilgisayarda, fare ve klavyeyle oynanır; 3D ses için kulaklık önerilir.
 
@@ -15,6 +15,25 @@ Kurulum gerekmez. Masaüstü bilgisayarda, fare ve klavyeyle oynanır; 3D ses i�
 |---|---|
 | ![Capitol Records kulesi](docs/capitol-records.jpg) | ![Chinese Theatre](docs/chinese-theatre.jpg) |
 | ![El Capitan Theatre ve Hollywood Bulvarı](docs/el-capitan.jpg) | ![Hollywood sokakları](docs/sokak.jpg) |
+
+### 🇹🇷 İstanbul haritası
+
+| | |
+|---|---|
+| ![Ortaköy kıyısı ve Boğaziçi Köprüsü](docs/istanbul-bogaz.jpg) | ![Boğaz'da konteyner gemisi ve dümen suyu](docs/istanbul-gemi.jpg) |
+| ![Asya yakası mahalleleri ve tepelere uzanan şehir](docs/istanbul-asya.jpg) | ![Askıları kesilen köprüden düşen tabliye](docs/istanbul-kopru.jpg) |
+
+Ortaköy ile Beylerbeyi arası, gerçek OpenStreetMap verisiyle:
+
+- **Boğaziçi (15 Temmuz Şehitler) Köprüsü:** gerçek güzergâhında. 165 m kuleleri, ana kabloları ve zikzak askı halatları var. Yıkılabilir: askıları kesersen tabliyenin o bölümü Boğaz'a düşer.
+- **Boğaz'da gemi trafiği:** tankerler, konteyner gemileri ve sarı bacalı şehir hatları vapurları iki yönde ilerliyor. Lazerle, yumrukla, süper hızla ya da üstüne araba fırlatarak vurursan gemi patlıyor, yan yatıp batıyor. Bir süre sonra yenisi geliyor.
+- **Çırağan ve Beylerbeyi sarayları**; Ortaköy, Beşiktaş, Beylerbeyi ve Kuzguncuk sokakları.
+- **Kiremit çatılı apartmanlar**: balkonlar, demir korkuluklar, pencere denizlikleri. Çatılar da yıkılabilir.
+- **Ufka uzanan şehir:** harita dışındaki yamaçlarda binlerce çatı ve koru. Yalnızca görüntü oldukları için tek seferde çiziliyorlar.
+- **Deniz:** üç katmanlı dalga dokusu, kıyıda sığ su rengi ve köpük, gemilerin arkasında dümen suyu. Kıyı boyunca bağlı tekneler, Boğaz üzerinde martılar, köprü kulelerinde ikaz lambaları. Suyun altına dalınca görüş değişiyor.
+- OSM'de eksik girilmiş mahalleler (özellikle Asya yakası) boş arsalara yerleştirilen yıkılabilir apartmanlarla dolduruldu.
+
+Haritayı başlangıç ekranındaki **Ayarlar → Harita** menüsünden ya da adrese `?harita=istanbul` ekleyerek seçebilirsin.
 
 ---
 
@@ -57,6 +76,7 @@ Lazer, röntgen, yumruk, şok dalgası ve fırlatma **enerji** harcar; enerji ya
 - **Simgesel yapılar:** Capitol Records (yuvarlak kule, plak yığını güneşlikleri, kırmızı ışıklı anten), Chinese Theatre (pagoda çatı, dikilitaşlar), El Capitan, Pantages ve Roosevelt Hotel. Hepsi yıkılabilir.
 - **Süper hız modu:** ses duvarı patlaması, arkada buhar izi ve geçtiğin koridordaki her şeyin savrulması.
 - **Ayrı iş parçacığında fizik:** simülasyon bir Web Worker'da çalışıyor. Ağır yıkım anlarında bile kamera ve kahraman akıcı hareket ediyor.
+- **İki görsel stil:** *Stilize* (varsayılan) ve *Gerçekçi*. Stilize stilde üç bantlı toon ışıklandırma, ressamsı fırça lekeli çimen ve arazi, sıcak bir palet, el yapımı gökyüzü ve çizgi film tarzı dalga köpükleri var. Gerçekçi stilde fiziksel tabanlı (PBR) malzemeler ve gökyüzü yansımaları kullanılıyor. Seçim yalnızca görünümü değiştirir, fizik ve oyun kuralları aynı kalır (Ayarlar → Görsel stil).
 - **Performans ayarları:** görüş alanı dışında kalan şehir parçaları hiç çizilmiyor. Uzak binalar tek kutu olarak çiziliyor, yakındakiler detaylı kuruluyor. FPS'e göre otomatik kalite ve "Görüş mesafesi" ayarı var.
 - **İsteğe bağlı sivil halk:** kaldırımlarda yürüyen yayalar (ayarlardan açılır).
 
@@ -85,8 +105,10 @@ Güncel bir Chrome, Edge ya da Firefox önerilir. Three.js ve Rapier CDN'den yü
 index.html        arayüz, ayarlar, yükleme ekranı
 game-mt.js        ana iş parçacığı: çizim (Three.js), ses (Web Audio), giriş, kamera, efektler
 sim.js            Web Worker: fizik (Rapier), bina yapısı ve yıkım, oyun kuralları
-city.json         OpenStreetMap'ten üretilmiş oyun haritası
-data/             ham OSM verisi + harita üretme betiği (build_city.py)
+terrain.js        arazi ve deniz (iki iş parçacığının ortak kullandığı)
+city.json         Hollywood haritası (OpenStreetMap'ten üretildi)
+istanbul.json     İstanbul / Boğaz haritası (deniz ızgarası, köprü, gemi rotaları dahil)
+data/             ham OSM verisi + harita üretme betikleri (build_city.py, build_istanbul.py)
 sounds/           Lois'in ses kayıtları
 ```
 
@@ -97,11 +119,14 @@ sounds/           Lois'in ses kayıtları
 
 ### Haritayı yeniden üretmek
 
-`data/hollywood_osm.json` Overpass API'den indirilmiş ham OSM verisidir. Başka bir bölge için aynı biçimde veri indirip şunu çalıştırabilirsin:
+`data/hollywood_osm.json` ve `data/istanbul/istanbul_osm.json`, Overpass API'den indirilmiş ham OSM verisidir. Haritaları yeniden üretmek için:
 
 ```bash
-cd data && python3 build_city.py
+cd data && python3 build_city.py       # Hollywood -> city.json
+cd data && python3 build_istanbul.py   # İstanbul  -> istanbul.json
 ```
+
+İstanbul betiği kıyı çizgilerinden (OSM kuralı: kara solda, deniz sağda) 8 m'lik bir deniz ızgarası çıkarır. Ayrıca Boğaz'ın orta hattından iki gemi rotası hesaplar.
 
 ---
 
@@ -119,8 +144,10 @@ cd data && python3 build_city.py
 ## 📜 Lisans
 
 - **Kod:** [MIT](LICENSE). Dilediğin gibi kullan, değiştir, paylaş.
-- **Harita verisi** (`city.json`, `data/hollywood_osm.json`): © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) lisanslı.
+- **Harita verisi** (`city.json`, `istanbul.json`, `data/`): © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) lisanslı.
 - **Kütüphaneler:** [Three.js](https://github.com/mrdoob/three.js) (MIT), [Rapier](https://github.com/dimforge/rapier.js) (Apache-2.0).
 - **Sesler:** Lois'in sesi macOS konuşma sentezi ile üretildi. Efekt sesleri oyun içinde Web Audio ile sentezleniyor.
+
+Oyunda her şey yıkılabildiği için ibadet yerleri (cami, kilise, sinagog, tapınak, türbe) haritalara bilerek alınmadı; o parsellere bina konmaz.
 
 Bu proje hayran işi, ticari olmayan bir hafta sonu deneyidir; herhangi bir film, çizgi roman ya da şirketle bağlantısı yoktur. Gerçek mekân adları yalnızca konumları tarif etmek için kullanılır.

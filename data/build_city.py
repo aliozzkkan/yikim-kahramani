@@ -1,5 +1,10 @@
 # OpenStreetMap (© OpenStreetMap katkıcıları, ODbL) Hollywood verisini oyun formatına çevirir
-import json, math, random
+import json, math, random, re
+# İbadet yerleri (cami, kilise, sinagog, tapınak, türbe) oyuna alınmaz: oyunda her şey yıkılabiliyor
+RELIGIOUS = {'church', 'chapel', 'cathedral', 'mosque', 'synagogue', 'temple', 'shrine', 'religious', 'monastery'}
+REL_NAME = re.compile(r'church|chapel|cathedral|temple|synagogue|mosque|shrine|kilise|cami|sinagog|tapınak|türbe|mescid|tekke|scientology', re.I)
+def religious(t):
+    return t.get('building') in RELIGIOUS or t.get('amenity') == 'place_of_worship' or bool(t.get('religion')) or bool(REL_NAME.search(t.get('name', '')))
 random.seed(7)
 d = json.load(open('hollywood_osm.json'))
 LAT0, LON0 = 34.1016, -118.3335          # Hollywood Blvd / Highland civarı
@@ -34,7 +39,7 @@ for e in d['elements']:
     if 'geometry' not in e: continue
     pts = poly(e)
     if 'building' in t:
-        if len(pts) < 3: continue
+        if religious(t) or len(pts) < 3: continue
         a = area(pts)
         if a < 28: continue
         xs = [p[0] for p in pts]; zs = [p[1] for p in pts]

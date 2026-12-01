@@ -5,3 +5,6 @@ main_single_thread_backup.js
 .claude/
 .DS_Store
 node_modules/
+
+# İstanbul geliştirme yedekleri
+sim_before_*.js
