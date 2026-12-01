@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Yıkım Kahramanı — Prototip</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, sans-serif; }
+  canvas { display: block; }
+  #overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 14, 28, 0.6); color: #f2f4f8; cursor: pointer; z-index: 10;
+  }
+  #overlay .box { max-width: 520px; max-height: 94vh; overflow: auto; padding: 28px 32px; border-radius: 14px; background: rgba(20, 24, 40, 0.92); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #overlay h1 { margin: 0 0 6px; font-size: 26px; }
+  #overlay p { margin: 0 0 16px; color: #aab4c8; }
+  #overlay .goal { color: #e8ecf4; background: rgba(255,122,74,.12); border-left: 3px solid #ff7a4a; padding: 10px 12px; border-radius: 6px; line-height: 1.45; font-size: 14px; }
+  #endscreen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,12,22,.72); z-index: 15; color: #f2f4f8; }
+  #endscreen .box { text-align: center; padding: 32px 44px; border-radius: 16px; background: rgba(20,24,40,.94); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #endscreen h1 { margin: 0 0 10px; font-size: 40px; letter-spacing: 2px; }
+  #endscreen .why { font-size: 18px; margin-bottom: 8px; }
+  #endscreen .stats { color: #aab4c8; margin-bottom: 20px; }
+  #endscreen button { font: inherit; font-weight: 700; font-size: 16px; padding: 10px 26px; border: 0; border-radius: 10px; background: #ff7a4a; color: #fff; cursor: pointer; }
+  #overlay table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  #overlay td { padding: 4px 0; }
+  #overlay td:first-child { color: #ffd34d; font-weight: 600; width: 160px; }
+  #overlay .start { margin-top: 18px; text-align: center; font-weight: 700; color: #ff7a4a; }
+  #overlay .energyNote { margin-top: 12px; font-size: 13px; color: #cfd6e4; }
+  #settings { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(255,255,255,.05); cursor: default; display: grid; gap: 8px; font-size: 14px; }
+  #settings .st { font-weight: 700; color: #ffd34d; }
+  #settings label { display: flex; align-items: center; gap: 8px; }
+  #settings select, #settings input[type=range] { flex: 1; }
+  #energy { position: fixed; left: 50%; bottom: 26px; width: 320px; height: 14px; margin-left: -160px; border-radius: 8px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25); overflow: hidden; pointer-events: none; }
+  #energy .fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffb52e, #ffe36b); transition: width .1s linear; }
+  #energy.low .fill { background: linear-gradient(90deg, #ff4a3a, #ff8a5a); }
+  #energy span { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 14px; font-weight: 800; letter-spacing: 2px; color: rgba(0,0,0,.65); }
+  #xray { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s; background: radial-gradient(circle at 50% 50%, rgba(80,200,255,.06) 20%, rgba(30,120,190,.28) 62%, rgba(5,30,60,.62) 100%); box-shadow: inset 0 0 120px rgba(80,220,255,.35); }
+  #hud { position: fixed; left: 12px; top: 10px; color: #fff; font-size: 13px; line-height: 1.5; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; }
+  #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); }
+  #cross::before { left: 6px; top: 0; width: 2px; height: 14px; }
+  #cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #0b1020; z-index: 20; font-size: 18px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="loading">Şehir kuruluyor…</div>
+<div id="overlay">
+  <div class="box">
+    <h1>Yıkım Kahramanı</h1>
+    <p class="goal"><b>GÖREV:</b> Lois şehirde bir binanın içinde saklanıyor. Onu bul ve kurtar!<br>
+      Lois arada bir yardım için bağırıyor, ama sesi binalar yüzünden <b>boğuk ve parazitli</b> geliyor.
+      Bina yıktıkça ses netleşir.<br>🎧 <b>Kulaklık tak:</b> ses 3D'dir; Lois'in sağda/solda, önde/arkada, yukarıda/aşağıda olduğunu kulağınla bulabilirsin.<br>
+      Ama dikkat: lazerin ona değerse, süper hızla ona çarparsan, yakınında patlama/şok dalgası olursa
+      ya da bulunduğu kat çökerse <b>kaybedersin</b>.</p>
+    <table>
+      <tr><td>Fare</td><td>Etrafa bak / yön ver</td></tr>
+      <tr><td>W A S D</td><td>Uç</td></tr>
+      <tr><td>Boşluk / C</td><td>Yüksel / alçal</td></tr>
+      <tr><td>Shift</td><td>Süper hız (kolonları da kırar)</td></tr>
+      <tr><td>Sol tık</td><td>Süper yumruk</td></tr>
+      <tr><td>Sağ tık veya F (basılı)</td><td>Isı görüşü (duvarları delip geçer, arabaları patlatır)</td></tr>
+      <tr><td>E</td><td>Şok dalgası</td></tr>
+      <tr><td>Q (basılı)</td><td>Röntgen: ~70 m içindeki tüm insanları duvar ardından gösterir</td></tr>
+      <tr><td>G</td><td>Araba ya da insan tut / fırlat (araba çarptığı yerde patlar)</td></tr>
+      <tr><td>V</td><td>Süper hız modu: ses duvarını aşar, enerji bitene kadar etrafındaki geniş alanı yıkar</td></tr>
+      <tr><td>T</td><td>Kamera açısı: normal / uzak takip / birinci şahıs</td></tr>
+      <tr><td>R</td><td>Şehri yeniden kur</td></tr>
+      <tr><td>Esc</td><td>Duraklat</td></tr>
+    </table>
+    <div class="energyNote">Lazer, röntgen, yumruk, şok dalgası ve fırlatma <b>enerji</b> harcar; enerji yavaşça dolar.</div>
+    <div id="settings">
+      <div class="st">Ayarlar</div>
+      <label><input type="checkbox" id="setCiv"> Sivil halk (kaldırımlarda yayalar)</label>
+      <label><input type="checkbox" id="setAuto"> Otomatik kalite (FPS düşerse ayarı düşürür)</label>
+      <label>Kalite <select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></label>
+      <label>Görüş mesafesi <select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></label>
+      <label>Ses <input type="range" id="setVol" min="0" max="100"></label>
+    </div>
+    <div class="start">Başlamak için tıkla</div>
+  </div>
+</div>
+<div id="endscreen"><div class="box"><h1></h1><div class="why"></div><div class="stats"></div><button id="again">Tekrar oyna</button></div></div>
+<div id="hud"></div>
+<div id="osm" style="position:fixed;right:8px;bottom:6px;color:rgba(255,255,255,.75);font:11px system-ui;text-shadow:0 1px 2px #000;pointer-events:none">Harita verisi © OpenStreetMap katkıcıları (ODbL)</div>
+<div id="energy"><div class="fill"></div><span>ENERJİ</span></div>
+<div id="xray"></div>
+<div id="cross"></div>
+<script type="module" src="game-mt.js?v=57"></script>
+</body>
+</html>

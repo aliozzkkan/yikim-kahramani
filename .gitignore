@@ -1,0 +1,7 @@
+# geliştirme sırasında alınan yedekler
+*_before_*.js
+main_single_thread_backup.js
+# yerel araç ayarları
+.claude/
+.DS_Store
+node_modules/
