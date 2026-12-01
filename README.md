@@ -4,6 +4,10 @@
 Gerçek Hollywood haritası üzerinde uç, binaları lazerle kes, süper hızla bir mahalleyi yerle bir et.
 Ama dikkat: şehirde bir yerde saklanan **Lois**'i yanlışlıkla öldürürsen kaybedersin.
 
+### ▶️ [Hemen tarayıcında oyna](https://aliozzkkan.github.io/yikim-kahramani/)
+
+Kurulum gerekmez. Masaüstü bilgisayarda, fare ve klavyeyle oynanır; 3D ses için kulaklık önerilir.
+
 > Bir hafta sonu projesi olarak [Three.js](https://threejs.org) ve [Rapier](https://rapier.rs) ile yapıldı.
 > Kurulum yok, derleme yok: düz HTML + JavaScript.
 
