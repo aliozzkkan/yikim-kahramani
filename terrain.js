@@ -3,12 +3,14 @@
 export const WATER_Y = -1.2;     // deniz yüzeyi (şehir zemini 0'da)
 const SEABED = -9;
 
+export const MAPS = ['hollywood', 'istanbul', 'manhattan'];
 export function mapFromUrl(url) {
-  return new URL(url).searchParams.get('harita') === 'istanbul' ? 'istanbul' : 'hollywood';
+  const m = new URL(url).searchParams.get('harita');
+  return MAPS.includes(m) ? m : 'hollywood';
 }
 // sürüm etiketi: harita verisi değişince tarayıcı önbelleği eski dosyayı vermesin
-const MAP_VER = 4;
-export const mapFile = (map) => (map === 'istanbul' ? 'istanbul.json' : 'city.json') + '?v=' + MAP_VER;
+const MAP_VER = 5;
+export const mapFile = (map) => ({ istanbul: 'istanbul.json', manhattan: 'manhattan.json' }[map] || 'city.json') + '?v=' + MAP_VER;
 
 const sm = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -30,6 +32,10 @@ export function makeTerrain(CITY) {
     return a * (1 - v) + b * v;
   }
   function terrainH(x, z) {
+    if (CITY.terrain === 'flat') {   // Manhattan: düz ada; haritanın dışında çok hafif dalgalanma
+      const out = Math.max(CB.minX - x, x - CB.maxX, CB.minZ - z, z - CB.maxZ, 0);
+      return sm(out, 100, 900) * (4 + 3 * Math.sin(x * 0.004) * Math.cos(z * 0.005));
+    }
     if (grid) {
       // İstanbul: şehir içi düz (binalar düz zemine kurulu), dışarıda yamaçlar yükselir, deniz tabanı -9 m
       const out = Math.max(CB.minX - x, x - CB.maxX, CB.minZ - z, z - CB.maxZ, 0);

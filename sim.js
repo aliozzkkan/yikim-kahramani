@@ -6,7 +6,7 @@
 // =====================================================================
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import RAPIER from 'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/+esm';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=4';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=5';
 
 await RAPIER.init();
 
@@ -35,6 +35,13 @@ class DataMesh {
 }
 // Çizim/ses/parçacık çağrıları ana iş parçacığına olay olarak gider
 const out = { particles: [], fx: [], sounds: [] };
+// Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
+const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok'].includes(m) ? m : 'gorev'; })();
+const MP = MODE === 'cok';
+// Kimin hareketi işleniyor: 'me' bu oyuncu, 'remote' başka oyuncu, 'env' çökme/zincirleme olaylar (son hasarı vereni sayar)
+let curActor = 'env';
+const mpOut = [];
+const mpEmit = (o) => { if (MP && curActor === 'me') mpOut.push(o); };
 const scene = { add() {}, remove() {} };
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 2500);
 function spawnParticles(at, n, color, speed, life, grav) { out.particles.push(at.x, at.y, at.z, n, color.r, color.g, color.b, speed, life, grav); }
@@ -472,6 +479,16 @@ function constructBuilding(B) {
       const fp = new THREE.Vector3(-(pw + COLW) / 2, 0, out * 0.55).applyQuaternion(quat).add(pos);
       e.decos.push({ m: 'stucco', slot: addInst(B, 'stucco', fp, quat, new THREE.Vector3(0.14, h + BEAMH, 1.1), B.colors.trim) });
     }
+    if (spec.tsq && j >= 1 && styleKey !== 'parapet') {
+      // sütun başına tek ekran: aynı renk birkaç kat boyunca uzanır (dikey dev ekranlar)
+      const hv = Math.abs(Math.sin(Math.round(pos.x * 0.6) * 12.9898 + Math.round(pos.z * 0.6) * 78.233) * 43758.5453) % 1;
+      const top = 3 + Math.floor(hv * 1000) % 7;
+      if (hv < 0.4 && j <= Math.min(top, ny - 1)) {
+        const SC = ['#ff2d55', '#ffcc00', '#00c3ff', '#7cff3a', '#ff7a00', '#c04dff', '#ffffff', '#00e0a0', '#ff3b30', '#2d6bff'];
+        const sp = new THREE.Vector3(0, 0.2, out * 0.42).applyQuaternion(quat).add(pos);
+        e.decos.push({ m: 'deco', slot: addInst(B, 'deco', sp, quat, new THREE.Vector3(pw + COLW + 0.2, h + BEAMH + 0.1, 0.18), C(SC[Math.floor(hv * 31) % SC.length])) });
+      }
+    }
     link(e, cols.get(K(...nA, j))); link(e, cols.get(K(...nB, j)));
     for (const b of links) link(e, b);
     return e;
@@ -707,6 +724,7 @@ function constructBuilding(B) {
   B.byStory = Array.from({ length: ny + 1 }, () => []);
   for (const e of B.elems) B.byStory[Math.min(ny, e.story)].push(e);
   B.built = true;
+  builtElems += B.elems.length;
   builtChanged.push(B.id, 1);
   return true;
 }
@@ -723,6 +741,7 @@ function deconstructBuilding(B) {
   }
   B.cell.nb--;
   releaseCell(B.cell);
+  builtElems -= B.elems.length;
   B.elems = []; B.byStory = []; B.built = false;
   for (const r of residents) if (r.B === B) r.slab = null;
   builtChanged.push(B.id, 0);
@@ -749,6 +768,12 @@ const PAL = {
   metal: ['#2f353b', '#454c55', '#5b4a3a', '#6e747b'],
   glassTint: ['#3f5a68', '#35505e', '#5a5040', '#2f4654', '#4a6068'],
 };
+if (MAP === 'manhattan') {   // New York: kireçtaşı, kahverengi taş (brownstone), koyu tuğla, cam kuleler
+  PAL.stucco = ['#d9cfbd', '#cbbfa8', '#e3dccd', '#b9ad98', '#c7c2b8', '#d6c3a0', '#a99c88', '#e8e2d6', '#bfb3a0'];
+  PAL.brick = ['#8a4b3a', '#7a3f30', '#9c5a44', '#6d3a2e', '#a0654e', '#5e3b33'];
+  PAL.metal = ['#2c3238', '#3a4249', '#4d555c', '#23292e'];
+  PAL.glassTint = ['#3e5566', '#46606e', '#2f4757', '#56707c', '#3a4f5a'];
+}
 if (MAP === 'istanbul') {   // İstanbul apartmanları: pastel sıva, krem, açık gri; daha az tuğla
   PAL.stucco = ['#e9dccb', '#d9c3a5', '#e4d2b5', '#bfc6c9', '#e8e1d6', '#d6b49a', '#cfd8d0', '#f0e6d6', '#c9b7a0', '#e3c9b5', '#d0d4d8'];
   PAL.brick = ['#a5583f', '#8f4a36', '#b56b4e'];
@@ -792,6 +817,14 @@ function specFor(b) {
   };
   const base = { x0, z0, nx, nz, ny, kind, name: b.name, colors: colorsFor() };
   if (b.lm) return { ...base, lm: b.lm, ...LM_SPEC[b.lm](b) };
+  if (MAP === 'manhattan') {
+    // Times Square çevresi: cephelerde dev renkli ekranlar
+    const tsq = Math.hypot(x0 + nx * 2 - TSQ[0], z0 + nz * 2 - TSQ[1]) < 150 && ny >= 3;
+    if (kind === 'tower') return { ...base, foot: setback(Math.min(8, Math.floor(ny / 6))), facade: 'curtain', ground: 'lobby', roofGear: 0.4, tsq };
+    if (kind === 'deco') return { ...base, foot: setback(ny >= 14 ? 3 : 1), facade: pick(['deco', 'brick', 'stuccoW']), ground: 'store', roofGear: 0.35, tsq };
+    if (kind === 'shop') return { ...base, foot: flatFoot(), facade: pick(['stucco', 'brick']), ground: 'store', roofGear: 0.3, tsq };
+    return { ...base, foot: flatFoot(), facade: rng() < 0.6 ? 'brick' : pick(['stucco', 'stuccoW']), ground: rng() < 0.6 ? 'store' : null, roofGear: 0.35, tsq };
+  }
   if (MAP === 'istanbul' && kind !== 'tower') {
     const roof = ny <= 9 && rng() < 0.9;
     base.colors.roof = C(pick(['#b3532f', '#a9472a', '#bd6038', '#9c4529', '#b85b3a'])).offsetHSL(0, 0, rnd(0.03));
@@ -837,7 +870,16 @@ const LANDMARKS_ISTANBUL = [
   { lm: 'palace', name: 'Beylerbeyi Sarayı', set: { ny: 3 } },
   { lm: 'palace', name: 'Çırağan Sarayı', set: { ny: 3 } },
 ];
-const LANDMARKS = MAP === 'istanbul' ? LANDMARKS_ISTANBUL : LANDMARKS_HOLLYWOOD;
+// Manhattan: Empire State ve Chrysler kademeli gövdeleriyle yeniden kurulur; uzun kulelere anten
+const TSQ = [-399, -285];   // Times Square
+const LANDMARKS_MANHATTAN = [
+  { lm: 'empire', add: { x0: 40, z0: 619, nx: 24, nz: 13, ny: 70, kind: 'tower', name: 'Empire State Building' } },
+  { lm: 'chrysler', add: { x0: 664, z0: -110, nx: 12, nz: 12, ny: 62, kind: 'deco', name: 'Chrysler Building' } },
+  { lm: 'spire', name: 'One Vanderbilt', set: {} },
+  { lm: 'spire', name: 'Bank of America Tower', set: {} },
+  { lm: 'palace', name: 'Grand Central Terminal', set: { ny: 8 } },
+];
+const LANDMARKS = MAP === 'istanbul' ? LANDMARKS_ISTANBUL : MAP === 'manhattan' ? LANDMARKS_MANHATTAN : LANDMARKS_HOLLYWOOD;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const qAx = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a);
 const AX = V3(1, 0, 0), AZ = V3(0, 0, 1);
@@ -852,6 +894,12 @@ const LM_SPEC = {
   chinese: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'chinese', ground: 'chinese', roofGear: 0, colors: lmColors('#b24a35', '#d6ad5c', '#3a3530') }),
   elcapitan: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'arcade', ground: 'store', roofGear: 0, colors: lmColors('#efe5cf', '#d2ad62', '#3d4f5a') }),
   pantages: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'deco', ground: 'store', roofGear: 0, colors: lmColors('#e6dac0', '#c8a256', '#33454f') }),
+  empire: (b) => ({ foot: Array.from({ length: b.ny }, (_, j) => (j < 5 ? [0, 24, 0, 13] : j < 25 ? [4, 20, 2, 11] : j < 60 ? [7, 17, 3, 10] : [9, 15, 4, 9])),
+    facade: 'deco', ground: 'store', roofGear: 0, colors: lmColors('#d8cebb', '#e9e2d3', '#30414c') }),
+  chrysler: (b) => ({ foot: Array.from({ length: b.ny }, (_, j) => (j < 16 ? [0, 12, 0, 12] : j < 50 ? [2, 10, 2, 10] : [3, 9, 3, 9])),
+    facade: 'deco', ground: 'store', roofGear: 0, colors: lmColors('#d9d6ce', '#b9bec4', '#2e3e49') }),
+  spire: (b) => ({ foot: Array.from({ length: b.ny }, (_, j) => (j >= b.ny - 6 && b.nx >= 4 && b.nz >= 4 ? [1, b.nx - 1, 1, b.nz - 1] : [0, b.nx, 0, b.nz])),
+    facade: 'curtain', ground: 'lobby', roofGear: 0, colors: lmColors('#9aa6ad', '#d7dde1', '#5d7685', '#5f6a72') }),
   palace: (b) => ({ foot: Array.from({ length: b.ny }, () => [0, b.nx, 0, b.nz]), facade: 'arcade', ground: 'arcade', roofGear: 0, colors: lmColors('#f2eee6', '#ffffff', '#3a4f5c') }),
   roosevelt: (b) => ({ foot: Array.from({ length: b.ny }, (_, j) => (j >= b.ny - 2 ? [1, b.nx - 1, 1, b.nz - 1] : [0, b.nx, 0, b.nz])), facade: 'stuccoW', ground: 'arcade', roofGear: 0, colors: lmColors('#ebdfc4', '#b4613d', '#3a4c58') }),
 };
@@ -864,7 +912,40 @@ function hipRoof(deco, e, cx, y, cz, W, D, top, edge, tilt = 0.42) {
   deco(e, 'deco', V3(cx + W / 2 + dz, y + dy, cz), qAx(AZ, -tilt), V3(ov, 0.26, D), edge);
   deco(e, 'deco', V3(cx - W / 2 - dz, y + dy, cz), qAx(AZ, tilt), V3(ov, 0.26, D), edge);
 }
+function mast(deco, e, x, y, z, h, metal, tip) {   // tepe anteni: kademeli taban + incelen direk + ikaz lambası
+  deco(e, 'metal', V3(x, y + 2, z), IDQ, V3(4, 4, 4), metal);
+  deco(e, 'metal', V3(x, y + 5, z), IDQ, V3(2.2, 3, 2.2), metal);
+  deco(e, 'metal', V3(x, y + 6.5 + h * 0.35, z), IDQ, V3(1.1, h * 0.7, 1.1), metal);
+  deco(e, 'metal', V3(x, y + 6.5 + h * 0.85, z), IDQ, V3(0.45, h * 0.3, 0.45), metal);
+  deco(e, 'deco', V3(x, y + 6.5 + h + 0.4, z), IDQ, V3(0.8, 0.8, 0.8), tip);
+}
 const LM_DECOR = {
+  empire(B, deco, near) {
+    const s = B.spec, top = s.ny * H, cx = B.cx, cz = B.cz;
+    const e = near(V3(cx, top, cz), (q) => q.type === 'slab' && q.story === s.ny - 1);
+    const stone = B.colors.wall, metal = C(0xb9bec2);
+    deco(e, 'stucco', V3(cx, top + 4, cz), IDQ, V3(18, 8, 14), stone);        // taç kademeleri
+    deco(e, 'stucco', V3(cx, top + 10, cz), IDQ, V3(12, 5, 10), stone);
+    deco(e, 'metal', V3(cx, top + 15, cz), IDQ, V3(7, 5, 7), metal);
+    mast(deco, e, cx, top + 17, cz, 52, metal, C(0xff2a1a));
+  },
+  chrysler(B, deco, near) {
+    const s = B.spec, top = s.ny * H, cx = B.cx, cz = B.cz;
+    const e = near(V3(cx, top, cz), (q) => q.type === 'slab' && q.story === s.ny - 1);
+    const steel = C(0xd2d6da), dark = C(0x3a4148);
+    for (let k = 0; k < 7; k++) {                                              // paslanmaz çelik taç: daralan kemer halkaları
+      const w = 23 - k * 3, y = top + 1.6 + k * 3.4;
+      deco(e, 'metal', V3(cx, y, cz), IDQ, V3(w, 3.2, w), steel);
+      deco(e, 'deco', V3(cx, y + 0.3, cz), qAx(UP, Math.PI / 4), V3(w * 0.72, 1.2, w * 0.72), dark);   // üçgen pencere bandı
+    }
+    deco(e, 'metal', V3(cx, top + 26 + 14, cz), IDQ, V3(1.6, 28, 1.6), steel);   // sivri tepe
+    deco(e, 'metal', V3(cx, top + 26 + 31, cz), IDQ, V3(0.6, 8, 0.6), steel);
+  },
+  spire(B, deco, near) {
+    const s = B.spec, top = s.ny * H, cx = B.cx, cz = B.cz;
+    const e = near(V3(cx, top, cz), (q) => q.type === 'slab' && q.story === s.ny - 1);
+    mast(deco, e, cx, top, cz, 60, C(0xc9cfd4), C(0xff2a1a));
+  },
   capitol(B, deco, near) {
     const ny = B.spec.ny, top = ny * H, cx = B.cx, cz = B.cz;
     const roofE = near(V3(cx, top, cz), (e) => e.type === 'slab' && e.story === ny - 1);
@@ -1027,6 +1108,7 @@ function settlePanel(e) {
   if (alive <= 0) { shatterGlass(e); hideDecos(e); removeElemColliders(e); e.state = 'gone'; }
 }
 function hitPanel(e, point, radius, kind, dir, speed) {
+  if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static') return;
   if (kind !== 'heat') refinePanel(e); // lazer paneli bölmez: sadece görsel delik (fizik kutusu değişmez)
   e.B.touched = true;
@@ -1113,6 +1195,9 @@ function flushRetire(budget = 90) {
   }
 }
 let BUILD_R = 160, UNBUILD_R = 215;
+// Aynı anda ayrıntılı kurulu parça (eleman) sınırı: aşılırsa en uzaktaki hasarsız binalar sökülür
+const ELEM_BUDGET = 260000;
+let builtElems = 0;
 function streamBuildings() {
   const px = player.pos.x, pz = player.pos.z, t0 = performance.now(), now = nowS();
   const cand = [];
@@ -1122,10 +1207,14 @@ function streamBuildings() {
   for (const B of buildings) {
     const d = B.spec.bridge ? bridgeDist(B, px, pz) : Math.hypot(B.cx - px, B.cz - pz) - B.rad;
     B._d = d;
-    if (!B.built) { if ((d < BUILD_R || B.spec.bridge) && !(B.buildFail && now - B.buildFail < 3)) cand.push(B); continue; }   // köprü her yerden görünür: hep kurulu
+    // Ayrıntılı kurulum mesafesi binanın büyüklüğüne göre: gökdelenler ancak yaklaşınca kurulur (bellek ve takılma)
+    const est = B.est || (B.est = (B.spec.nx + 1) * (B.spec.nz + 1) * B.spec.ny * 4);
+    const br = Math.min(BUILD_R, Math.max(55, BUILD_R * Math.sqrt(5000 / est)));
+    B._br = br;
+    if (!B.built) { if ((d < br || B.spec.bridge) && !(B.buildFail && now - B.buildFail < 3) && (builtElems < ELEM_BUDGET * 0.85 || d < 40)) cand.push(B); continue; }   // köprü her yerden görünür: hep kurulu
     // hasarlı binalar da uzaklaşınca fizikten çıkar (yıkık hâli korunur); yoksa çarpışma kutuları birikir
     if (B.active) { if (d > DEACT_R && !chunkB.has(B)) deactivate(B); continue; }
-    if (d > UNBUILD_R) { deconstructBuilding(B); continue; }
+    if (d > br + (UNBUILD_R - BUILD_R) || (builtElems > ELEM_BUDGET && d > br * 0.6 && d > 40)) { deconstructBuilding(B); continue; }
     if (d < ACT_R && d < actD) { actBest = B; actD = d; }
     if (d < 30) activate(B, true);
   }
@@ -1173,6 +1262,7 @@ function forEachInst(e, fn) {
   for (const d of e.decos) fn(d.m, d.slot);
 }
 function breakElem(e, dir, speed, kind) {
+  if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static' && e.state !== 'chunk') return;
   e.B.touched = true;
   const { W, q, v: baseV } = elemWorld(e);
@@ -1241,6 +1331,7 @@ function settleInst(B, type, slot, wp) {
   markDirty(B, type);
 }
 function shatterElem(e, allowDyn = true, push = null) {
+  if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static' && e.state !== 'chunk') return;
   const { W, q, v } = elemWorld(e);
   const wp = e.pos.clone().applyMatrix4(W);
@@ -1457,7 +1548,9 @@ for (const [name, T] of Object.entries(PROP_TYPES)) { T.mesh = new DataMesh(T.ca
 const props = [];
 const dynProps = new Set();
 const propBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-const CAR_COLORS = ['#f2f2f2', '#141414', '#9ea3a8', '#b3191c', '#1d3f7a', '#e8c21a', '#3b3b3b', '#d8d8d8', '#5b6e4f', '#7a1f2b'];
+const CAR_COLORS = MAP === 'manhattan'   // New York: arabaların yarısından fazlası sarı taksi
+  ? ['#f2b600', '#f2b600', '#f0b400', '#f2b600', '#e9ad00', '#141414', '#f2f2f2', '#9ea3a8', '#1d3f7a', '#3b3b3b']
+  : ['#f2f2f2', '#141414', '#9ea3a8', '#b3191c', '#1d3f7a', '#e8c21a', '#3b3b3b', '#d8d8d8', '#5b6e4f', '#7a1f2b'];
 
 function addProp(type, pos, yaw, scale = 1, color = null, mesh = null, half = null) {
   const quat = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
@@ -1691,7 +1784,7 @@ function wakeArea(center, r) {
 // Kahraman
 // =====================================================================
 // İstanbul'da başlangıç: Ortaköy kıyısı, köprüye bakarak
-const START = MAP === 'istanbul' ? { p: [-640, 40, -265], yaw: -1.92 } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
+const START = MAP === 'istanbul' ? { p: [-640, 40, -265], yaw: -1.92 } : MAP === 'manhattan' ? { p: [-399, 30, -285], yaw: -2.36 } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
 const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: -0.12, tilt: 0 };
 const playerBody = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(player.pos.x, player.pos.y, player.pos.z));
 const playerCol = world.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.33).setCollisionGroups(GR_PLAYER), playerBody);
@@ -1721,6 +1814,7 @@ function punch() {
   punchCd = 0.28; punchAnim = 1;
   const f = lookDir();
   const center = player.pos.clone().addScaledVector(f, 2.2);
+  mpEmit({ k: 'p', c: center.toArray(), f: f.toArray() });
   const res = collect(center, 2.0);
   for (const e of res.panels) hitPanel(e, center, 1.7, 'punch', f, 30);
   for (const e of res.elems) hitElem(e, 95, 'punch', center, f, 25, 0);
@@ -1743,6 +1837,7 @@ function slam() {
   if (!useEnergy(COST.slam)) return;
   slamCd = 1.2;
   const R = 16, c = player.pos.clone();
+  mpEmit({ k: 's', c: c.toArray() });
   const res = collect(c, R);
   for (const sh of res.ships) damageShip(sh, 450, c);
   for (const e of res.panels) hitPanel(e, c, 7.5, 'slam', null, 20);
@@ -1862,6 +1957,7 @@ function updateHeat(dt, active) {
   let res = null;
   for (let i = 1; i <= steps; i++) res = laserCast(o, from.clone().lerp(d, i / steps).normalize(), seen, cut);
   prevLaserDir = d.clone();
+  mpEmit({ k: 'l', o: o.toArray(), d0: from.toArray(), d1: d.toArray(), dt, e: res.end });
   if (cut.n) shake = Math.max(shake, 0.2);
   const endPoint = o.clone().addScaledVector(d, res.end);
   if (res.end < LASER_RANGE) spawnParticles(endPoint, 3, SPARK, 6, 0.6, 14);
@@ -1869,10 +1965,12 @@ function updateHeat(dt, active) {
   laserState.end = endPoint.toArray(); laserState.glow = glowAt.toArray();
   laserState.dist = res.end; laserState.gdist = res.first ? res.first.distanceTo(o) : res.end;
 }
+let smashEmitT = 0;
 function smashThrough() {
   const speed = player.vel.length();
   if (speed < 2) return;
   const dir = player.vel.clone().normalize();
+  if (MP && speed > 12 && (smashEmitT -= 1 / 60) <= 0) { smashEmitT = 0.08; mpEmit({ k: 'm', p: player.pos.toArray(), v: player.vel.toArray() }); }
   const res = collect(player.pos.clone().addScaledVector(dir, 0.3), 0.95);
   for (const e of res.panels) hitPanel(e, player.pos, 1.2, 'smash', dir, Math.max(8, speed * 0.7));
   for (const p of res.props) if (p.state === 'static') hitProp(p, speed, 'smash', dir, Math.max(6, speed * 0.6));
@@ -2042,10 +2140,20 @@ function killLale(reason) {
   L.fall = true;
   game.reason = reason;
   spawnParticles(laleCenter(), 30, SPARK, 3, 0.8, 4);
+  if (MP) {   // tur biter; kimin yüzünden öldüğünü ev sahibine bildir
+    const me = curActor === 'me' || (curActor === 'env' && L.B.lastActor === 'me');
+    mpOut.push({ k: 'dead', me, reason, round: game.round });
+    Sfx.lose();
+    return;
+  }
   endGame(false);
 }
 function rescueLale() {
   const L = game.lale;
+  if (MP) {   // ilk ulaşan kazanır: ev sahibine "buldum" de, karar ondan gelir
+    if (L && L.alive && !L.rescued && !L.claimed && game.state === 'play') { L.claimed = true; mpOut.push({ k: 'claim', round: game.round }); }
+    return;
+  }
   if (!L || !L.alive || L.rescued || game.state !== 'play') return;
   L.rescued = true;
   Sfx.thanks(laleCenter());
@@ -2239,6 +2347,7 @@ function grabOrThrow() {
   if (p.state === 'static') { if (p.col) { colRef.delete(p.col.handle); world.removeCollider(p.col, false); } }
   else { colRef.delete(p.col.handle); world.removeRigidBody(p.body); dynProps.delete(p); p.body = null; p.thrown = false; p.fire = 0; }
   p.col = null; p.state = 'held'; held = p;
+  mpEmit({ k: 'g', i: props.indexOf(p) });
   Sfx.grab();
 }
 function heldMatrix(p, out) {
@@ -2261,8 +2370,9 @@ function throwHeld() {
   );
   p.col = world.createCollider(RAPIER.ColliderDesc.cuboid(p.half.x, p.half.y, p.half.z).setDensity(0.6).setCollisionGroups(GR_BIG), p.body);
   colRef.set(p.col.handle, { prop: p });
-  p.state = 'dyn'; p.thrown = true; p.thrownT = 0; p.prevV = v.clone();
+  p.state = 'dyn'; p.thrown = true; p.thrownT = 0; p.prevV = v.clone(); p.thrownBy = 'me';
   dynProps.add(p);
+  mpEmit({ k: 't', i: props.indexOf(p), p: pos.toArray(), v: v.toArray() });
   Sfx.punch(pos, false);
 }
 // Fırlatılan araba: yere/binaya çarpınca (fiziği kapalı binalar dahil) büyük patlama
@@ -2282,7 +2392,7 @@ function updateThrown(dt) {
       }
     }
     if (p.thrownT > 6) hit = true;
-    if (hit) { p.thrown = false; bigBlast(new THREE.Vector3(t.x, t.y, t.z)); explodeCar(p); }
+    if (hit) { const pa = curActor; curActor = p.thrownBy || 'env'; p.thrown = false; bigBlast(new THREE.Vector3(t.x, t.y, t.z)); explodeCar(p); curActor = pa; }
   }
 }
 function bigBlast(c) {
@@ -2345,8 +2455,14 @@ function civWalkPos(c) {
 }
 function clearCivilians() { civs.length = 0; if (civBody) civBody.count = civHead.count = 0; }
 const civPos = (c) => new THREE.Vector3(c.pos.x, c.y, c.pos.z);
+function creditKill(B) {
+  if (!MP) return;
+  const a = curActor !== 'env' ? curActor : (B && B.lastActor) || 'env';
+  if (a === 'me') game.myKills = (game.myKills || 0) + 1;
+}
 function killCiv(c) {
   if (!c.alive) return;
+  creditKill(null);
   c.alive = false; c.deadT = 0;
   if (game.state === 'play') game.civDead = (game.civDead || 0) + 1;
 }
@@ -2429,6 +2545,7 @@ function residentSlab(r) {
 }
 function killResident(r, fallToGround = false) {
   if (!r.alive) return;
+  creditKill(r.B);
   r.alive = false;
   if (fallToGround) r.pos.y = terrainH(r.pos.x, r.pos.z) + 0.1;
   if (game.state === 'play') game.civDead = (game.civDead || 0) + 1;
@@ -2566,6 +2683,7 @@ function updateDash(dt) {
   if (!dash.on) return;
   dash.t += dt;
   if (!drainEnergy(DASH_DRAIN, dt) || energy.v <= 0) { endDash(); return; }
+  mpEmit({ k: 'd', a: dash.prev.toArray(), b: player.pos.toArray(), dt });
   dashCarve(dash.prev, player.pos);
   dashWave(dash.prev, player.pos, dt);
   dash.prev.copy(player.pos);
@@ -2672,6 +2790,159 @@ function updateShips(dt) {
 }
 
 // =====================================================================
+// ÇOK OYUNCULU: başka oyuncuların hareketleri bu bilgisayarda aynı fizikle yeniden oynatılır.
+// Çarpışma kutuları yalnızca bu oyuncuya yakın binalarda açık olduğundan uzaktaki etkiler eleman
+// mesafesiyle (bina iskeletinden) hesaplanır; böylece haritanın neresinde olursa olsun yıkım yansır.
+// =====================================================================
+const _inv = new THREE.Quaternion();
+function elemDist(e, c) {   // noktanın elemanın kutusuna uzaklığı
+  _v.copy(c).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
+  return Math.hypot(Math.max(0, Math.abs(_v.x) - e.half.x), Math.max(0, Math.abs(_v.y) - e.half.y), Math.max(0, Math.abs(_v.z) - e.half.z));
+}
+function remoteImpact(c, r, kind, dir, power) {
+  for (const B of buildings) {
+    if (c.x < B.minX - r || c.x > B.maxX + r || c.z < B.minZ - r || c.z > B.maxZ + r || c.y > B.maxY + r) continue;
+    if (!B.built && !ensureBuilt(B)) continue;
+    for (const e of B.elems) {
+      if (e.state !== 'static') continue;
+      const d = elemDist(e, c);
+      if (d > r) continue;
+      const fall = Math.max(0, 1 - d / r);
+      if (e.type === 'panel') hitPanel(e, c, kind === 'slam' ? 7.5 : kind === 'punch' ? 1.7 : 1.2, kind, dir, 25);
+      else if (power > 0) hitElem(e, kind === 'slam' ? power * fall * fall : power, kind, kind === 'slam' ? e.pos : c, dir || e.pos.clone().sub(c).normalize(), 20 * fall + 5, 0);
+    }
+  }
+  for (const p of props) {
+    if (p.state !== 'static' || Math.abs(p.pos.x - c.x) > r + 2 || Math.abs(p.pos.z - c.z) > r + 2) continue;
+    const pc = propCenter(p), d = pc.distanceTo(c);
+    if (d < r + 1.5) hitProp(p, kind === 'slam' ? 60 : 40, kind, dir || pc.sub(c).normalize(), 20);
+  }
+  for (const sh of ships) if (sh.pos.distanceTo(c) < sh.T.L / 2 + r) damageShip(sh, kind === 'slam' ? 450 : kind === 'punch' ? 160 : power * 2, c);
+  areaHarmCivs(c, Math.min(r, 6));
+  areaThreat(c, Math.min(r, 6), `Bir oyuncunun darbesi ${RESCUE_NAME}'e isabet etti!`);
+}
+function remoteLaser(o, d0, d1, dt) {
+  const steps = THREE.MathUtils.clamp(Math.ceil(d0.angleTo(d1) / 0.006), 1, 16);
+  const seen = new Set(), cut = { n: 0, sparks: 0, dt };
+  for (let i = 1; i <= steps; i++) laserCast(o, d0.clone().lerp(d1, i / steps).normalize(), seen, cut);
+}
+function detachProp(p) {   // eşyayı yerinden/fizikten çıkar (başka oyuncu tuttu)
+  if (p.state === 'static') { if (p.col) { colRef.delete(p.col.handle); world.removeCollider(p.col, false); } }
+  else if (p.body) { colRef.delete(p.col.handle); world.removeRigidBody(p.body); dynProps.delete(p); p.body = null; p.thrown = false; p.fire = 0; }
+  p.col = null;
+}
+function remoteGrab(i) {
+  const p = props[i];
+  if (!p || p.state === 'gone' || p === held) return;
+  detachProp(p);
+  p.state = 'remoteHeld';
+  p.T.mesh.setMatrixAt(p.slot, ZERO_M);
+}
+function remoteThrow(i, pos, v) {
+  const p = props[i];
+  if (!p || p.state === 'gone' || p === held) return;
+  detachProp(p);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(v.x, 0, v.z).normalize());
+  p.body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+      .setLinvel(v.x, v.y, v.z).setAngvel({ x: rnd(2), y: rnd(2), z: rnd(2) }).setCcdEnabled(true).setCanSleep(true)
+  );
+  p.col = world.createCollider(RAPIER.ColliderDesc.cuboid(p.half.x, p.half.y, p.half.z).setDensity(0.6).setCollisionGroups(GR_BIG), p.body);
+  colRef.set(p.col.handle, { prop: p });
+  p.state = 'dyn'; p.thrown = true; p.thrownT = 0; p.prevV = v.clone(); p.thrownBy = 'remote';
+  dynProps.add(p);
+}
+function applyRemote(list) {
+  const sh0 = shake;
+  curActor = 'remote';
+  const V = (a) => new THREE.Vector3().fromArray(a);
+  for (const a of list) {
+    try {
+      if (a.k === 'p') remoteImpact(V(a.c), 2.4, 'punch', V(a.f), 95);
+      else if (a.k === 's') remoteImpact(V(a.c), 16, 'slam', null, 300);
+      else if (a.k === 'l') remoteLaser(V(a.o), V(a.d0), V(a.d1), a.dt);
+      else if (a.k === 'd') { const A = V(a.a), Bv = V(a.b); dashCarve(A, Bv); dashWave(A, Bv, a.dt); }
+      else if (a.k === 'm') { const v = V(a.v), sp = v.length(); remoteImpact(V(a.p), sp > 35 ? 1.8 : 1.2, 'smash', v.normalize(), sp > 35 ? sp * 1.6 : 0); }
+      else if (a.k === 'g') remoteGrab(a.i);
+      else if (a.k === 't') remoteThrow(a.i, V(a.p), V(a.v));
+    } catch (err) { /* uyumsuz eylemi atla */ }
+  }
+  curActor = 'env';
+  shake = sh0;   // başkasının hareketi senin kameranı sarsmasın
+}
+// Lois turları: yeri ev sahibi seçer, herkes aynı binaya ve aynı noktaya yerleştirir
+function pickRound(n) {
+  const cands = buildings.filter((B) => B.spec.ny >= 3 && B.spec.ny <= 24 && !B.spec.bridge && !B.spec.lm);
+  for (let tries = 0; tries < 40; tries++) {
+    const B = cands[Math.floor(Math.random() * cands.length)];
+    if (!B.built && !constructBuilding(B)) continue;
+    const j = 1 + Math.floor(Math.random() * (B.spec.ny - 2));
+    const slabs = B.elems.filter((e) => e.type === 'slab' && e.story === j - 1 && e.state === 'static');
+    if (!slabs.length) continue;
+    const s = slabs[Math.floor(Math.random() * slabs.length)];
+    return { n, bid: B.id, j, pos: [s.pos.x + rnd(0.8), s.pos.y + SLABT / 2, s.pos.z + rnd(0.8)], ry: Math.random() * Math.PI * 2 };
+  }
+  return null;
+}
+function placeRescueAt(spec) {
+  if (game.lale && game.lale.B) game.lale.B.pinned = false;
+  game.lale = null;
+  if (!spec) return;
+  game.round = spec.n;
+  const B = buildings[spec.bid];
+  if (!B) return;
+  B.pinned = true;
+  if (!B.built && !constructBuilding(B)) return;
+  const p = new THREE.Vector3().fromArray(spec.pos);
+  let best = null, bd = Infinity;
+  for (const e of B.elems) if (e.type === 'slab' && e.state === 'static' && e.story === spec.j - 1) { const d = e.pos.distanceTo(p); if (d < bd) { bd = d; best = e; } }
+  if (!best) return;
+  const g = new THREE.Group();
+  g.position.copy(p); g.rotation.y = spec.ry;
+  game.lale = { g, B, slab: best, alive: true, rescued: false, vy: 0, fall: false, claimed: false };
+  game.callT = 3;
+}
+// Sonradan katılan oyuncuya şehrin yıkık hâli: hasarlı binalarda kırılmış elemanlar, düşmüş tuğlalar, kırık camlar
+function snapshot() {
+  const out2 = [];
+  for (const B of buildings) {
+    if (!B.touched || !B.built) continue;
+    const g = [], it = [], gl = [];
+    for (const e of B.elems) {
+      if (e.state !== 'static') { g.push(e.id); continue; }
+      if (e.type === 'panel') {
+        e.items.forEach((x, k) => { if (!x.alive) it.push(e.id, k); });
+        if (e.glass && !e.glass.alive) gl.push(e.id);
+      }
+    }
+    out2.push({ b: B.id, g, it, gl });
+  }
+  return out2;
+}
+function applySnapshot(list) {
+  curActor = 'remote';
+  for (const s of list) {
+    const B = buildings[s.b];
+    if (!B || (!B.built && !constructBuilding(B))) continue;
+    B.touched = true;
+    for (const id of s.g) { const e = B.elems[id]; if (e && e.state === 'static') shatterElem(e, false); }
+    for (let k = 0; k < s.it.length; k += 2) { const e = B.elems[s.it[k]]; const x = e && e.items && e.items[s.it[k + 1]]; if (x && x.alive) knockItem(e, x, 'heat'); }
+    for (const id of s.gl) { const e = B.elems[id]; if (e && e.glass && e.glass.alive) shatterGlass(e, null, 0); }
+    B.supportDirty = true;
+  }
+  curActor = 'env';
+}
+// Gemiler ev sahibinin konumuna eşitlenir (her istemci kendi saatine göre ilerletir)
+function syncShips(list) {
+  list.forEach(([s, sink, hp], i) => {
+    const sh = ships[i];
+    if (!sh) return;
+    if (sink && sh.state === 'sail') { sh.hp = 0; curActor = 'remote'; explodeShip(sh); curActor = 'env'; }
+    if (!sink && sh.state === 'sail' && Math.abs(sh.s - s) > 25) { sh.s = s; moveShip(sh, 0, true); }
+  });
+}
+
+// =====================================================================
 // Röntgen (yalnızca enerji tarafı; görüntü ana iş parçacığında)
 // =====================================================================
 let xrayOn = false;
@@ -2685,7 +2956,8 @@ placeStreetProps();
 placeBillboards();
 if (MAP === 'hollywood') placeSign();
 spawnShips();
-placeRescue();
+if (MODE === 'gorev') placeRescue();
+if (MODE === 'serbest') game.state = 'free';
 placeResidents(600);
 makeCivMeshes();
 const buildMs = performance.now() - tBuild;
@@ -2745,6 +3017,7 @@ function postState() {
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null },
     energy: { v: energy.v, lock: energy.lockout, flash: flashT > 0 }, xray: xrayOn,
+    mpe: mpOut.splice(0), myKills: game.myKills || 0, round: game.round || 0, ships: MP ? ships.map((sh) => [Math.round(sh.s * 10) / 10, sh.state === 'sink' ? 1 : 0, Math.round(sh.hp)]) : null,
     res: resOut ? residents.map((r) => [r.alive ? 1 : 0, r.pos.x, r.pos.y, r.pos.z]) : null, rm: resMats.splice(0), civCount: civBody ? civBody.count : 0, stats,
   }, transfer);
   shake = 0;
@@ -2763,6 +3036,7 @@ function tick() {
   punchCd = Math.max(0, punchCd - dt);
   slamCd = Math.max(0, slamCd - dt);
   forceBuilds = 3; forceMs = 0;
+  curActor = 'me';
   { const _t = performance.now(); updatePlayer(dt); SECT.updatePlayer = Math.max(SECT.updatePlayer || 0, performance.now() - _t); }
   { const _t = performance.now(); updateDash(dt); SECT.updateDash = Math.max(SECT.updateDash || 0, performance.now() - _t); }
   { const _t = performance.now(); streamBuildings(); SECT.streamBuildings = Math.max(SECT.streamBuildings || 0, performance.now() - _t); }
@@ -2772,6 +3046,7 @@ function tick() {
   { const _t = performance.now(); updateCamera(); SECT.updateCamera = Math.max(SECT.updateCamera || 0, performance.now() - _t); }
   const wantLaser = inp.locked && inp.heat;
   { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(COST.laser, dt)); SECT.updateHeat = Math.max(SECT.updateHeat || 0, performance.now() - _t); }
+  curActor = 'env';
   xrayOn = inp.locked && inp.xray && drainEnergy(COST.xray, dt);
   { const _t = performance.now(); updateEnergy(dt); SECT.updateEnergy = Math.max(SECT.updateEnergy || 0, performance.now() - _t); }
   { const _t = performance.now(); updateThrown(dt); SECT.updateThrown = Math.max(SECT.updateThrown || 0, performance.now() - _t); }
@@ -2822,6 +3097,7 @@ self.onmessage = async (e) => {
     inp.keys = new Set(m.keys); inp.locked = m.locked; inp.heat = m.heat; inp.xray = m.xray;
     player.yaw = m.yaw; player.pitch = m.pitch;
     if (m.cam) camMode = m.cam;
+    curActor = 'me';
     for (const a of m.act) {
       if (a === 'punch') punch();
       else if (a === 'slam') slam();
@@ -2829,10 +3105,19 @@ self.onmessage = async (e) => {
       else if (a === 'dash') toggleDash();
       else if (a === 'start' && game.state === 'intro') game.state = 'play';
     }
+    curActor = 'env';
   } else if (m.t === 'set') {
     if ('maxFreePieces' in m) maxFreePieces = m.maxFreePieces;
     if ('buildR' in m) { BUILD_R = m.buildR; UNBUILD_R = m.buildR + 55; }
     if ('civilians' in m) { if (m.civilians) spawnCivilians(); else clearCivilians(); }
+  } else if (m.t === 'mp') {
+    if (m.k === 'acts') applyRemote(m.list);
+    else if (m.k === 'round') placeRescueAt(m.spec);
+    else if (m.k === 'pick') postMessage({ t: 'pick', spec: pickRound(m.n) });
+    else if (m.k === 'found') { const L = game.lale; if (L && L.alive) { L.rescued = true; if (m.me) Sfx.thanks(laleCenter()); else Sfx.lose(); } }
+    else if (m.k === 'snapReq') postMessage({ t: 'snap', id: m.id, data: snapshot() });
+    else if (m.k === 'snap') applySnapshot(m.data);
+    else if (m.k === 'ships') syncShips(m.data);
   } else if (m.t === 'eval') {
     try { const r = await new Function('S', `return (async () => { ${m.src} })()`)(SIM); postMessage({ t: 'evalr', id: m.id, r }); }
     catch (err) { postMessage({ t: 'evalr', id: m.id, err: String(err && err.stack || err) }); }
@@ -2853,7 +3138,7 @@ self.onmessage = async (e) => {
   postMessage({
     t: 'init', meshes, bspecs, buildMs, bc: builtChanged.splice(0), propCounts: Object.fromEntries(Object.entries(PROP_TYPES).map(([k, T]) => [k, T.mesh.count])),
     meshProps: meshProps.map((o) => ({ id: o.id, kind: o.kind, data: o.data, m: o.matrix.toArray() })),
-    lois: { pos: L.g.position.toArray(), rotY: L.g.rotation.y },
+    lois: L ? { pos: L.g.position.toArray(), rotY: L.g.rotation.y } : null, mode: MODE,
     residents: residents.map((r) => [r.pos.x, r.pos.y, r.pos.z, r.rotY]), player: { pos: player.pos.toArray(), yaw: player.yaw, pitch: player.pitch },
   }, transfer);
 }

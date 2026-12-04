@@ -1,10 +1,10 @@
 # 🦸 Yıkım Kahramanı
 
 **Tarayıcıda çalışan, her şeyin yıkılabildiği bir süper kahraman oyunu.**
-Gerçek **Hollywood** ya da **İstanbul Boğazı** haritası üzerinde uç, binaları lazerle kes, süper hızla bir mahalleyi yerle bir et.
-Ama dikkat: şehirde bir yerde saklanan **Lois**'i yanlışlıkla öldürürsen kaybedersin.
+Gerçek **Hollywood**, **İstanbul Boğazı** ya da **New York Manhattan** haritası üzerinde uç, binaları lazerle kes, süper hızla bir mahalleyi yerle bir et.
+Tek başına Lois'i kurtar, serbest modda sadece yık ya da **çok oyunculu** modda arkadaşlarınla aynı şehirde Lois'i ilk bulan olmak için yarış.
 
-### ▶️ [Hollywood'da oyna](https://aliozzkkan.github.io/yikim-kahramani/) · [İstanbul Boğazı'nda oyna](https://aliozzkkan.github.io/yikim-kahramani/?harita=istanbul)
+### ▶️ Oyna: [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/) · [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?harita=istanbul) · [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?harita=manhattan) · [👥 Çok oyunculu](https://aliozzkkan.github.io/yikim-kahramani/?mod=cok&harita=manhattan)
 
 Kurulum gerekmez. Masaüstü bilgisayarda, fare ve klavyeyle oynanır; 3D ses için kulaklık önerilir.
 
@@ -34,6 +34,38 @@ Ortaköy ile Beylerbeyi arası, gerçek OpenStreetMap verisiyle:
 - OSM'de eksik girilmiş mahalleler (özellikle Asya yakası) boş arsalara yerleştirilen yıkılabilir apartmanlarla dolduruldu.
 
 Haritayı başlangıç ekranındaki **Ayarlar → Harita** menüsünden ya da adrese `?harita=istanbul` ekleyerek seçebilirsin.
+
+### 🗽 New York: Manhattan (Midtown)
+
+![Midtown Manhattan silueti ve Times Square](docs/manhattan.jpg)
+
+Times Square, Bryant Park, Grand Central, Empire State ve Chrysler çevresi: OpenStreetMap'teki **gerçek bina yükseklikleriyle** 4.000'den fazla bina.
+
+- Manhattan'ın cadde ızgarası 29° dönük olduğu için harita bu açıyla çevrildi; bloklar ve binalar sokaklara tam oturur.
+- **Empire State** kademeli gövdesi ve anteniyle, **Chrysler** paslanmaz çelik taç halkaları ve sivri tepesiyle; One Vanderbilt ve Bank of America Tower antenleriyle.
+- **Times Square** çevresindeki cephelerde renkli dev ekranlar, sokaklarda sarı taksiler, harita dışında ufka uzanan New York silueti.
+- Gökdelenler kolon-kiriş iskeletiyle tamamen yıkılabilir. Bellek ve akıcılık için ayrıntılı iskelet en fazla 70 kata kadar kurulur, en yüksek kuleler süslemeyle tamamlanır. Büyük kuleler ancak yaklaşınca ayrıntılı kurulur.
+
+---
+
+## 🕹️ Oyun modları
+
+Başlangıç ekranındaki **Ayarlar → Oyun modu** menüsünden ya da adres çubuğundan (`?mod=`) seçilir. Üç harita da her modda oynanabilir.
+
+| Mod | Adres | Ne yapıyorsun? |
+|---|---|---|
+| **Görev** (varsayılan) | — | Lois'i parazitli sesinden yararlanarak bul ve kurtar; onu öldürürsen kaybedersin. |
+| **Serbest yıkım** | `?mod=serbest` | Lois yok, görev yok, oyun sonu yok. Sadece yak, yık, fırlat. |
+| **Çok oyunculu** | `?mod=cok` | Siteye giren herkes aynı şehirde doğar. Lois'i **ilk bulan +100 puan** alır, sonra Lois yeni bir yere saklanır. Senin yüzünden ölen her sivil **−10**, Lois'i öldürürsen **−50**. |
+
+### 👥 Çok oyunculu nasıl çalışıyor? (sunucusuz)
+
+- **Sunucu yok:** tarayıcılar birbirini [Trystero](https://github.com/dmotz/trystero) ile herkese açık Nostr röleleri üzerinden bulur. Sonra bütün oyun verisi doğrudan **tarayıcıdan tarayıcıya (WebRTC)** akar. Oyun yine GitHub Pages'ten bedava yayınlanır.
+- **Odalar:** her harita için 10 kişilik odalar var; oda doluysa otomatik olarak bir sonrakine geçilir. Sağ üstteki tabloda oyuncular, puanlar ve gecikme görünür. İsmini ayarlardan değiştirebilirsin.
+- **Fizik her bilgisayarda yerel çalışır:** ağdan yalnızca oyuncu konumları ve hareketler gelir (yumruk, lazer, süper hız, araba tutma ve fırlatma). Başkasının yıktığı bina senin ekranında da aynı fizikle yıkılır; uçuşan küçük enkaz her ekranda biraz farklı düşebilir.
+- **Ev sahibi:** odadaki en eski oyuncu Lois'in yerini seçer ve "ilk bulan" kararını verir. O çıkarsa görev bir sonrakine geçer.
+- **Sonradan katılan oyuncu** şehrin o anki yıkık hâlini ev sahibinden alır.
+- **Sınırlar:** çok katı ağlarda (bazı şirket ve okul ağları, mobil operatörler) doğrudan bağlantı kurulamayabilir; o oyuncu tek başına oynamaya devam eder. Yetkili bir sunucu olmadığı için hileye açıktır.
 
 ---
 
@@ -108,7 +140,9 @@ sim.js            Web Worker: fizik (Rapier), bina yapısı ve yıkım, oyun kur
 terrain.js        arazi ve deniz (iki iş parçacığının ortak kullandığı)
 city.json         Hollywood haritası (OpenStreetMap'ten üretildi)
 istanbul.json     İstanbul / Boğaz haritası (deniz ızgarası, köprü, gemi rotaları dahil)
-data/             ham OSM verisi + harita üretme betikleri (build_city.py, build_istanbul.py)
+manhattan.json    New York / Midtown Manhattan haritası (gerçek bina yükseklikleri)
+net.js            çok oyunculu ağ katmanı (Trystero / WebRTC, sunucusuz)
+data/             ham OSM verisi + harita üretme betikleri (build_city.py, build_istanbul.py, build_manhattan.py)
 sounds/           Lois'in ses kayıtları
 ```
 
@@ -119,11 +153,12 @@ sounds/           Lois'in ses kayıtları
 
 ### Haritayı yeniden üretmek
 
-`data/hollywood_osm.json` ve `data/istanbul/istanbul_osm.json`, Overpass API'den indirilmiş ham OSM verisidir. Haritaları yeniden üretmek için:
+`data/` altındaki `*_osm.json` dosyaları Overpass API'den indirilmiş ham OSM verisidir. Haritaları yeniden üretmek için:
 
 ```bash
-cd data && python3 build_city.py       # Hollywood -> city.json
-cd data && python3 build_istanbul.py   # İstanbul  -> istanbul.json
+cd data && python3 build_city.py        # Hollywood -> city.json
+cd data && python3 build_istanbul.py    # İstanbul  -> istanbul.json
+cd data && python3 build_manhattan.py   # Manhattan -> manhattan.json
 ```
 
 İstanbul betiği kıyı çizgilerinden (OSM kuralı: kara solda, deniz sağda) 8 m'lik bir deniz ızgarası çıkarır. Ayrıca Boğaz'ın orta hattından iki gemi rotası hesaplar.
@@ -144,8 +179,8 @@ cd data && python3 build_istanbul.py   # İstanbul  -> istanbul.json
 ## 📜 Lisans
 
 - **Kod:** [MIT](LICENSE). Dilediğin gibi kullan, değiştir, paylaş.
-- **Harita verisi** (`city.json`, `istanbul.json`, `data/`): © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) lisanslı.
-- **Kütüphaneler:** [Three.js](https://github.com/mrdoob/three.js) (MIT), [Rapier](https://github.com/dimforge/rapier.js) (Apache-2.0).
+- **Harita verisi** (`city.json`, `istanbul.json`, `manhattan.json`, `data/`): © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) lisanslı.
+- **Kütüphaneler:** [Three.js](https://github.com/mrdoob/three.js) (MIT), [Rapier](https://github.com/dimforge/rapier.js) (Apache-2.0), [Trystero](https://github.com/dmotz/trystero) (MIT).
 - **Sesler:** Lois'in sesi macOS konuşma sentezi ile üretildi. Efekt sesleri oyun içinde Web Audio ile sentezleniyor.
 
 Oyunda her şey yıkılabildiği için ibadet yerleri (cami, kilise, sinagog, tapınak, türbe) haritalara bilerek alınmadı; o parsellere bina konmaz.

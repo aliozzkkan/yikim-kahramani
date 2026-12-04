@@ -77,8 +77,10 @@
     <div class="energyNote">Lazer, röntgen, yumruk, şok dalgası ve fırlatma <b>enerji</b> harcar; enerji yavaşça dolar.</div>
     <div id="settings">
       <div class="st">Ayarlar</div>
+      <label>Oyun modu <select id="setMode"><option value="gorev">Görev: Lois'i bul (tek kişilik)</option><option value="serbest">Serbest yıkım (görev yok)</option><option value="cok">Çok oyunculu: Lois'i ilk bulan kazanır</option></select></label>
+      <label id="nameRow">Oyuncu adın <input id="setName" maxlength="14" placeholder="Kahraman" style="flex:1"></label>
       <label>Görsel stil <select id="setStyle"><option value="toon">Stilize (çizgi film, ressamsı)</option><option value="real">Gerçekçi</option></select></label>
-      <label>Harita <select id="setMap"><option value="hollywood">Hollywood (Los Angeles)</option><option value="istanbul">İstanbul: Boğaz ve Boğaziçi Köprüsü</option></select></label>
+      <label>Harita <select id="setMap"><option value="hollywood">Hollywood (Los Angeles)</option><option value="istanbul">İstanbul: Boğaz ve Boğaziçi Köprüsü</option><option value="manhattan">New York: Manhattan (Midtown)</option></select></label>
       <label><input type="checkbox" id="setCiv"> Sivil halk (kaldırımlarda yayalar)</label>
       <label><input type="checkbox" id="setAuto"> Otomatik kalite (FPS düşerse ayarı düşürür)</label>
       <label>Kalite <select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></label>
@@ -94,6 +96,6 @@
 <div id="energy"><div class="fill"></div><span>ENERJİ</span></div>
 <div id="xray"></div>
 <div id="cross"></div>
-<script type="module" src="game-mt.js?v=83"></script>
+<script type="module" src="game-mt.js?v=104"></script>
 </body>
 </html>

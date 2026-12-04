@@ -5,7 +5,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { Sky } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/objects/Sky.js';
 import { mergeGeometries, mergeVertices } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=4';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=5';
 
 // =====================================================================
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
@@ -66,7 +66,9 @@ function paintSurface(mat, kind) {
 
 // Harita: ?harita=istanbul (Boğaz) ya da varsayılan Hollywood
 const MAP = mapFromUrl(location.href);
-const worker = new Worker(new URL(`./sim.js?v=80&harita=${MAP}`, import.meta.url), { type: 'module' });
+// Oyun modu: gorev (tek kişilik Lois görevi), serbest (yalnızca yıkım), cok (çok oyunculu)
+const MODE = (() => { const m = new URLSearchParams(location.search).get('mod'); return ['gorev', 'serbest', 'cok'].includes(m) ? m : 'gorev'; })();
+const worker = new Worker(new URL(`./sim.js?v=104&harita=${MAP}&mod=${MODE}`, import.meta.url), { type: 'module' });
 
 // =====================================================================
 // Renderer / sahne / gökyüzü
@@ -132,7 +134,7 @@ scene.add(TOON ? makeToonSky() : makeSky());
   scene.environment = pmrem.fromScene(envScene).texture;
   scene.environmentIntensity = 0.9;
 }
-scene.fog = new THREE.Fog(TOON ? 0xe9dcc4 : MAP === 'istanbul' ? 0xc5cfd6 : 0xd8c7ab, 260, 1500);
+scene.fog = new THREE.Fog(TOON ? (MAP === 'manhattan' ? 0xe4dccd : 0xe9dcc4) : MAP === 'istanbul' ? 0xc5cfd6 : MAP === 'manhattan' ? 0xc9cdd1 : 0xd8c7ab, 260, 1500);
 const FOG_COLOR = scene.fog.color.clone();
 
 // Stilize: gölgede serin mavi, ışıkta sıcak altın
@@ -384,7 +386,7 @@ function makeTreeGeo() {
   return mergeGeometries(parts);
 }
 const PROP_RENDER = {
-  palm: [MAP === 'istanbul' ? makeTreeGeo() : makePalmGeo(), stdMat({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })],
+  palm: [MAP === 'hollywood' ? makePalmGeo() : makeTreeGeo(), stdMat({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })],
   car: [makeCarGeo(), stdMat({ vertexColors: true, roughness: 0.3, metalness: 0.5 })],
   lamp: [makeLampGeo(), stdMat({ vertexColors: true, roughness: 0.5, metalness: 0.6 })],
 };
@@ -520,6 +522,28 @@ function buildHillCity() {
   walls.count = roofs.count = nh; trees.count = nt;
   for (const mm of [walls, roofs, trees]) { mm.frustumCulled = false; mm.receiveShadow = true; scene.add(mm); }
   hillHouses = walls; hillRoofs = roofs; hillTrees = trees;
+}
+// Manhattan: harita dışında ufka uzanan New York silueti (yalnızca görüntü, 1 çizim çağrısı).
+// Merkeze yakın kuleler yüksek, uzaklaştıkça alçalır; pencereli uzak bina malzemesini kullanır.
+function buildFarSkyline() {
+  const N = 9000, R = 3400;
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), imposters.material, N);
+  const cols = ['#cbbfa8', '#8a4b3a', '#7a3f30', '#d9cfbd', '#5d6b75', '#b9ad98', '#3e5566', '#a99c88', '#6d7880'].map((c) => new THREE.Color(c));
+  let a = 99991, n = 0;
+  const r01 = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), mm = new THREE.Matrix4();
+  for (let tries = 0; tries < 60000 && n < N; tries++) {
+    // Manhattan ızgarasına hizalı bloklar (harita zaten ızgara açısına çevrili)
+    const x = Math.round(((r01() - 0.5) * 2 * R) / 80) * 80 + (r01() - 0.5) * 30, z = Math.round(((r01() - 0.5) * 2 * R) / 60) * 60 + (r01() - 0.5) * 20;
+    if (x > CB.minX - 30 && x < CB.maxX + 30 && z > CB.minZ - 30 && z < CB.maxZ + 30) continue;
+    const dist = Math.hypot(x, z) / R;
+    const tall = r01() < 0.25 * (1 - dist) ? 60 + r01() * 160 : 12 + r01() * 45 * (1 - dist * 0.6);
+    m.setMatrixAt(n, mm.compose(p.set(x, terrainH(x, z) - 1, z), q.identity(), sc.set(18 + r01() * 22, tall, 16 + r01() * 18)));
+    m.setColorAt(n, cols[Math.floor(r01() * cols.length)]);
+    n++;
+  }
+  m.count = n; m.frustumCulled = false; m.receiveShadow = true;
+  scene.add(m);
 }
 // Kıyıya bağlı tekneler (görüntü): her ~45 m'de bir, kıyıya paralel
 function buildMooredBoats() {
@@ -716,7 +740,7 @@ function buildGround() {
     const h = terrainH(x, z);
     pos.setY(i, inCity && h > -0.5 ? -0.08 : h);
     const n = 0.5 + 0.5 * Math.sin(x * 0.05 + z * 0.07) * Math.cos(x * 0.031 - z * 0.04);
-    const c = h < -0.5 ? new THREE.Color(0.24, 0.25, 0.2) : MAP === 'istanbul' ? green.clone().lerp(dry, n * 0.35).lerp(new THREE.Color(0.55, 0.5, 0.45), sm01(h / 60) * 0.5) : dry.clone().lerp(green, n * 0.7).lerp(rock, Math.max(0, Math.min(1, h / 90) - 0.5));
+    const c = h < -0.5 ? new THREE.Color(0.24, 0.25, 0.2) : MAP === 'manhattan' ? new THREE.Color(0.47, 0.46, 0.44).lerp(new THREE.Color(0.36, 0.42, 0.3), n * 0.3) : MAP === 'istanbul' ? green.clone().lerp(dry, n * 0.35).lerp(new THREE.Color(0.55, 0.5, 0.45), sm01(h / 60) * 0.5) : dry.clone().lerp(green, n * 0.7).lerp(rock, Math.max(0, Math.min(1, h / 90) - 0.5));
     cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -738,6 +762,7 @@ function buildGround() {
   bushes.count = n; bushes.castShadow = true;
   scene.add(bushes);
   if (CITY.water) { buildHillCity(); buildMooredBoats(); }
+  if (MAP === 'manhattan') buildFarSkyline();
 }
 
 const hero = makeHero();
@@ -766,12 +791,12 @@ function sculpt(len, rx, rz, { up = false, seg = 24, rings = 24, shape = null } 
   g.computeVertexNormals();
   return g;
 }
-function makeHero() {
+function makeHero(colors = {}) {
   // Özgün kahraman: V-gövde, kas profilli pürüzsüz uzuvlar, eklemli iskelet, kumaş pelerin
   const group = new THREE.Group();
   const root = new THREE.Group(); root.position.y = -0.05; group.add(root);
-  const suit = physMat({ color: 0x1a5062, roughness: 0.4, metalness: 0.05, sheen: 0.7, sheenColor: new THREE.Color(0x5fb3c8), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.5 });
-  const capeMat = physMat({ color: 0xb4361b, roughness: 0.6, sheen: 1, sheenColor: new THREE.Color(0xff9a6a), sheenRoughness: 0.45, side: THREE.DoubleSide });
+  const suit = physMat({ color: colors.suit ?? 0x1a5062, roughness: 0.4, metalness: 0.05, sheen: 0.7, sheenColor: new THREE.Color(0x5fb3c8), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.5 });
+  const capeMat = physMat({ color: colors.cape ?? 0xb4361b, roughness: 0.6, sheen: 1, sheenColor: new THREE.Color(0xff9a6a), sheenRoughness: 0.45, side: THREE.DoubleSide });
   const boot = physMat({ color: 0xa8301a, roughness: 0.35, clearcoat: 0.5, sheen: 0.4, sheenColor: new THREE.Color(0xff8a5a) });
   const skin = physMat({ color: 0xd59c78, roughness: 0.5, sheen: 0.3, sheenColor: new THREE.Color(0xffc9a9) });
   const gold = physMat({ color: 0xe2b43c, roughness: 0.22, metalness: 0.9, clearcoat: 0.7 });
@@ -880,13 +905,12 @@ function makeHero() {
 }
 
 // Kahraman pozu: süzülme / uçuş / yumruk + pelerin dalgası
-function poseHero(dt, speed, blend, t) {
-  const h = hero;
+function poseHero(dt, speed, blend, t, h = hero, punch = punchAnim) {
   const k = 1 - Math.exp(-10 * dt);
   const L = (o, prop, v) => { o.rotation[prop] += (v - o.rotation[prop]) * k; };
   const bob = Math.sin(t * 2.1) * 0.05 * (1 - blend);
   h.root.position.y = -0.05 + bob;
-  const p = Math.sin(punchAnim * Math.PI);
+  const p = Math.sin(punch * Math.PI);
   // sağ kol: uçarken ileride (yumruk önde), vururken ileri itiş
   L(h.arms[1], 'x', Math.max(Math.PI * 0.97 * blend, (Math.PI / 2) * p) + 0.12 * (1 - blend));
   L(h.arms[1], 'z', 0.18 * (1 - blend) - 0.05 * blend);
@@ -1938,8 +1962,8 @@ function onInit(m) {
   }
   // Lois
   lois = makeCivilian();
-  lois.g.position.fromArray(m.lois.pos);
-  lois.g.rotation.y = m.lois.rotY;
+  if (m.lois) { lois.g.position.fromArray(m.lois.pos); lois.g.rotation.y = m.lois.rotY; }
+  else { lois.g.position.set(0, -1000, 0); lois.g.visible = false; }   // serbest / çok oyunculu (tur başlayınca gelir)
   scene.add(lois.g);
   makeXrayGhost();
   makeGhostMesh();
@@ -1962,6 +1986,7 @@ const allB = [];
 let builtCount = 0;
 const V = (o) => (o && o.v3 ? new THREE.Vector3(o.x, o.y, o.z) : o);
 function applyState(m) {
+  if (MODE === 'cok') mpOnState(m);
   for (const id of m.dm) removeStaticMesh(id);
   for (const d of m.nm) addStaticMesh(d);
   prof.nm = (prof.nm || 0) + m.nm.length + m.dm.length;
@@ -2012,6 +2037,7 @@ const evalWait = new Map();
 worker.onmessage = (e) => {
   const m = e.data;
   if (m.t === 'init') onInit(m);
+  else if (m.t === 'pick' || m.t === 'snap') mpOnWorker(m);
   else if (m.t === 'state') pending.push(m);
   else if (m.t === 'evalr') { const w = evalWait.get(m.id); evalWait.delete(m.id); if (w) w(m.err ? { error: m.err } : m.r); }
 };
@@ -2045,9 +2071,19 @@ function wireSettings() {
   const styleSel = document.getElementById('setStyle');
   styleSel.value = VSTYLE;
   styleSel.addEventListener('change', () => { settings.vstyle = styleSel.value; saveSettings(); location.reload(); });
+  const modeSel = document.getElementById('setMode');
+  modeSel.value = MODE;
+  modeSel.addEventListener('change', () => { const u = new URLSearchParams(location.search); if (modeSel.value === 'gorev') u.delete('mod'); else u.set('mod', modeSel.value); location.search = u.toString(); });
+  const nameIn = document.getElementById('setName');
+  nameIn.value = settings.playerName || '';
+  nameIn.addEventListener('change', () => { settings.playerName = nameIn.value.trim().slice(0, 14); saveSettings(); if (net) net.setProfile({ name: settings.playerName || net.me.name }); });
+  document.getElementById('nameRow').style.display = MODE === 'cok' ? '' : 'none';
+  const goal = document.querySelector('#overlay .goal');
+  if (MODE === 'serbest') goal.innerHTML = '<b>SERBEST YIKIM:</b> Lois yok, görev yok, oyun sonu yok. Şehri istediğin gibi yak, yık, fırlat!';
+  else if (MODE === 'cok') goal.innerHTML = '<b>ÇOK OYUNCULU:</b> Siteye giren herkes aynı şehirde doğar. Lois bir binada saklanıyor: <b>onu ilk bulan +100 puan</b> alır, sonra Lois yeni bir yere saklanır.<br>Senin yüzünden ölen her sivil <b>−10</b>, Lois\'i öldürürsen <b>−50</b>. Yıkımlar herkesin ekranına yansır.<br>🎧 Kulaklık tak: Lois\'in sesi 3D, yönünü kulağınla bul.';
   const mapSel = document.getElementById('setMap');
   mapSel.value = MAP;
-  mapSel.addEventListener('change', () => { location.search = mapSel.value === 'istanbul' ? '?harita=istanbul' : ''; });
+  mapSel.addEventListener('change', () => { const u = new URLSearchParams(location.search); if (mapSel.value === 'hollywood') u.delete('harita'); else u.set('harita', mapSel.value); location.search = u.toString(); });
   const view = document.getElementById('setView');
   view.value = String(settings.viewDist ?? 1);
   view.addEventListener('change', () => { settings.viewDist = +view.value; saveSettings(); applyQuality(qual.level); });
@@ -2065,7 +2101,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') actions.push('grab');
   if (e.code === 'KeyV') actions.push('dash');
   if (e.code === 'KeyT') cycleCam();
-  if (e.code === 'KeyR') location.reload();
+  if (e.code === 'KeyR' && MODE !== 'cok') location.reload();
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -2095,11 +2131,214 @@ let toastT = 0;
 function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (toastEl.style.opacity = 0), 1300); }
 
 // =====================================================================
+// ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
+// Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
+// =====================================================================
+let net = null;
+const remotes = new Map();     // userId -> { hero, label, beams, buf: [{t, s}], name, color }
+const mp = { score: 0, found: 0, loisKills: 0, lastKills: 0, outActs: [], sendT: 0, shipsT: 0, round: null, seenEvents: new Set(), pickPending: false, roundTimer: null };
+const mpToastEl = document.createElement('div');
+mpToastEl.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:rgba(15,20,35,.82);color:#fff;font:700 16px system-ui;pointer-events:none;opacity:0;transition:opacity .3s;z-index:6';
+document.body.appendChild(mpToastEl);
+let mpToastT = 0;
+function toast(msg) { mpToastEl.textContent = msg; mpToastEl.style.opacity = 1; clearTimeout(mpToastT); mpToastT = setTimeout(() => (mpToastEl.style.opacity = 0), 3200); }
+const boardEl = document.createElement('div');
+boardEl.style.cssText = 'position:fixed;right:12px;top:10px;min-width:220px;padding:10px 12px;border-radius:10px;background:rgba(10,14,26,.62);color:#fff;font:13px/1.55 system-ui;pointer-events:none;white-space:pre;z-index:5;display:none';
+document.body.appendChild(boardEl);
+const PLAYER_COLORS = [[0x1a5062, 0xb4361b], [0x5a1f6e, 0xf2c230], [0x1f6b3a, 0xe7e7e7], [0x7a1f1f, 0x2a2a2a], [0x20305f, 0x46c6e8], [0x6b4a12, 0x1f5f9e], [0x2b2b2b, 0xd9372b], [0x0f5e5a, 0xf08a2c], [0x5f5f6b, 0x8a2be2], [0x8a6a1a, 0x1b3a5c]];
+const hashId = (id) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+function makeLabel(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(10,14,26,.7)'; x.beginPath(); x.roundRect(4, 8, 248, 48, 14); x.fill();
+  x.fillStyle = '#' + new THREE.Color(color).getHexString(); x.fillRect(16, 26, 14, 14);
+  x.fillStyle = '#fff'; x.font = 'bold 26px system-ui'; x.textBaseline = 'middle'; x.fillText(text.slice(0, 14), 40, 33);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sp.scale.set(4, 1, 1); sp.renderOrder = 998;
+  return sp;
+}
+function getRemote(id) {
+  let r = remotes.get(id);
+  if (r) return r;
+  const [suit, cape] = PLAYER_COLORS[hashId(id) % PLAYER_COLORS.length];
+  const h = makeHero({ suit, cape });
+  scene.add(h.group);
+  const beams2 = [0, 1].map(() => { const m = new THREE.Mesh(beams[0].geometry, beamMat); m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
+  r = { hero: h, beams: beams2, buf: [], label: null, name: '', color: suit, roll: 0, lastYaw: 0 };
+  remotes.set(id, r);
+  return r;
+}
+function removeRemote(id) {
+  const r = remotes.get(id);
+  if (!r) return;
+  scene.remove(r.hero.group); for (const b of r.beams) scene.remove(b);
+  if (r.label) scene.remove(r.label);
+  remotes.delete(id);
+}
+function setRemoteName(id, name) {
+  const r = getRemote(id);
+  if (r.name === name) return;
+  r.name = name;
+  if (r.label) scene.remove(r.label);
+  r.label = makeLabel(name, r.color); scene.add(r.label);
+}
+async function startMultiplayer() {
+  const { Net } = await import('./net.js?v=2');
+  const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
+  net = new Net({ map: MAP, name, color: 0 });
+  window.__net = net;
+  boardEl.style.display = 'block';
+  net.on('profile', (id, p) => setRemoteName(id, p.name || 'Kahraman'))
+    .on('leave', (id) => { const r = remotes.get(id); if (r) toast(`${r.name} oyundan çıktı`); removeRemote(id); })
+    .on('state', (id, d) => { const r = getRemote(id); r.buf.push({ t: performance.now(), s: d }); if (r.buf.length > 30) r.buf.shift(); })
+    .on('acts', (id, list) => worker.postMessage({ t: 'mp', k: 'acts', list }))
+    .on('round', (v) => mpOnRound(v))
+    .on('ships', (v) => worker.postMessage({ t: 'mp', k: 'ships', data: v }))
+    .on('snapshot', (data) => { worker.postMessage({ t: 'mp', k: 'snap', data }); toast('Şehrin şimdiki hâli yüklendi'); })
+    .on('snapRequest', (res) => { const id = Math.random(); mp.snapWait = { id, res }; worker.postMessage({ t: 'mp', k: 'snapReq', id }); })
+    .on('claim', (id, d) => mpHostClaim(id, d))
+    .on('dead', (id, d) => mpHostDead(id, d))
+    .on('ready', () => { toast(`Odaya bağlandın: ${net.roomName}`); setTimeout(mpHostTick, 4000); });
+  net.start();
+}
+// Ev sahibi: tur yoksa ya da bittiyse yeni Lois yeri seçtirir
+function mpHostTick() {
+  if (!net || !net.round) return;
+  if (net.isHost() && !mp.pickPending) {
+    const v = net.round.get();
+    if (!v.spec) { mp.pickPending = true; worker.postMessage({ t: 'mp', k: 'pick', n: v.n + 1 }); }
+    else if ((v.found || v.dead) && !mp.roundTimer) mp.roundTimer = setTimeout(() => { mp.roundTimer = null; mp.pickPending = true; worker.postMessage({ t: 'mp', k: 'pick', n: net.round.get().n + 1 }); }, 5000);
+  }
+  setTimeout(mpHostTick, 1500);
+}
+function mpHostClaim(id, d) {
+  if (!net.isHost()) return;
+  const v = net.round.get();
+  if (!v.spec || v.n !== d.round || v.found || v.dead) return;
+  const name = id === net.selfId ? net.me.name : (net.peers.get(id) || {}).name || 'Biri';
+  net.round.set({ ...v, found: { id, name } });
+}
+function mpHostDead(id, d) {
+  if (!net.isHost()) return;
+  const v = net.round.get();
+  if (!v.spec || v.n !== d.round || v.found || v.dead) return;
+  const name = id === net.selfId ? net.me.name : (net.peers.get(id) || {}).name || 'Biri';
+  net.round.set({ ...v, dead: { id: d.me ? id : null, name: d.me ? name : null, reason: d.reason } });
+}
+function mpOnWorker(m) {
+  if (m.t === 'pick') {
+    mp.pickPending = false;
+    if (m.spec && net && net.isHost()) net.round.set({ n: m.spec.n, spec: m.spec, found: null, dead: null });
+  } else if (m.t === 'snap' && mp.snapWait && mp.snapWait.id === m.id) { mp.snapWait.res(m.data); mp.snapWait = null; }
+}
+function mpOnRound(v) {
+  if (!v) return;
+  const prev = mp.round;
+  mp.round = v;
+  if (v.spec && (!prev || !prev.spec || prev.spec.n !== v.spec.n)) {
+    worker.postMessage({ t: 'mp', k: 'round', spec: v.spec });
+    if (prev) toast(`Yeni tur! ${RESCUE_NAME} yeni bir yere saklandı`);
+  }
+  const key = (k) => `${v.n}:${k}`;
+  if (v.found && !mp.seenEvents.has(key('f'))) {
+    mp.seenEvents.add(key('f'));
+    const me = v.found.id === net.selfId;
+    worker.postMessage({ t: 'mp', k: 'found', me });
+    if (me) { mp.found++; toast(`${RESCUE_NAME}'i SEN buldun! +100`); } else toast(`${v.found.name} ${RESCUE_NAME}'i buldu!`);
+  }
+  if (v.dead && !mp.seenEvents.has(key('d'))) {
+    mp.seenEvents.add(key('d'));
+    if (v.dead.id === net.selfId) { mp.loisKills++; toast(`${RESCUE_NAME} senin yüzünden öldü! −50`); }
+    else toast(v.dead.name ? `${v.dead.name} yüzünden ${RESCUE_NAME} öldü!` : `${RESCUE_NAME} öldü!`);
+  }
+}
+function mpOnState(m) {
+  if (!net) return;
+  for (const e of m.mpe || []) {
+    if (e.k === 'claim') net.toHost('claim', { round: e.round });
+    else if (e.k === 'dead') net.toHost('dead', { round: e.round, me: e.me, reason: e.reason });
+    else if (e.k === 'l') {   // ardışık lazer örneklerini birleştir
+      const last = mp.outActs[mp.outActs.length - 1];
+      if (last && last.k === 'l') { last.d1 = e.d1; last.o = e.o; last.dt += e.dt; last.e = e.e; } else mp.outActs.push(e);
+    } else mp.outActs.push(e);
+  }
+  if (m.myKills !== mp.lastKills) mp.lastKills = m.myKills;
+  const score = mp.found * 100 - mp.loisKills * 50 - mp.lastKills * 10;
+  if (score !== mp.score) { mp.score = score; net.setProfile({ score }); }
+  if (m.ships && net.isHost() && performance.now() - mp.shipsT > 3000 && net.ships) { mp.shipsT = performance.now(); net.ships.set(m.ships); }
+}
+const _rv = new THREE.Vector3(), _rv2 = new THREE.Vector3();
+function mpFrame(dt) {
+  if (!net) return;
+  // 20 Hz: kendi durumunu ve hareketlerini gönder
+  mp.sendT -= dt;
+  if (mp.sendT <= 0 && st) {
+    mp.sendT = 0.05;
+    const P = st.player, L = st.laser;
+    const flags = (P.dash ? 1 : 0) | (L && L.on ? 2 : 0) | (P.held ? 4 : 0);
+    const r3 = (v) => Math.round(v * 100) / 100;
+    net.sendState([r3(pRender.x), r3(pRender.y), r3(pRender.z), r3(P.vel[0]), r3(P.vel[1]), r3(P.vel[2]), r3(player.yaw), r3(player.pitch), r3(P.tilt), flags, r3(P.punchAnim), L && L.on ? Math.round(L.dist) : 0]);
+    if (mp.outActs.length) { net.sendActs(mp.outActs.splice(0)); }
+  }
+  // uzaktaki kahramanlar: ~120 ms geriden ara değerleme (akıcı hareket)
+  const now = performance.now() - 120;
+  for (const [id, r] of remotes) {
+    const b = r.buf;
+    if (!b.length) continue;
+    let i = b.length - 1;
+    while (i > 0 && b[i - 1].t > now) i--;
+    const A = b[Math.max(0, i - 1)], Bs = b[i];
+    const k = Bs.t === A.t ? 1 : THREE.MathUtils.clamp((now - A.t) / (Bs.t - A.t), 0, 1.5);
+    const a = A.s, c = Bs.s;
+    _rv.set(a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k, a[2] + (c[2] - a[2]) * k);
+    let dy = c[6] - a[6]; if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
+    const yaw = a[6] + dy * Math.min(1, k), pitch = c[7], speed = Math.hypot(c[3], c[4], c[5]);
+    const blend = THREE.MathUtils.clamp((speed - 4) / 18, 0, 1);
+    const g = r.hero.group;
+    g.position.copy(_rv);
+    const yawRate = (yaw - r.lastYaw) / Math.max(dt, 1e-3); r.lastYaw = yaw;
+    r.roll += (THREE.MathUtils.clamp(-yawRate * 0.22, -0.7, 0.7) * blend - r.roll) * (1 - Math.exp(-6 * dt));
+    g.rotation.set(c[8], yaw, r.roll, 'YXZ');
+    poseHero(dt, speed, blend, nowS() + hashId(id) % 10, r.hero, c[10]);
+    if (r.label) r.label.position.copy(_rv).add(_rv2.set(0, 2.6, 0));
+    // lazer
+    const on = (c[9] & 2) && c[11] > 0;
+    r.beams.forEach((bm, bi) => {
+      bm.visible = !!on;
+      if (!on) return;
+      const cp = Math.cos(pitch), d = _rv2.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+      const eye = new THREE.Vector3(); r.hero.head.getWorldPosition(eye);
+      const end = eye.clone().addScaledVector(d, c[11]);
+      const right = new THREE.Vector3().crossVectors(d, UP).normalize();
+      const e2 = eye.clone().addScaledVector(right, (bi ? 1 : -1) * 0.08).addScaledVector(d, 0.15);
+      bm.position.copy(e2); bm.lookAt(end); bm.scale.set(1, 1, e2.distanceTo(end));
+    });
+  }
+  // puan tablosu
+  if ((mp.boardT = (mp.boardT || 0) - dt) <= 0) {
+    mp.boardT = 0.5;
+    const rows = [{ name: net.me.name + ' (sen)', score: mp.score, ping: '' }];
+    for (const [, p] of net.peers) rows.push({ name: p.name || 'Kahraman', score: p.score || 0, ping: p.ping ? `${p.ping} ms` : '' });
+    rows.sort((x, y) => y.score - x.score);
+    boardEl.textContent = `ÇOK OYUNCULU · ${net.roomName || '…'} · ${net.status}\n` + `Oyuncular: ${rows.length}${net.isHost() ? ' · ev sahibi sensin' : ''}\n\n` +
+      rows.map((r2, i) => `${i + 1}. ${r2.name.padEnd(16).slice(0, 18)} ${String(r2.score).padStart(5)}  ${r2.ping}`).join('\n');
+  }
+}
+function mpHudText(G) {
+  const v = mp.round;
+  const state = !net || !net.room ? 'Oyuncular aranıyor…' : !v || !v.spec ? `${RESCUE_NAME} saklanıyor…` : v.found ? `${v.found.name} buldu, yeni tur geliyor…` : v.dead ? 'Tur bitti, yeni tur geliyor…' : `Tur ${v.n}: ${RESCUE_NAME}'i ilk bulan +100 puan alır`;
+  return `ÇOK OYUNCULU · ${state}\nPuanın ${mp.score} · Bulduğun ${mp.found} · Senin yüzünden ölen sivil ${mp.lastKills} (−10) · Lois ${mp.loisKills} (−50)\n${v && v.spec && !v.found && !v.dead ? `${RESCUE_NAME}'in sesi: ${clarityLabel(G.clarity)}` : ''}`;
+}
+if (MODE === 'cok') startMultiplayer();
+// test kancası: görünmeyen sekmede (kare döngüsü durur) bekleyen durumu işleyip ağ adımını elle çalıştırır
+window.__mpStep = () => { for (const m of pending) applyState(m); pending.length = 0; mpFrame(0.06); return { out: mp.outActs.length, remotes: remotes.size }; };
+
+// =====================================================================
 // OYUN SONU EKRANI
 // =====================================================================
 let endShown = false;
 function checkEnd() {
-  if (endShown || !st || !st.game.end) return;
+  if (MODE !== 'gorev' || endShown || !st || !st.game.end) return;
   endShown = true;
   const E = st.game.end;
   setTimeout(() => {
@@ -2131,7 +2370,9 @@ function updateHud(dt) {
     `Hız ${Math.round(sp)}${st.player.dash ? '  💥 SÜPER HIZ MODU (V ile dur)' : sp > 35 ? '  ⚡ KOLON KIRAN HIZ' : ''}\n` +
     `Bina ${allB.length} (detaylı ${builtCount}, fiziği açık ${S2.active}) · Serbest parça ${S2.pieces} (aktif ${S2.awake}) · Çöken blok ${S2.chunks}\n` +
     `Şok dalgası ${st.player.slamCd > 0 ? st.player.slamCd.toFixed(1) + 's' : 'hazır'}${st.player.held ? ' · ELİNDE: G veya sol tık ile fırlat' : ''}${` · Zarar gören sivil: ${G.civDead}`}\n\n` +
-    (G.state === 'play' ? `GÖREV: ${RESCUE_NAME}'i bul ve kurtar · Süre ${fmtTime(G.elapsed)}\n${RESCUE_NAME}'in sesi: ${clarityLabel(G.clarity)} · Yıkılan bina: ${G.destroyed} · Aradaki sağlam bina: ${G.blockers}` : '');
+    (MODE === 'serbest' ? 'SERBEST YIKIM: Lois yok, oyun sonu yok. Şehri istediğin gibi yık!' :
+     MODE === 'cok' ? mpHudText(G) :
+     G.state === 'play' ? `GÖREV: ${RESCUE_NAME}'i bul ve kurtar · Süre ${fmtTime(G.elapsed)}\n${RESCUE_NAME}'in sesi: ${clarityLabel(G.clarity)} · Yıkılan bina: ${G.destroyed} · Aradaki sağlam bina: ${G.blockers}` : '');
   frames = 0; hudT = 0; worstFrame = 0;
 }
 const beamVec = new THREE.Vector3();
@@ -2158,9 +2399,14 @@ function updateLaserView() {
   heatLight.intensity = 30 + Math.random() * 20;
 }
 function updateLoisView(dt) {
-  if (!lois || !st || !st.lois) return;
+  if (!lois || !st) return;
+  if (!st.lois) { lois.g.visible = false; return; }
   const Ls = st.lois;
-  if (Ls.rescued) {
+  if (MODE === 'cok') {   // çok oyunculu: bulununca kaybolur, yeni turda yeni yerde belirir
+    lois.g.visible = !Ls.rescued;
+    if (Ls.rescued) return;
+    if (!Ls.fall) lois.g.rotation.x = 0;
+  } else if (Ls.rescued) {
     if (!loisAttached) {
       loisAttached = true;
       hero.group.attach(lois.g);
@@ -2262,6 +2508,7 @@ function frame(now) {
     hero.group.rotation.set(st ? st.player.tilt : 0, player.yaw, frame.roll, 'YXZ');
     hero.torso.scale.set(1 + 0.012 * Math.sin(nowS() * 2.1) * (1 - blend), 1, 1 + 0.02 * Math.sin(nowS() * 2.1) * (1 - blend));
     poseHero(dt, speed, blend, nowS());
+    if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
     if (seaU) seaU.uT.value = nowS();
