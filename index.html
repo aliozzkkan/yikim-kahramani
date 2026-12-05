@@ -4,6 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Yıkım Kahramanı</title>
+<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Hollywood, İstanbul ve Manhattan; tek kişilik, yarış ve çok oyunculu." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Yıkım Kahramanı — her şey yıkılabilir" />
+<meta property="og:description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen süper kahraman oyunu. Kurulum yok, tarayıcıda oyna." />
+<meta property="og:image" content="https://aliozzkkan.github.io/yikim-kahramani/docs/kapak.jpg" />
+<meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="theme-color" content="#0a0e1b" />
 <style>
   :root { --acc: #ff6a3d; --acc2: #ffc23d; --ink: #f3f5fa; --mut: #9aa6bd; --line: rgba(255,255,255,.10); --card: rgba(255,255,255,.055); --bg: rgba(9,12,22,.88); }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #05070d; color: var(--ink);
@@ -34,6 +42,17 @@
   .tag { color: var(--mut); font-size: 14px; margin-top: -4px; }
   .lbl { font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--mut); margin-bottom: 7px; }
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  #modeCards { grid-template-columns: repeat(4, 1fr); }
+  #modeCards .card { padding: 9px 10px 10px; min-height: 0; }
+  #modeCards .card b { font-size: 13px; } #modeCards .card small { font-size: 10.5px; }
+  .goal .rec { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--acc2); }
+  .seg { display: flex; align-items: stretch; gap: 7px; font-size: 12px; color: var(--mut); }
+  .seg > span { align-self: center; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 11px; margin-right: 4px; }
+  .seg button { flex: 1; padding: 7px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 700; font-size: 13px; }
+  .seg button small { display: block; font-weight: 500; font-size: 10px; color: var(--mut); margin-top: 1px; }
+  .seg button.on { border-color: var(--acc); background: rgba(255,106,61,.18); }
+  #invite { width: 100%; padding: 9px; border-radius: 10px; border: 1px dashed rgba(255,255,255,.25); background: none; cursor: pointer; font-size: 13px; color: #d7deeb; }
+  #invite:hover { border-color: var(--acc); }
   .card { position: relative; text-align: left; padding: 11px 12px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; min-height: 78px; }
   .card:hover { background: rgba(255,255,255,.09); transform: translateY(-1px); }
   .card.on { border-color: var(--acc); background: linear-gradient(180deg, rgba(255,106,61,.22), rgba(255,106,61,.06)); box-shadow: 0 0 0 1px var(--acc) inset, 0 8px 26px rgba(255,106,61,.18); }
@@ -105,7 +124,25 @@
   #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px rgba(0,0,0,.6); }
   #cross::before { left: 6px; top: 0; width: 2px; height: 14px; }
   #cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
-  body.menu #hud, body.menu #energy, body.menu #cross, body.menu #osm { display: none; }
+  body.menu #hud, body.menu #energy, body.menu #cross, body.menu #osm, body.menu #score { display: none !important; }
+  #score { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); text-align: center; pointer-events: none; display: none; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+  #score .t { font-size: 10.5px; font-weight: 800; letter-spacing: .28em; color: rgba(255,255,255,.8); }
+  #score .n { font-size: 40px; font-weight: 900; font-style: italic; line-height: 1.05; background: linear-gradient(180deg, #fff 30%, var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 6px rgba(0,0,0,.7)); }
+  #score .c { font-size: 15px; font-weight: 900; letter-spacing: .12em; color: var(--acc); transition: opacity .2s; min-height: 18px; }
+  #score.warn .n { background: linear-gradient(180deg, #fff, #ff5a4a); -webkit-background-clip: text; background-clip: text; }
+  /* dokunmatik kontroller */
+  #touch { position: fixed; inset: 0; z-index: 4; display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body.touch:not(.menu) #touch { display: block; }
+  body.touch #cross { display: none; }
+  #tStick { position: absolute; left: 26px; bottom: 34px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.28); }
+  #tStick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255,255,255,.55); }
+  #tBtns { position: absolute; right: 14px; bottom: 26px; width: 250px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  #tBtns button { height: 58px; border-radius: 14px; border: 1px solid rgba(255,255,255,.3); background: rgba(10,14,26,.5); color: #fff; font-weight: 800; font-size: 11.5px; letter-spacing: .04em; }
+  #tBtns button.on { background: var(--acc); }
+  #tBtns button[data-k=pause] { position: fixed; right: 14px; top: 12px; width: 46px; height: 40px; }
+  body.touch #energy { bottom: 10px; width: 220px; margin-left: -110px; }
+  body.touch #hud, body.touch #osm { display: none; }
+  @media (max-width: 560px) { #tBtns { width: 200px; right: 10px; bottom: 190px; gap: 7px; } #tBtns button { height: 48px; font-size: 10.5px; } #tStick { left: 18px; bottom: 44px; width: 120px; height: 120px; } #score .n { font-size: 30px; } }
   #osm { position: fixed; right: 8px; bottom: 6px; color: rgba(255,255,255,.6); font-size: 10.5px; text-shadow: 0 1px 2px #000; pointer-events: none; }
 </style>
 <script type="importmap">
@@ -134,6 +171,7 @@
       <div class="cards" id="modeCards">
         <button class="card" data-mode="gorev"><span class="ic">🎯</span><b>Görev</b><small>Lois'i sesinden bul ve kurtar</small></button>
         <button class="card" data-mode="serbest"><span class="ic">💥</span><b>Serbest yıkım</b><small>Görev yok, sınır yok</small></button>
+        <button class="card" data-mode="yaris"><span class="ic">⏱️</span><b>Yıkım yarışı</b><small>2 dakikada en çok puan</small></button>
         <button class="card" data-mode="cok"><span class="ic">🌐</span><b>Çok oyunculu</b><small>Lois'i ilk bulan kazanır</small></button>
       </div>
     </div>
@@ -141,13 +179,15 @@
     <div>
       <div class="lbl">Harita</div>
       <div class="cards" id="mapCards">
-        <button class="card map" data-map="hollywood" style="background-image:url(docs/capitol-records.jpg)"><div><b>Hollywood</b><small>Los Angeles</small></div></button>
-        <button class="card map" data-map="istanbul" style="background-image:url(docs/istanbul-kopru.jpg)"><div><b>İstanbul</b><small>Boğaz ve köprü</small></div></button>
+        <button class="card map" data-map="hollywood" style="background-image:url(docs/hollywood.jpg)"><div><b>Hollywood</b><small>Los Angeles</small></div></button>
+        <button class="card map" data-map="istanbul" style="background-image:url(docs/istanbul.jpg)"><div><b>İstanbul</b><small>Boğaz ve köprü</small></div></button>
         <button class="card map" data-map="manhattan" style="background-image:url(docs/manhattan.jpg)"><div><b>Manhattan</b><small>New York, Midtown</small></div></button>
       </div>
     </div>
 
     <div class="goal"></div>
+    <div id="diffRow" class="seg"><span>Zorluk</span><button data-d="0">Kolay<small>süre sınırı yok</small></button><button data-d="1">Normal<small>7 dakika</small></button><button data-d="2">Zor<small>4 dk, az enerji</small></button></div>
+    <div id="inviteRow"><button id="invite">🔗 Arkadaşını davet et (özel oda linki)</button></div>
     <label id="nameRow">Oyuncu adın <input id="setName" maxlength="14" placeholder="Kahraman"></label>
     <button id="play">OYNA</button>
     <div class="foot">Fareyi serbest bırakmak ve bu menüye dönmek için <b>Esc</b>. · Açık kaynak (MIT) · Harita verisi © OpenStreetMap katkıcıları</div>
@@ -172,6 +212,7 @@
         <div class="k"><kbd>F3</kbd></div><div>Performans bilgisini göster / gizle</div>
         <div class="k"><kbd>Esc</kbd></div><div>Duraklat</div>
       </div>
+      <div class="note"><b>Oyun kolu:</b> Start ile başla. Sol çubuk uçuş, sağ çubuk bakış, A/B yüksel-alçal, X yumruk, Y şok dalgası, RT lazer, LT hızlı uçuş, RB süper hız.</div>
       <div class="note">Lazer, röntgen, yumruk, şok dalgası ve fırlatma <b>enerji</b> harcar; enerji kendiliğinden dolar.</div>
     </div>
     <div class="pane" id="pSet">
@@ -181,6 +222,8 @@
         <div class="row"><span>Kalite</span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
         <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
         <div class="row"><span>Sivil halk<small>Kaldırımlarda yayalar</small></span><label class="sw"><input type="checkbox" id="setCiv"><i></i></label></div>
+        <div class="row"><span>Düşman dronlar<small>Enerjini emen saldırgan dronlar</small></span><label class="sw"><input type="checkbox" id="setDrones"><i></i></label></div>
+        <div class="row"><span>Müzik</span><label class="sw"><input type="checkbox" id="setMusic"><i></i></label></div>
         <div class="row"><span>Ses</span><input type="range" id="setVol" min="0" max="100"></div>
       </div>
     </div>
@@ -193,6 +236,6 @@
 <div id="energy"><div class="fill"></div><span>ENERJİ</span></div>
 <div id="xray"></div>
 <div id="cross"></div>
-<script type="module" src="game-mt.js?v=120"></script>
+<script type="module" src="game-mt.js?v=129"></script>
 </body>
 </html>

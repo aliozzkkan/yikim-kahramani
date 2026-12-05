@@ -6,14 +6,17 @@ Tek başına Lois'i kurtar, serbest modda sadece yık ya da **çok oyunculu** mo
 
 ### ▶️ Oyna: [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/) · [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?harita=istanbul) · [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?harita=manhattan) · [👥 Çok oyunculu](https://aliozzkkan.github.io/yikim-kahramani/?mod=cok&harita=manhattan)
 
-Kurulum gerekmez. Masaüstü bilgisayarda, fare ve klavyeyle oynanır; 3D ses için kulaklık önerilir.
+Kurulum gerekmez. Fare ve klavyeyle, **oyun koluyla** ya da telefonda **dokunmatik** düğmelerle oynanır; 3D ses için kulaklık önerilir.
+
+![Yıkım Kahramanı](docs/kapak.jpg)
 
 > Bir hafta sonu projesi olarak [Three.js](https://threejs.org) ve [Rapier](https://rapier.rs) ile yapıldı.
 > Kurulum yok, derleme yok: düz HTML + JavaScript.
 
 | | |
 |---|---|
-| ![Capitol Records kulesi](docs/capitol-records.jpg) | ![Chinese Theatre](docs/chinese-theatre.jpg) |
+| ![Hollywood: Capitol Records kulesi](docs/hollywood.jpg) | ![İstanbul: Boğaz ve köprü](docs/istanbul.jpg) |
+| ![Capitol Records kulesi (gerçekçi stil)](docs/capitol-records.jpg) | ![Chinese Theatre (gerçekçi stil)](docs/chinese-theatre.jpg) |
 | ![El Capitan Theatre ve Hollywood Bulvarı](docs/el-capitan.jpg) | ![Hollywood sokakları](docs/sokak.jpg) |
 
 ### 🇹🇷 İstanbul haritası
@@ -50,12 +53,13 @@ Times Square, Bryant Park, Grand Central, Empire State ve Chrysler çevresi: Ope
 
 ## 🕹️ Oyun modları
 
-Başlangıç ekranındaki **Ayarlar → Oyun modu** menüsünden ya da adres çubuğundan (`?mod=`) seçilir. Üç harita da her modda oynanabilir.
+Başlangıç ekranındaki mod kartlarından ya da adres çubuğundan (`?mod=`) seçilir. Üç harita da her modda oynanabilir.
 
 | Mod | Adres | Ne yapıyorsun? |
 |---|---|---|
 | **Görev** (varsayılan) | — | Lois'i parazitli sesinden yararlanarak bul ve kurtar; onu öldürürsen kaybedersin. |
-| **Serbest yıkım** | `?mod=serbest` | Lois yok, görev yok, oyun sonu yok. Sadece yak, yık, fırlat. |
+| **Serbest yıkım** | `?mod=serbest` | Lois yok, görev yok, oyun sonu yok. Yıktıkça puan, ara vermeden yıkarsan kombo çarpanı. |
+| **Yıkım yarışı** | `?mod=yaris` | 2 dakikada en çok puan. Kombo ×10'a kadar çıkar, araba patlatmak +60, dron düşürmek +300. Rekorun tarayıcıda saklanır. |
 | **Çok oyunculu** | `?mod=cok` | Siteye giren herkes aynı şehirde doğar. Lois'i **ilk bulan +100 puan** alır, sonra Lois yeni bir yere saklanır. Senin yüzünden ölen her sivil **−10**, Lois'i öldürürsen **−50**. |
 
 ### 👥 Çok oyunculu nasıl çalışıyor? (sunucusuz)
@@ -95,8 +99,19 @@ Sesi binalar yüzünden **boğuk ve parazitli** geliyor. Bina yıktıkça ses ne
 | T | Kamera: normal / uzak takip / birinci şahıs |
 | R | Şehri yeniden kur |
 | Esc | Duraklat |
+| F3 | Performans bilgisini göster / gizle |
 
 Lazer, röntgen, yumruk, şok dalgası ve fırlatma **enerji** harcar; enerji yavaşça dolar.
+
+**Oyun kolu:** Start ile başla. Sol çubuk uçuş, sağ çubuk bakış, A/B yüksel-alçal, X yumruk, Y şok dalgası, RT lazer, LT hızlı uçuş, RB süper hız, LB röntgen.
+**Dokunmatik:** solda uçuş çubuğu, ekranı sürükleyerek bakış, sağda yetenek düğmeleri.
+
+### Zorluk, dronlar ve rekorlar
+
+- **Zorluk** (görev modu): Kolay (süre sınırı yok), Normal (7 dakika, 2 dron), Zor (4 dakika, 4 dron, enerji daha yavaş dolar).
+- **Düşman dronlar** çevrende döner ve enerjini emen ışın atar; hızlı uçarsan ıskalarlar. Yumruk, lazer, şok dalgası, süper hız ya da patlamayla düşürülür. Ayarlardan kapatılabilir.
+- En iyi görev süren ve yarış rekorun harita başına tarayıcında saklanır ve menüde görünür.
+- Çok oyunculuda **"Arkadaşını davet et"** düğmesi özel bir oda linki üretir (`?mod=cok&oda=...`); yumruğun ve şok dalgan diğer oyuncuların enerjisini azaltır.
 
 ---
 
@@ -167,12 +182,13 @@ cd data && python3 build_manhattan.py   # Manhattan -> manhattan.json
 
 ## 🗺️ Yol haritası (katkılara açık)
 
-- [ ] Daha fazla görev türü: yangın söndürme, düşen araçları yakalama, zamana karşı kurtarma
-- [ ] Puan / rekor sistemi ve zorluk seviyeleri
+- [x] Puan / kombo / rekor sistemi ve zorluk seviyeleri
+- [x] Ana menü, duraklatma, oyun kolu ve dokunmatik desteği
+- [x] Arka plan müziği, toz bulutları, düşman dronlar
+- [ ] Daha fazla görev türü: yangın söndürme, düşen araçları yakalama
 - [ ] Gece/gündüz döngüsü, bloom ve ortam gölgesi
 - [ ] İskelet animasyonlu kahraman ve yaya modelleri (glTF)
-- [ ] Müzik ve şehir ortam sesleri
-- [ ] Ana menü, duraklatma menüsü, gamepad ve dokunmatik desteği
+- [ ] Oynanış videosu
 
 ---
 

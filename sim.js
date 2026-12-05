@@ -58,8 +58,13 @@ class DataMesh {
 // Çizim/ses/parçacık çağrıları ana iş parçacığına olay olarak gider
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
-const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok'].includes(m) ? m : 'gorev'; })();
+const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris'].includes(m) ? m : 'gorev'; })();
 const MP = MODE === 'cok';
+// zorluk (z=0 kolay, 1 normal, 2 zor) ve düşman dronları (dr=0 kapalı)
+const _prm = new URL(import.meta.url).searchParams;
+const DIFF = Math.max(0, Math.min(2, +(_prm.get('z') ?? 1) || 0));
+const DRONES_ON = _prm.get('dr') !== '0' && !MP;
+const RACE_T = 120;
 // Kimin hareketi işleniyor: 'me' bu oyuncu, 'remote' başka oyuncu, 'env' çökme/zincirleme olaylar (son hasarı vereni sayar)
 let curActor = 'env';
 const mpOut = [];
@@ -436,7 +441,15 @@ function makeElem(B, type, pos, quat, half, story) {
 }
 function link(a, b) { if (a && b) { a.nbrs.push(b); b.nbrs.push(a); } }
 // eleman "sağlam" durumundan çıkıyor: kat sayacını düş (çağıran durumu hemen ardından değiştirir)
-function unStatic(e) { if (e.state === 'static') { const B = e.B; B.nStatic[e.story < B.nStatic.length ? e.story : B.nStatic.length - 1]--; } }
+function unStatic(e) { if (e.state === 'static') { const B = e.B; B.nStatic[e.story < B.nStatic.length ? e.story : B.nStatic.length - 1]--; if (curActor !== 'remote') addScore(e.type === 'panel' ? 4 : 10); } }
+// Puan + kombo: yıkım sürdükçe çarpan büyür (x10'a kadar), 3 sn ara verilince sıfırlanır
+const score = { pts: 0, combo: 1, heat: 0, t: 0 };
+function addScore(n) {
+  if (game.state !== 'play' && game.state !== 'free') return;
+  score.heat += n; score.t = 3;
+  score.combo = 1 + Math.min(9, Math.floor(score.heat / 500));
+  score.pts += n * score.combo;
+}
 
 // Bina kaydı: hafif (taban, kat, renk). Detaylı yapı yalnızca yakındayken kurulur.
 function makeBuildingRecord(spec) {
@@ -1415,7 +1428,7 @@ function streamBuildings() {
     const rd = B._rd = B.spec.bridge ? bridgeDist(B, actC.x, actC.z) : rectDist(B, actC.x, actC.z);
     if (B.active) { if (rd > DEACT_H && !chunkB.has(B)) deactivate(B); continue; }
     if (d > br + (UNBUILD_R - BUILD_R) || (builtElems > ELEM_BUDGET && d > br * 0.6 && d > 40)) { deconstructBuilding(B); continue; }
-    if (rd < ACT_H) activate(B);
+    if (rd < ACT_H && !B.ruined) activate(B);
   }
   // en yakından başlayarak, karede ~3 ms'lik dilimlerle inşa et (gökdelenler birkaç kareye yayılır)
   cand.sort((a, b) => a._d - b._d);
@@ -1704,7 +1717,7 @@ function removeChunk(c) {
 // düşmeye devam eder. (Eskiden her kırılmada kalan binlerce eleman yeni bir bloğa taşınıyor, bütün kat kutuları
 // baştan oluşturuluyordu: gökdelen çökerken saniyede birkaç kez 15-25 ms'lik takılma.)
 function breakChunk(c, dv) {
-  if (dv > 3) { const t = c.body.translation(); Sfx.rumble(new THREE.Vector3(t.x, t.y, t.z), Math.min(3, dv / 8)); }
+  if (dv > 3) { const t = c.body.translation(); Sfx.rumble(new THREE.Vector3(t.x, t.y, t.z), Math.min(3, dv / 8)); if (dustLeft-- > 0) out.fx.push(['dust', t.x, t.y + c.lmin, t.z, Math.max(6, Math.min(40, Math.max(c.lx1 - c.lx0, c.lz1 - c.lz0)))]); }
   let _t = performance.now();
   if (dv > 7 && crushLeft > 0) crushBelow(c, dv);
   sect('bkCrush', _t); _t = performance.now();
@@ -1742,6 +1755,7 @@ function hitChunk(c, dir, dv) {
   if (c.age > 0.1) breakChunk(c, 0);
 }
 function crushBelow(c, dv) {
+  if (!c.B.active) return;      // kutusu olmayan binada sorgu hiçbir şey bulmaz (kendi binasını crushOverlap ezer)
   const W = chunkMatrix(c), w = W.elements;
   let lowE = null, ly = Infinity, ls = Infinity;
   for (const k of c.st.keys()) if (k < ls) ls = k;
@@ -1749,18 +1763,28 @@ function crushBelow(c, dv) {
   if (!lowE) return;
   const low = lowE.pos.clone().applyMatrix4(W);
   low.y -= 1.6;
-  const res = collect(low, 3.2);
+  // bloğun altında kalan sağlam elemanlar ve eşyalar doğrudan yapı verisinden bulunur (fizik sorgusu
+  // yoğun yıkımda çağrı başına ~1 ms sürüyordu)
+  const B = c.B, bs = B.byStory, lo = B.stLo, hi = B.stHi, rad = B.stRad, R = 3.2;
+  for (let st = 0; st < bs.length && crushLeft > 0; st++) {
+    if (!B.nStatic[st] || hi[st] + rad[st] < low.y - R || lo[st] - rad[st] > low.y + R) continue;
+    for (const e of bs[st]) {
+      if (e.state !== 'static' || !e.colliders.size || elemDist(e, low) > R) continue;
+      if (e.type === 'panel') { B.touched = true; shatterElem(e, false); crushLeft--; }
+      else { e.hp -= 18 * dv; if (e.hp <= 0) { B.touched = true; B.supportDirty = true; shatterElem(e, false); crushLeft--; } }
+    }
+  }
   const down = new THREE.Vector3(0, -1, 0);
-  // ezilen elemanlar doğrudan moloza döner (yüzlerce fiziksel parça üretmez)
-  for (const e of res.elems) if (e.state === 'static') { e.hp -= 18 * dv; if (e.hp <= 0) { e.B.touched = true; e.B.supportDirty = true; shatterElem(e, false); crushLeft--; } }
-  for (const e of res.panels) if (e.state === 'static') { e.B.touched = true; shatterElem(e, false); crushLeft--; }
-  for (const pr of res.props) hitProp(pr, 200, 'crush', down, 4);
+  for (const pr of props) {
+    if (pr.state === 'gone' || Math.abs(pr.pos.x - low.x) > R + 3 || Math.abs(pr.pos.z - low.z) > R + 3) continue;
+    if ((pr.state === 'static' || pr.body) && propCenter(pr).distanceTo(low) < R + 1.5) hitProp(pr, 200, 'crush', down, 4);
+  }
   shake = Math.max(shake, Math.min(1.2, dv / 25) * Math.max(0, 1 - camera.position.distanceTo(low) / 80));
 }
 // Karede ezilerek moloza dönen eleman bütçesi: aynı anda onlarca blok düşerken iş karelere yayılır
-let crushLeft = 0;
+let crushLeft = 0, dustLeft = 0;
 function updateChunks(dt) {
-  crushLeft = 140;
+  crushLeft = 140; dustLeft = 2;
   let tq = 0, tb = 0, tc = 0, breaks = 0;          // karede en fazla 8 blok kırılır (kalanı sonraki karede)
   for (const c of chunks) {
     c.age += dt;
@@ -1776,7 +1800,7 @@ function updateChunks(dt) {
     c.prevV.set(v.x, v.y, v.z);
     const sp = Math.hypot(v.x, v.y, v.z);
     if (((c.age > 0.2 && dv > 3.5) || c.age > 4 || (c.age > 0.5 && sp < 0.3)) && breaks++ < 8) { const _t = performance.now(); breakChunk(c, dv); tb += performance.now() - _t; continue; }
-    if (v.y < -0.5 && crushLeft > 0) { const _t = performance.now(); crushOverlap(c); tc += performance.now() - _t; }
+    if (v.y < -0.5 && crushLeft > 0 && ((SSUM.n + c.slot) & 1)) { const _t = performance.now(); crushOverlap(c); tc += performance.now() - _t; }
   }
   const z = performance.now();
   sect('ucQueue', z - tq); sect('ucBreak', z - tb); sect('ucCrush', z - tc);
@@ -1889,6 +1913,7 @@ function propCenter(p) { return p.state === 'static' ? new THREE.Vector3(0, p.ha
 function explodeCar(p) {
   if (p.exploded) return;
   p.exploded = true;
+  addScore(60);
   const c = propCenter(p);
   if (p.state === 'static') propToDynamic(p, new THREE.Vector3(rnd(3), 11 + Math.random() * 5, rnd(3)), { x: rnd(4), y: rnd(2), z: rnd(4) });
   else { p.body.setLinvel({ x: rnd(3), y: 11 + Math.random() * 5, z: rnd(3) }, true); p.body.setAngvel({ x: rnd(4), y: rnd(2), z: rnd(4) }, true); }
@@ -2089,6 +2114,7 @@ function punch() {
   const f = lookDir();
   const center = player.pos.clone().addScaledVector(f, 2.2);
   mpEmit({ k: 'p', c: center.toArray(), f: f.toArray() });
+  hitDrones(center, 2.6);
   const res = collect(center, 2.0);
   for (const e of res.panels) hitPanel(e, center, 1.7, 'punch', f, 30);
   for (const e of res.elems) hitElem(e, 95, 'punch', center, f, 25, 0);
@@ -2112,6 +2138,7 @@ function slam() {
   slamCd = 1.2;
   const R = 16, c = player.pos.clone();
   mpEmit({ k: 's', c: c.toArray() });
+  hitDrones(c, R);
   const res = collect(c, R);
   for (const sh of res.ships) damageShip(sh, 450, c);
   for (const e of res.panels) hitPanel(e, c, 7.5, 'slam', null, 20);
@@ -2245,6 +2272,7 @@ function laserCast(o, d, seen, cut) {
     } else if (ref.elem.state === 'static') { hitElem(ref.elem, 99999, 'heat', point, null, 0, 0); cut.n++; }
     if (cut.sparks++ < 6) spawnParticles(point, 2, SPARK, 5, 0.5, 14);
   }
+  if (curActor === 'me') hitDronesRay(o, d, end, 0.5);
   return { end, first };
 }
 function updateHeat(dt, active) {
@@ -2274,6 +2302,7 @@ function smashThrough() {
   if (speed < 2) return;
   const dir = player.vel.clone().normalize();
   if (MP && speed > 12 && (smashEmitT -= 1 / 60) <= 0) { smashEmitT = 0.08; mpEmit({ k: 'm', p: player.pos.toArray(), v: player.vel.toArray() }); }
+  if (dash.on) return;          // süper hızda yolu dashCarve zaten oyuyor
   const res = collect(player.pos.clone().addScaledVector(dir, 0.3), 0.95);
   for (const e of res.panels) hitPanel(e, player.pos, 1.2, 'smash', dir, Math.max(8, speed * 0.7));
   for (const p of res.props) if (p.state === 'static') hitProp(p, speed, 'smash', dir, Math.max(6, speed * 0.6));
@@ -2389,9 +2418,10 @@ function updateDestruction() {
   let n = 0;
   for (const B of buildings) {
     if (!B.touched) { B.intact = 1; continue; }
+    if (B.ruined) { n++; continue; }
     let st = 0;
-    for (const e of B.elems) if (e.state === 'static') st++;
-    B.intact = st / B.elems.length;
+    if (B.nStatic) for (let i = 0; i < B.nStatic.length; i++) st += B.nStatic[i];
+    B.intact = st / (B.elems.length || 1);
     if (B.intact < 0.6) n++;
   }
   game.destroyed = n;
@@ -2417,7 +2447,7 @@ function voiceClarity() {
 }
 const clarityLabel = (q) => (q < 0.18 ? 'neredeyse duyulmuyor, sadece cızırtı' : q < 0.4 ? 'çok parazitli' : q < 0.62 ? 'boğuk ama seçilebiliyor' : 'net');
 function placeRescue() {
-  const cands = buildings.filter((B) => B.spec.ny >= 3 && !B.spec.bridge && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) > 150 && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) < 700);
+  const cands = buildings.filter((B) => !B.ruined && B.spec.ny >= 3 && !B.spec.bridge && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) > 150 && Math.hypot(B.cx - player.pos.x, B.cz - player.pos.z) < 700);
   for (let tries = 0; tries < 50; tries++) {
     const B = cands[Math.floor(Math.random() * cands.length)];
     B.pinned = true;
@@ -2484,10 +2514,12 @@ function areaThreat(center, radius, reason) {
   if (game.lale && game.lale.alive && !game.lale.rescued && laleDist(center) < radius) killLale(reason);
 }
 
+const TIME_LIMIT = MODE === 'gorev' ? [0, 420, 240][DIFF] : 0;
 function updateGame(dt) {
   const L = game.lale;
   if (!L) return;
   if (game.state === 'play') game.elapsed += dt;
+  if (game.state === 'play' && TIME_LIMIT && game.elapsed > TIME_LIMIT && L.alive && !L.rescued) { game.reason = `Süre doldu: ${RESCUE_NAME}'e zamanında ulaşamadın.`; endGame(false); return; }
   // Lois'in durumu
   if (L.alive && !L.rescued) {
     if (L.slab.state !== 'static') { killLale(`${RESCUE_NAME}'in bulunduğu kat çöktü!`); }
@@ -2545,7 +2577,7 @@ let flashT = 0;
 function flashEnergy() { flashT = 0.5; }
 function updateEnergy(dt) {
   energy.idle += dt;
-  if (energy.idle > 0.5) energy.v = Math.min(energy.max, energy.v + 14 * dt);
+  if (energy.idle > 0.5) energy.v = Math.min(energy.max, energy.v + (DIFF === 2 && MODE === 'gorev' ? 9 : 14) * dt);
   if (energy.lockout && energy.v >= 15) energy.lockout = false;
   flashT = Math.max(0, flashT - dt);
 }
@@ -2700,16 +2732,21 @@ function updateThrown(dt) {
 }
 function bigBlast(c) {
   const R = 8.5;
+  hitDrones(c, R);
   for (const B of buildings) {
     if (c.x < B.minX - R || c.x > B.maxX + R || c.z < B.minZ - R || c.z > B.maxZ + R || c.y > B.maxY + R) continue;
     if (!B.built && !ensureBuilt(B)) continue;
-    for (const e of B.elems) {
-      if (e.state !== 'static') continue;
-      const d = e.pos.distanceTo(c);
-      if (d > R) continue;
-      const fall = 1 - d / R;
-      if (e.type === 'panel') hitPanel(e, c, 3 + 3.5 * fall, 'blast', null, 16);
-      else { e.hp -= 620 * fall; B.touched = true; if (e.hp <= 0) breakElem(e, e.pos.clone().sub(c).normalize(), 14 * fall); }
+    const bs = B.byStory, lo = B.stLo, hi = B.stHi;
+    for (let st = 0; st < bs.length; st++) {
+      if (hi[st] < c.y - R || lo[st] > c.y + R) continue;      // patlamanın erişemeyeceği kat
+      for (const e of bs[st]) {
+        if (e.state !== 'static') continue;
+        const d = e.pos.distanceTo(c);
+        if (d > R) continue;
+        const fall = 1 - d / R;
+        if (e.type === 'panel') hitPanel(e, c, 3 + 3.5 * fall, 'blast', null, 16);
+        else { e.hp -= 620 * fall; B.touched = true; if (e.hp <= 0) breakElem(e, e.pos.clone().sub(c).normalize(), 14 * fall); }
+      }
     }
   }
   for (const sh of ships) if (sh.pos.distanceTo(c) < sh.T.L / 2 + R) damageShip(sh, 600, c);
@@ -2932,15 +2969,17 @@ function dashCarve(a, b) {
   }
   // sokak eşyaları, parçalar, çöken bloklar ve insanlar
   const steps = Math.max(1, Math.ceil(len / 2));
-  for (let i = 1; i <= steps; i++) {
-    const p = a.clone().addScaledVector(dir, (len * i) / steps);
-    const res = collect(p, R);
+  { // eşya / parça / blok: yolun ortasından tek fizik sorgusu (adım başına ayrı sorgu pahalıydı)
+    const res = collect(a.clone().addScaledVector(dir, len / 2), R + len / 2);
     for (const pr of res.props) {
       if (pr.type === 'car') { if (pr.state === 'static' || !pr.exploded) { pr.hp = 0; hitProp(pr, 999, 'blast', dir, 40); } }
       else hitProp(pr, 999, 'smash', dir, 40);
     }
     for (const pc of res.pieces) pushBody(pc.body, dir, 30);
     for (const ch of res.chunks) hitChunk(ch, dir, 20);
+  }
+  for (let i = 1; i <= steps; i++) {
+    const p = a.clone().addScaledVector(dir, (len * i) / steps);
     areaHarmCivs(p, R);
     areaThreat(p, R + 0.4, `Süper hız modunda ${RESCUE_NAME}'e çarptın!`);
   }
@@ -3018,6 +3057,7 @@ function updateDash(dt) {
       if (rayBox(p, f, B.minX - R, -0.5, B.minZ - R, B.maxX + R, B.maxY + R, B.maxZ + R, DASH_SPEED * 0.5)) forceQ.add(B);
     }
   }
+  { const sg = player.pos.clone().sub(dash.prev), ln = sg.length(); if (ln > 1e-3) hitDronesRay(dash.prev, sg.divideScalar(ln), ln, 4); }
   dashCarve(dash.prev, player.pos);
   dashWave(dash.prev, player.pos, dt);
   dash.prev.copy(player.pos);
@@ -3193,14 +3233,17 @@ function remoteThrow(i, pos, v) {
   p.state = 'dyn'; p.thrown = true; p.thrownT = 0; p.prevV = v.clone(); p.thrownBy = 'remote';
   dynProps.add(p);
 }
+// Başka bir oyuncunun yumruğu / şok dalgası sana değdi: enerjin azalır (oyuncular birbirini yavaşlatabilir)
+let pvpHit = 0;
+function hitByPlayer(n) { energy.v = Math.max(0, energy.v - n); energy.idle = 0; flashT = 0.5; pvpHit = Math.max(pvpHit, 0.6); }
 function applyRemote(list) {
   const sh0 = shake;
   curActor = 'remote';
   const V = (a) => new THREE.Vector3().fromArray(a);
   for (const a of list) {
     try {
-      if (a.k === 'p') remoteImpact(V(a.c), 2.4, 'punch', V(a.f), 95);
-      else if (a.k === 's') remoteImpact(V(a.c), 16, 'slam', null, 300);
+      if (a.k === 'p') { remoteImpact(V(a.c), 2.4, 'punch', V(a.f), 95); if (V(a.c).distanceTo(player.pos) < 3.2) hitByPlayer(18); }
+      else if (a.k === 's') { remoteImpact(V(a.c), 16, 'slam', null, 300); if (V(a.c).distanceTo(player.pos) < 16) hitByPlayer(12); }
       else if (a.k === 'l') remoteLaser(V(a.o), V(a.d0), V(a.d1), a.dt);
       else if (a.k === 'd') { const A = V(a.a), Bv = V(a.b); dashCarve(A, Bv); dashWave(A, Bv, a.dt); }
       else if (a.k === 'm') { const v = V(a.v), sp = v.length(); remoteImpact(V(a.p), sp > 35 ? 1.8 : 1.2, 'smash', v.normalize(), sp > 35 ? sp * 1.6 : 0); }
@@ -3209,11 +3252,11 @@ function applyRemote(list) {
     } catch (err) { /* uyumsuz eylemi atla */ }
   }
   curActor = 'env';
-  shake = sh0;   // başkasının hareketi senin kameranı sarsmasın
+  shake = Math.max(sh0, pvpHit); pvpHit = 0;   // başkasının yıkımı kameranı sarsmaz; sana vurduysa sarsar
 }
 // Lois turları: yeri ev sahibi seçer, herkes aynı binaya ve aynı noktaya yerleştirir
 function pickRound(n) {
-  const cands = buildings.filter((B) => B.spec.ny >= 3 && B.spec.ny <= 24 && !B.spec.bridge && !B.spec.lm);
+  const cands = buildings.filter((B) => !B.ruined && B.spec.ny >= 3 && B.spec.ny <= 24 && !B.spec.bridge && !B.spec.lm);
   for (let tries = 0; tries < 40; tries++) {
     const B = cands[Math.floor(Math.random() * cands.length)];
     if (!B.built && !constructBuilding(B)) continue;
@@ -3248,6 +3291,7 @@ function snapshot() {
   const out2 = [];
   for (const B of buildings) {
     if (!B.touched || !B.built) continue;
+    if (B.ruined) { out2.push({ b: B.id, all: 1 }); continue; }
     const g = [], it = [], gl = [];
     for (const e of B.elems) {
       if (e.state !== 'static') { g.push(e.id); continue; }
@@ -3266,6 +3310,7 @@ function applySnapshot(list) {
     const B = buildings[s.b];
     if (!B || (!B.built && !constructBuilding(B))) continue;
     B.touched = true;
+    if (s.all) { for (const e of B.elems) if (e.state === 'static') shatterElem(e, false); continue; }
     for (const id of s.g) { const e = B.elems[id]; if (e && e.state === 'static') shatterElem(e, false); }
     for (let k = 0; k < s.it.length; k += 2) { const e = B.elems[s.it[k]]; const x = e && e.items && e.items[s.it[k + 1]]; if (x && x.alive) knockItem(e, x, 'heat'); }
     for (const id of s.gl) { const e = B.elems[id]; if (e && e.glass && e.glass.alive) shatterGlass(e, null, 0); }
@@ -3298,7 +3343,87 @@ placeBillboards();
 if (MAP === 'hollywood') placeSign();
 spawnShips();
 if (MODE === 'gorev') placeRescue();
+// ---------------------------------------------------------------------
+// DÜŞMAN DRONLARI: kahramanın çevresinde döner, enerji emen ışın atar. Yumruk, lazer, şok dalgası,
+// süper hız ya da patlama ile düşürülür. Hızlı uçan kahramanı ıskalarlar.
+// ---------------------------------------------------------------------
+const drones = [];
+{ const n = !DRONES_ON ? 0 : MODE === 'gorev' ? [0, 2, 4][DIFF] : 3;
+  for (let i = 0; i < n; i++) drones.push({ pos: new THREE.Vector3(0, -999, 0), alive: false, respawn: 6 + i * 5, fireT: 3, ang: Math.random() * 6.28, rad: 24 + i * 5 }); }
+function killDrone(d) {
+  if (!d.alive) return;
+  d.alive = false; d.respawn = 10 + Math.random() * 6;
+  spawnParticles(d.pos, 36, FIRE, 12, 1.1, 5); spawnParticles(d.pos, 20, SMOKE, 6, 2.2, -1.5); spawnParticles(d.pos, 16, SPARK, 16, 0.8, 14);
+  Sfx.boom(d.pos.clone());
+  out.fx.push(['ring', d.pos.x, d.pos.y, d.pos.z]);
+  addScore(300); game.dronesDown = (game.dronesDown || 0) + 1;
+}
+function hitDrones(c, r) { for (const d of drones) if (d.alive && d.pos.distanceTo(c) < r + 1.3) killDrone(d); }
+function hitDronesRay(o, dir, len, r) {
+  for (const d of drones) {
+    if (!d.alive) continue;
+    const t = Math.max(0, Math.min(len, (d.pos.x - o.x) * dir.x + (d.pos.y - o.y) * dir.y + (d.pos.z - o.z) * dir.z));
+    if (Math.hypot(o.x + dir.x * t - d.pos.x, o.y + dir.y * t - d.pos.y, o.z + dir.z * t - d.pos.z) < r + 1.3) killDrone(d);
+  }
+}
+function updateDrones(dt) {
+  if (!drones.length || (game.state !== 'play' && game.state !== 'free')) return;
+  const pp = player.pos;
+  for (const d of drones) {
+    if (!d.alive) {
+      if ((d.respawn -= dt) > 0) continue;
+      const a = Math.random() * 6.28;
+      d.pos.set(pp.x + Math.cos(a) * 120, Math.max(terrainH(pp.x, pp.z) + 30, pp.y + 25), pp.z + Math.sin(a) * 120);
+      d.alive = true; d.fireT = 2.5 + Math.random() * 2;
+      continue;
+    }
+    d.ang += dt * 0.45;
+    const tx = pp.x + Math.cos(d.ang) * d.rad, ty = Math.max(terrainH(pp.x, pp.z) + 6, pp.y + 7 + 3 * Math.sin(d.ang * 1.7)), tz = pp.z + Math.sin(d.ang) * d.rad;
+    const dx = tx - d.pos.x, dy = ty - d.pos.y, dz = tz - d.pos.z, dist = Math.hypot(dx, dy, dz) || 1;
+    if (dist > 500) { d.alive = false; d.respawn = 2; continue; }
+    const sp = Math.min(48, dist * 1.6) * dt / dist;
+    d.pos.x += dx * sp; d.pos.y += dy * sp; d.pos.z += dz * sp;
+    const pd = d.pos.distanceTo(pp);
+    if ((d.fireT -= dt) <= 0 && pd < 70) {
+      d.fireT = 2.4 + Math.random() * 1.6;
+      const hit = player.vel.length() < 55 && Math.random() < 0.8;
+      const to = hit ? pp : pp.clone().add(new THREE.Vector3(rnd(4), rnd(3), rnd(4)));
+      out.fx.push(['bolt', d.pos.x, d.pos.y, d.pos.z, to.x, to.y, to.z]);
+      if (hit) { energy.v = Math.max(0, energy.v - 9); energy.idle = 0; flashT = 0.5; shake = Math.max(shake, 0.3); }
+    }
+  }
+}
+// Yıkım yarışı: süre bitince puan kesinleşir
+function updateRace(dt) {
+  if (score.t > 0 && (score.t -= dt) <= 0) { score.heat = 0; score.combo = 1; }
+  if (MODE !== 'yaris' || game.state !== 'play') return;
+  game.elapsed += dt;
+  if (game.elapsed >= RACE_T) {
+    game.state = 'done';
+    Sfx.win();
+    game.endInfo = { race: true, score: Math.round(score.pts), destroyed: buildings.filter((B) => B.touched).length, civDead: game.civDead || 0, drones: game.dronesDown || 0 };
+  }
+}
+// Bellek: tümüyle yıkılmış ve uzakta kalmış binanın eleman kayıtları bırakılır (moloz görüntüsü havuzda kalır).
+// Uzun oturumda yıkılan her gökdelen on binlerce kaydı sonsuza dek tutuyordu.
+let ruinIdx = 0;
+function ruinTick() {
+  for (let k = 0; k < 25; k++) {
+    const B = buildings[(ruinIdx = (ruinIdx + 1) % buildings.length)];
+    if (!B.built || !B.touched || B.ruined || B.active || B.pinned || B.supportDirty || !B.nStatic || (B._d || 0) < 120) continue;
+    let st = 0;
+    for (let i = 0; i < B.nStatic.length; i++) st += B.nStatic[i];
+    if (st > 0) continue;
+    let busy = false;
+    for (const c of chunks) if (c.B === B) { busy = true; break; }
+    if (busy) continue;
+    builtElems -= B.elems.length;
+    B.elems = []; B.byStory = []; B.ruined = true; B.intact = 0;
+    for (const r of residents) if (r.B === B) r.slab = null;
+  }
+}
 if (MODE === 'serbest') game.state = 'free';
+if (MODE === 'yaris') game.lale = null;
 placeResidents(600);
 makeCivMeshes();
 const buildMs = performance.now() - tBuild;
@@ -3386,7 +3511,8 @@ function postState() {
     player: { pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
-    game: { state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null },
+    game: { state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },
+    dr: drones.length ? drones.flatMap((d) => [d.pos.x, d.pos.y, d.pos.z, d.alive ? 1 : 0]) : null,
     energy: { v: energy.v, lock: energy.lockout, flash: flashT > 0 }, xray: xrayOn,
     mpe: mpOut.splice(0), myKills: game.myKills || 0, round: game.round || 0, ships: MP ? ships.map((sh) => [Math.round(sh.s * 10) / 10, sh.state === 'sink' ? 1 : 0, Math.round(sh.hp)]) : null,
     res: resOut ? residents.map((r) => [r.alive ? 1 : 0, r.pos.x, r.pos.y, r.pos.z]) : null, rm: resMats.splice(0), civCount: civBody ? civBody.count : 0, stats,
@@ -3423,6 +3549,8 @@ function tick() {
   { const _t = performance.now(); updateEnergy(dt); sect('updateEnergy', _t); }
   { const _t = performance.now(); updateThrown(dt); sect('updateThrown', _t); }
   updateShips(dt);
+  updateDrones(dt);
+  updateRace(dt);
   { const _t = performance.now(); updateCivilians(dt); sect('updateCivilians', _t); }
   if (held) { if (held.person) writePerson(held, heldPersonMatrix(_m)); else held.T.mesh.setMatrixAt(held.slot, heldMatrix(held, _m)); }
   { const _t = performance.now(); updateFlyingPeople(dt); sect('updateFlyingPeople', _t); }
@@ -3435,6 +3563,7 @@ function tick() {
   { const _t = performance.now(); updateChunks(dt); sect('updateChunks', _t); }
   flushRetire();
   compactTick();
+  ruinTick();
   { const _t = performance.now(); flushRemovals(); sect('flushRemovals', _t); }
   const t0 = performance.now();
   acc += dt;
@@ -3457,7 +3586,7 @@ let debugStall = 0;
 
 // Test / hata ayıklama için iç erişim
 const SIM = {
-  SECT, SSUM, forceQ, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
+  SECT, SSUM, forceQ, score, drones, killDrone, shatterElem, ruinTick, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
   THREE, RAPIER, world, colRef, player, pieces, chunks, buildings, props, game, energy, civs, cells, ships, MAP, terrainH, constructBuilding, deconstructBuilding, ensureBuilt,
   punch, slam, smashThrough, updateHeat, hitElem, breakElem, updateSupport, collect, activate, streamBuildings, hitProp,
   spawnCivilians, clearCivilians, grabOrThrow, throwHeld, updateThrown, bigBlast, voiceClarity, updateDestruction, killLale, rescueLale,

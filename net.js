@@ -10,8 +10,9 @@ const MAX_USERS = 10;
 const MAX_ROOMS = 30;
 
 export class Net {
-  constructor({ map, name, color }) {
+  constructor({ map, name, color, room }) {
     this.map = map;
+    this.private = room || '';     // davet linkiyle gelinen özel oda
     this.me = { name, color, score: 0, joinedAt: Date.now() };
     this.selfId = null;
     this.roomName = '';
@@ -24,6 +25,7 @@ export class Net {
   emit(ev, ...a) { const f = this.handlers[ev]; if (f) f(...a); }
 
   async start() {
+    if (this.private) { if (await this.tryRoom('oda-' + this.private)) return; this.status = 'Oda dolu, tek başına oynuyorsun'; return; }
     for (let idx = 1; idx <= MAX_ROOMS; idx++) {
       const ok = await this.tryRoom(idx);
       if (ok) return;
