@@ -73,7 +73,7 @@ const MODE = (() => { const m = new URLSearchParams(location.search).get('mod');
 const _ls0 = (() => { try { return JSON.parse(localStorage.getItem('yikim.settings') || '{}'); } catch (err) { return {}; } })();
 const DIFF = Math.max(0, Math.min(2, +(_ls0.zorluk ?? 1) || 0));
 const DRONES_ON = _ls0.drones !== false;
-const worker = new Worker(new URL(`./sim.js?v=129&harita=${MAP}&mod=${MODE}&z=${DIFF}&dr=${DRONES_ON ? 1 : 0}`, import.meta.url), { type: 'module' });
+const worker = new Worker(new URL(`./sim.js?v=132&harita=${MAP}&mod=${MODE}&z=${DIFF}&dr=${DRONES_ON ? 1 : 0}`, import.meta.url), { type: 'module' });
 
 // =====================================================================
 // Renderer / sahne / gökyüzü
@@ -1105,7 +1105,7 @@ const dustTex = (() => { const c = document.createElement('canvas'); c.width = c
   for (let i = 0; i < 26; i++) { const px = 64 + rnd(34), py = 64 + rnd(34), r = 16 + Math.random() * 26; const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(255,255,255,.34)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
   return new THREE.CanvasTexture(c); })();
 const dusts = [];
-for (let i = 0; i < 54; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0xcfc6b4, transparent: true, opacity: 0, depthWrite: false, fog: true })); sp.visible = false; sp.renderOrder = 5; scene.add(sp); dusts.push({ sp, life: 0, max: 1, s0: 1, s1: 1, vx: 0, vy: 0, vz: 0 }); }
+for (let i = 0; i < 160; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0xcfc6b4, transparent: true, opacity: 0, depthWrite: false, fog: true })); sp.visible = false; sp.renderOrder = 5; scene.add(sp); dusts.push({ sp, life: 0, max: 1, s0: 1, s1: 1, vx: 0, vy: 0, vz: 0 }); }
 let dustNext = 0;
 function spawnDust(x, y, z, size) {
   for (let i = 0; i < 3; i++) {
@@ -1168,6 +1168,42 @@ function spawnBolt(a, b) {
   Sfx.zap(a);
 }
 function updateBolts(dt) { for (const o of bolts) if (o.t > 0 && (o.t -= dt) <= 0) o.m.visible = false; else if (o.t > 0) o.m.material.opacity = o.t / 0.16; }
+// Yere çakılma patlaması: yarıçapla birlikte büyüyen şok halkası, ateş kubbesi, toz duvarı ve (büyüklerde) mantar bulutu
+const pounds = [];
+function spawnPound(x, y, z, R) {
+  const c = new THREE.Vector3(x, Math.max(y, TERR.terrainH(x, z)) + 0.4, z);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 96), new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  ring.rotation.x = -Math.PI / 2; ring.position.copy(c); ring.frustumCulled = false;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  dome.position.copy(c); dome.frustumCulled = false;
+  scene.add(ring, dome);
+  pounds.push({ ring, dome, c, R, t: 0, T: Math.max(0.35, R / 110), nd: 0, cap: 0 });
+  spawnParticles(c, Math.min(500, 40 + R * 4), new THREE.Color(0xd9cdb6), 6 + R * 0.35, 2.6, 3);
+  spawnParticles(c, Math.min(200, 20 + R * 1.5), new THREE.Color(0xffa040), 8 + R * 0.25, 1.1, 10);
+  const far = camera.position.distanceTo(c);
+  shake = Math.max(shake, Math.min(3, 0.6 + R / 40) * Math.max(0, 1 - far / (R * 3 + 120)));
+  if (R > 25 && far < R * 4 + 100) { flashEl.style.transition = 'none'; flashEl.style.opacity = Math.min(1, R / 90); requestAnimationFrame(() => { flashEl.style.transition = `opacity ${0.5 + R / 160}s ease-out`; flashEl.style.opacity = 0; }); }
+}
+function updatePounds(dt) {
+  for (let i = pounds.length - 1; i >= 0; i--) {
+    const p = pounds[i];
+    p.t += dt;
+    const k = Math.min(1, p.t / p.T), r = Math.max(0.5, p.R * k);
+    p.ring.scale.setScalar(r); p.ring.material.opacity = 0.9 * (1 - k * k);
+    const dk = Math.min(1, p.t / (p.T * 0.55)), ds = Math.max(0.5, p.R * 0.42 * (1 - (1 - dk) * (1 - dk)));
+    p.dome.scale.setScalar(ds); p.dome.material.opacity = 0.75 * (1 - dk);
+    // dalga cephesinde toz duvarı
+    p.nd += dt * Math.min(26, 6 + p.R / 6);
+    while (p.nd >= 1 && k < 1) { p.nd--; const a = Math.random() * 6.283; spawnDust(p.c.x + Math.cos(a) * r, p.c.y, p.c.z + Math.sin(a) * r, Math.max(5, p.R * 0.16)); }
+    // büyük patlamada merkezde yükselen sütun ve tepesinde yayılan başlık
+    if (p.R > 45 && p.t < 3 + p.R / 60) {
+      p.cap += dt * 9;
+      while (p.cap >= 1) { p.cap--; const h = Math.min(p.R * 1.5, p.t * p.R * 0.6); spawnDust(p.c.x + rnd(p.R * 0.05), p.c.y + h * Math.random(), p.c.z + rnd(p.R * 0.05), p.R * 0.2);
+        if (p.t > 0.9) { const a = Math.random() * 6.283, rr = p.R * 0.28 * Math.random(); spawnDust(p.c.x + Math.cos(a) * rr, p.c.y + h, p.c.z + Math.sin(a) * rr, p.R * 0.42); } }
+    }
+    if (p.t > Math.max(p.T, 3.2 + p.R / 60)) { scene.remove(p.ring, p.dome); p.ring.geometry.dispose(); p.ring.material.dispose(); p.dome.geometry.dispose(); p.dome.material.dispose(); pounds.splice(i, 1); }
+  }
+}
 const rings = [];
 function spawnRing(at) {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
@@ -2258,6 +2294,7 @@ function applyState(m) {
     if (f[0] === 'ring') spawnRing(new THREE.Vector3(f[1], f[2], f[3]));
     else if (f[0] === 'sonic') spawnSonic(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]));
     else if (f[0] === 'dust') spawnDust(f[1], f[2], f[3], f[4]);
+    else if (f[0] === 'pound') spawnPound(f[1], f[2], f[3], f[4]);
     else if (f[0] === 'bolt') spawnBolt(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]));
     else if (f[0] === 'dashEnd') spawnParticles(new THREE.Vector3(f[1], f[2], f[3]), 40, new THREE.Color(0xeef6ff), 6, 1, -0.5);
   }
@@ -2389,6 +2426,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') actions.push('slam');
   if (e.code === 'KeyG') actions.push('grab');
   if (e.code === 'KeyV') actions.push('dash');
+  if (e.code === 'KeyX') actions.push('pound');
   if (e.code === 'KeyT') cycleCam();
   if (e.code === 'KeyR' && MODE !== 'cok') location.reload();
   if (e.code === 'Space') e.preventDefault();
@@ -2456,6 +2494,7 @@ function pollPad(dt) {
   if (edge(2)) actions.push('punch');
   if (edge(3)) actions.push('slam');
   if (edge(5)) actions.push('dash');
+  if (edge(11) || edge(10)) actions.push('pound');
   if (edge(13)) actions.push('grab');
   if (edge(12)) cycleCam();
 }
@@ -2464,7 +2503,7 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches && 'ontouchstart' in wi
 function buildTouch() {
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
-    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['pound', 'ÇAKIL'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
   document.body.appendChild(root);
   const stick = root.querySelector('#tStick'), knob = stick.firstChild;
   let sid = null, lid = null, lx = 0, ly = 0;
@@ -2954,7 +2993,7 @@ function frame(now) {
     updateLoisView(dt);
     updateXrayView(dt, !!(st && st.xray));
     updateEnergyView();
-    updateDust(dt); updateBolts(dt); updateDrones(st && st.dr, dt); updateScoreView();
+    updatePounds(dt); updateDust(dt); updateBolts(dt); updateDrones(st && st.dr, dt); updateScoreView();
     checkEnd();
     updateParticles(dt);
     updateRings(dt);
@@ -2985,7 +3024,7 @@ requestAnimationFrame(frame);
 
 window.__game = {
   prof, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
-  fxStep: (dt) => { updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
+  fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')
   sim(src) { const id = ++evalId; return new Promise((res) => { evalWait.set(id, res); worker.postMessage({ t: 'eval', id, src }); }); },

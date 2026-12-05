@@ -95,6 +95,7 @@ Sesi binalar yüzünden **boğuk ve parazitli** geliyor. Bina yıktıkça ses ne
 | E | Şok dalgası |
 | Q (basılı) | Röntgen: yakındaki tüm insanları duvar ardından gösterir |
 | G | Araba ya da insan tut / fırlat (havadakileri yakalayabilirsin) |
+| X | Yere çakıl: havadan dümdüz aşağı dalar; ne kadar yüksekten başlarsan şok dalgası o kadar geniş (en yüksekten bir mahalleyi siler) |
 | V | Süper hız modu: ses duvarını aşar, enerji bitene kadar geniş bir alanı yıkar |
 | T | Kamera: normal / uzak takip / birinci şahıs |
 | R | Şehri yeniden kur |

@@ -915,6 +915,7 @@ function replayPend(B) {
     else if (p.k === 'c') carveBuilding(B, p.a, p.dir, p.len, p.pushV);
     else if (p.k === 'w') waveBuilding(B, p.a, p.dir, p.len, p.kk);
     else if (p.k === 'i') impactBuilding(B, p.c, p.r, p.kind, p.dir, p.power);
+    else if (p.k === 'g') poundBuilding(B, p.c, p.R);
   }
   curActor = act0;
 }
@@ -1721,6 +1722,8 @@ function breakChunk(c, dv) {
   let _t = performance.now();
   if (dv > 7 && crushLeft > 0) crushBelow(c, dv);
   sect('bkCrush', _t); _t = performance.now();
+  // yere çakılmayla vurulan binalar hızlı çöker: her kırılmada birkaç kat birden ayrılır
+  let peel = c.B.poundT && nowS() - c.B.poundT < 90 ? 5 : 1;
   while (c.st.size) {
     let lowest = Infinity;
     for (const k of c.st.keys()) if (k < lowest) lowest = k;
@@ -1729,7 +1732,7 @@ function breakChunk(c, dv) {
     if (g.col) { colRef.delete(g.col.handle); world.removeCollider(g.col, true); g.col = null; }
     sect('bkCol', _t); _t = performance.now();
     const bottom = g.list.filter((e) => e.chunk === c);
-    if (bottom.length) { makeGhost(c, bottom); break; }
+    if (bottom.length) { makeGhost(c, bottom); if (--peel <= 0) break; }
   }
   sect('bkGhost', _t);
   if (!c.elems.size) { removeChunk(c); return; }
@@ -2317,6 +2320,108 @@ function smashThrough() {
 // =====================================================================
 // Oyuncu + kamera
 // =====================================================================
+// =====================================================================
+// YERE ÇAKILMA (X): havadayken dümdüz aşağı dalar, önüne çıkan binayı delip yere vurur. Ne kadar yüksekten
+// başlandıysa şok dalgası o kadar geniş: 1 m'den ~10 m, 100 m'den ~110 m; en yüksekten haritanın büyüklüğüne göre
+// belirlenen tavana (POUND_MAX) kadar bir alanı yerle bir eder. Dalga merkezden dışa doğru yayılır.
+// =====================================================================
+const POUND_SPEED = 170;
+const POUND_MAX = Math.round(Math.max(110, Math.min(260, Math.max(CB.maxX - CB.minX, CB.maxZ - CB.minZ) * 0.13)));
+const pound = { on: false, y0: 0, prev: new THREE.Vector3() };
+const waves = [];
+const poundRadius = (h) => Math.min(POUND_MAX, 9 + Math.max(0, h));
+function startPound() {
+  if (pound.on || (game.state !== 'play' && game.state !== 'free')) return;
+  if (energy.lockout || energy.v < 20) { Sfx.empty(); flashT = 0.5; return; }
+  if (dash.on) endDash();
+  energy.v -= 20; energy.idle = 0;
+  pound.on = true; pound.y0 = player.pos.y; pound.prev.copy(player.pos);
+  Sfx.sonic(player.pos.clone());
+}
+function updatePound() {
+  if (!pound.on) return;
+  if (player.pos.distanceTo(pound.prev) > 0.05) dashCarve(pound.prev, player.pos);   // yoldaki binayı delip geçer
+  pound.prev.copy(player.pos);
+  const gy = Math.max(terrainH(player.pos.x, player.pos.z), TERR.hasWater && TERR.waterAt(player.pos.x, player.pos.z) > 0.5 ? WATER_Y - 1.5 : -1e9) + 1.0;
+  if (player.pos.y > gy + 0.05) return;
+  pound.on = false;
+  player.pos.y = gy; player.vel.set(0, 0, 0);
+  const c = player.pos.clone(); c.y -= 0.9;
+  const Rw = poundRadius(pound.y0 - gy);
+  mpEmit({ k: 'g', c: c.toArray(), R: Rw });
+  launchWave(c, Rw);
+}
+function launchWave(c, Rw) {
+  const list = [];
+  for (const B of buildings) {
+    if (c.y - Rw > B.maxY) continue;
+    const d = B.spec.bridge ? bridgeDist(B, c.x, c.z) : rectDist(B, c.x, c.z);
+    if (d < Rw) list.push([d, B]);
+  }
+  list.sort((a, b) => a[0] - b[0]);
+  const pl = [];
+  for (const p of props) { if (p.state !== 'static') continue; const d = Math.hypot(p.pos.x - c.x, p.pos.z - c.z); if (d < Rw) pl.push([d, p]); }
+  pl.sort((a, b) => a[0] - b[0]);
+  waves.push({ c, R: Rw, r: 0, list, li: 0, pl, pi: 0, cars: 0, actor: curActor });
+  out.fx.push(['pound', c.x, c.y, c.z, Rw]);
+  if (curActor === 'me') shake = Math.max(shake, Math.min(3, 0.7 + Rw / 40));
+  Sfx.boom(c.clone(), Math.min(3, 1 + Rw / 70)); Sfx.slam();
+  hitDrones(c, Rw);
+  for (const sh of ships) if (sh.pos.distanceTo(c) < sh.T.L / 2 + Rw * 0.8) damageShip(sh, 400 + Rw * 8, c);
+}
+// Tek binada çakılma hasarı: merkeze yakınsa alt kat kolonları gider (bina kendi ağırlığıyla çöker), cephe dökülür;
+// uzaklaştıkça yalnızca camlar ve tek tük kolonlar. Hasarın yüksekliği de merkezden uzaklaştıkça azalır.
+function poundBuilding(B, c, Rw) {
+  const bs = B.byStory;
+  let dirty = false;
+  for (let st = 0; st < bs.length; st++) {
+    if (B.stLo[st] - c.y > Rw * 0.9 + 6) break;
+    for (const e of bs[st]) {
+      if (e.state !== 'static') continue;
+      const dh = Math.hypot(e.pos.x - c.x, e.pos.z - c.z);
+      if (dh > Rw) continue;
+      const k = dh / Rw;
+      if (e.pos.y - c.y > (1 - k) * Rw * 0.9 + 6) continue;
+      if (e.type === 'panel') {
+        if (k < 0.55 && Math.random() < 0.16) shatterElem(e, false);
+        else if (e.glass && e.glass.alive && Math.random() < 0.85 - k * 0.5) shatterGlass(e, null, 0);
+      } else {
+        const low = e.story <= (k < 0.35 ? 3 : 1);
+        const p = k < 0.7 ? (low ? 1 : 0.14) : k < 0.88 ? (low && e.type === 'col' ? ((0.88 - k) / 0.18) * 0.9 : 0.015) : 0;
+        if (p > 0 && Math.random() < p) { shatterElem(e, false); dirty = true; }
+      }
+    }
+  }
+  B.touched = true;
+  if (dirty) { B.supportDirty = true; B.poundT = nowS(); }
+}
+function updateWaves(dt) {
+  if (!waves.length) return;
+  const until = performance.now() + 5, act0 = curActor;
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i];
+    curActor = w.actor;
+    w.r = Math.min(w.R, w.r + 110 * dt);
+    while (w.li < w.list.length && w.list[w.li][0] <= w.r && performance.now() < until) {
+      const B = w.list[w.li++][1];
+      if (B.ruined) continue;
+      if (!B.built && !ensureBuilt(B)) { pend(B, { k: 'g', c: w.c, R: w.R }); continue; }
+      poundBuilding(B, w.c, w.R);
+      if (B.supportDirty) { B.supportDirty = false; updateSupport(B); }   // çöküş dalga cephesiyle birlikte başlasın
+    }
+    while (w.pi < w.pl.length && w.pl[w.pi][0] <= w.r) {
+      const [d, p] = w.pl[w.pi++];
+      if (p.state !== 'static') continue;
+      const o = new THREE.Vector3(p.pos.x - w.c.x, 0, p.pos.z - w.c.z).normalize().setY(0.7).normalize();
+      if (p.type === 'car' && d < w.R * 0.3 && w.cars++ < 8) { p.hp = 0; hitProp(p, 999, 'blast', o, 25); }
+      else hitProp(p, 999, 'slam', o, 14 + 30 * (1 - d / w.R));
+    }
+    areaHarmCivs(w.c, w.r);
+    areaThreat(w.c, w.r * 0.9, `Yere çakılmanın şok dalgası ${RESCUE_NAME}'i öldürdü!`);
+    if (w.r >= w.R && w.li >= w.list.length && w.pi >= w.pl.length) waves.splice(i, 1);
+  }
+  curActor = act0;
+}
 function updatePlayer(dt) {
   const f = lookDir();
   const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
@@ -2329,7 +2434,8 @@ function updatePlayer(dt) {
   if (inp.keys.has('KeyC')) want.y -= 1;
   const boost = inp.keys.has('ShiftLeft') || inp.keys.has('ShiftRight');
   if (want.lengthSq() > 0) want.normalize().multiplyScalar(boost ? 90 : 24);
-  if (dash.on) player.vel.copy(f).multiplyScalar(DASH_SPEED); // süper hız modu: baktığın yöne sabit hız
+  if (pound.on) player.vel.set(0, -POUND_SPEED, 0);          // yere çakılma: dümdüz aşağı
+  else if (dash.on) player.vel.copy(f).multiplyScalar(DASH_SPEED); // süper hız modu: baktığın yöne sabit hız
   else player.vel.lerp(want, 1 - Math.exp(-(boost ? 3 : 5) * dt));
   const desired = player.vel.clone().multiplyScalar(dt);
   if (player.vel.length() < 35) {
@@ -3247,6 +3353,7 @@ function applyRemote(list) {
       else if (a.k === 'l') remoteLaser(V(a.o), V(a.d0), V(a.d1), a.dt);
       else if (a.k === 'd') { const A = V(a.a), Bv = V(a.b); dashCarve(A, Bv); dashWave(A, Bv, a.dt); }
       else if (a.k === 'm') { const v = V(a.v), sp = v.length(); remoteImpact(V(a.p), sp > 35 ? 1.8 : 1.2, 'smash', v.normalize(), sp > 35 ? sp * 1.6 : 0); }
+      else if (a.k === 'g' && a.R) launchWave(V(a.c), Math.min(POUND_MAX, +a.R || 10));
       else if (a.k === 'g') remoteGrab(a.i);
       else if (a.k === 't') remoteThrow(a.i, V(a.p), V(a.v));
     } catch (err) { /* uyumsuz eylemi atla */ }
@@ -3508,7 +3615,7 @@ function postState() {
   for (const c of cells.values()) for (const t in c.sm) hw.push(c.sm[t].mesh.id, c.sm[t].alloc.high);
   postMessage({
     t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
-    player: { pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on },
+    player: { pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on, pound: pound.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },
@@ -3535,7 +3642,7 @@ function tick() {
   forceMs = 0; forceBudget = forceQ.size > 3 ? 7 : 5;
   curActor = 'me';
   { const _t = performance.now(); updatePlayer(dt); sect('updatePlayer', _t); }
-  { const _t = performance.now(); updateDash(dt); sect('updateDash', _t); }
+  { const _t = performance.now(); updateDash(dt); updatePound(); updateWaves(dt); sect('updateDash', _t); }
   { const _t = performance.now(); streamBuildings(); sect('streamBuildings', _t); }
   { const _t = performance.now(); streamProps(); sect('streamProps', _t); }
   { const _t = performance.now(); processActivation(); sect('processActivation', _t); }
@@ -3586,7 +3693,7 @@ let debugStall = 0;
 
 // Test / hata ayıklama için iç erişim
 const SIM = {
-  SECT, SSUM, forceQ, score, drones, killDrone, shatterElem, ruinTick, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
+  SECT, SSUM, forceQ, pound, waves, startPound, launchWave, POUND_MAX, score, drones, killDrone, shatterElem, ruinTick, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
   THREE, RAPIER, world, colRef, player, pieces, chunks, buildings, props, game, energy, civs, cells, ships, MAP, terrainH, constructBuilding, deconstructBuilding, ensureBuilt,
   punch, slam, smashThrough, updateHeat, hitElem, breakElem, updateSupport, collect, activate, streamBuildings, hitProp,
   spawnCivilians, clearCivilians, grabOrThrow, throwHeld, updateThrown, bigBlast, voiceClarity, updateDestruction, killLale, rescueLale,
@@ -3607,6 +3714,7 @@ self.onmessage = async (e) => {
       else if (a === 'slam') slam();
       else if (a === 'grab') grabOrThrow();
       else if (a === 'dash') toggleDash();
+      else if (a === 'pound') startPound();
       else if (a === 'start' && game.state === 'intro') game.state = 'play';
     }
     curActor = 'env';
