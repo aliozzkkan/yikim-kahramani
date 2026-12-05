@@ -38,6 +38,7 @@ const PAINT_GLSL = `
 // kind: 'grass' çimen / 'ground' kent zemini / 'terrain' arazi (köşe renklerini boyar)
 function paintSurface(mat, kind) {
   const prev = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'paint:' + kind;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;')
@@ -68,7 +69,7 @@ function paintSurface(mat, kind) {
 const MAP = mapFromUrl(location.href);
 // Oyun modu: gorev (tek kişilik Lois görevi), serbest (yalnızca yıkım), cok (çok oyunculu)
 const MODE = (() => { const m = new URLSearchParams(location.search).get('mod'); return ['gorev', 'serbest', 'cok'].includes(m) ? m : 'gorev'; })();
-const worker = new Worker(new URL(`./sim.js?v=104&harita=${MAP}&mod=${MODE}`, import.meta.url), { type: 'module' });
+const worker = new Worker(new URL(`./sim.js?v=120&harita=${MAP}&mod=${MODE}`, import.meta.url), { type: 'module' });
 
 // =====================================================================
 // Renderer / sahne / gökyüzü
@@ -280,8 +281,122 @@ function tileRoofMaterial() {
 }
 const ROOF_GEO = makeHipRoofGeo(), ROOF_MAT = tileRoofMaterial();
 GEO.roof = ROOF_GEO;
-const STATIC_TYPES = ['col', 'beam', 'slab', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
-const STATIC_MAT = { col: MAT.concrete, beam: MAT.concrete, slab: MAT.concrete, brick: MAT.brick, stucco: MAT.stucco, metal: MAT.metal, glass: MAT.glass, deco: MAT.deco, roof: ROOF_MAT };
+const STATIC_TYPES = ['col', 'beam', 'slab', 'colI', 'beamI', 'slabI', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
+// ---------------------------------------------------------------------
+// Statik bina parçaları (yüz binlerce kutu) için hafif çizim:
+//  * 8 köşeli kutu: normal kutu yüz başına ayrı köşe taşır (24 köşe). Düz yüzeylerde yüzey normali parça
+//    gölgelendiricide türevlerden birebir aynı hesaplanabildiği için köşeler paylaşılır; köşe işleme yükü üçte bire iner.
+//  * Doku koordinatı kutunun yerel konumundan üretilir (her yüz dokunun tamamını gösterir: eski görünümle aynı).
+// ---------------------------------------------------------------------
+function box8(w, h, d) {
+  const g = new THREE.BufferGeometry(), P = [], N = [];
+  for (let i = 0; i < 8; i++) {
+    const v = new THREE.Vector3(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5);
+    P.push(v.x * w, v.y * h, v.z * d);
+    v.normalize(); N.push(v.x, v.y, v.z);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(16), 2));
+  g.setIndex([1, 3, 7, 1, 7, 5, 0, 4, 6, 0, 6, 2, 2, 6, 7, 2, 7, 3, 0, 1, 5, 0, 5, 4, 4, 5, 7, 4, 7, 6, 0, 2, 3, 0, 3, 1]);
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  return g;
+}
+function flatStatic(base, size) {
+  const m = base.clone();
+  m.flatShading = true;
+  if (m.map) {
+    const sz = size.map((v) => v.toFixed(4)).join(', ');
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n vBP = position / vec3(${sz});`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;')
+        .replace('#include <map_fragment>', `
+          vec3 bn = abs(cross(dFdx(vBP), dFdy(vBP)));
+          vec2 buv = (bn.y > bn.x && bn.y > bn.z ? vBP.xz : (bn.x > bn.z ? vBP.zy : vBP.xy)) + 0.5;
+          diffuseColor *= texture2D(map, buv);`);
+    };
+    m.customProgramCacheKey = () => 'flat8:' + sz;
+  }
+  return m;
+}
+// ---------------------------------------------------------------------
+// Çöken bloklar ekran kartında hareket eder: bloktaki parçaların matrisleri hiç değişmez. Her parça bir blok
+// numarası taşır (aChunk; 0 = bağlı değil), bloğun o anki dönüşümü küçük bir dokudan okunup köşe
+// gölgelendiricide parçanın matrisinin önüne çarpılır. Simülasyondan her adımda yalnızca bu tablo gelir.
+// ---------------------------------------------------------------------
+function makeChunkTex(rows) {
+  const t = new THREE.DataTexture(new Float32Array(rows * 16), 4, rows, THREE.RGBAFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+const chunkTexU = { value: makeChunkTex(256) };
+function setChunkTable(ck) {
+  let tex = chunkTexU.value;
+  const rows = ck.length / 16;
+  if (rows > tex.image.height) { let h = tex.image.height; while (h < rows) h *= 2; tex.dispose(); tex = chunkTexU.value = makeChunkTex(h); }
+  tex.image.data.set(ck);
+  tex.needsUpdate = true;
+}
+const CHUNK_VERT = `
+#ifdef USE_INSTANCING
+  attribute float aChunk;
+  uniform highp sampler2D uChunkTex;
+  mat4 cInstM;
+  mat4 chunkRestM() { return instanceMatrix; }
+  mat4 chunkInstM() {
+    if (aChunk < 0.5) return instanceMatrix;
+    int r = int(aChunk + 0.5);
+    return mat4(texelFetch(uChunkTex, ivec2(0, r), 0), texelFetch(uChunkTex, ivec2(1, r), 0),
+                texelFetch(uChunkTex, ivec2(2, r), 0), texelFetch(uChunkTex, ivec2(3, r), 0)) * instanceMatrix;
+  }
+  #define instanceMatrix cInstM
+#endif
+`;
+// Malzemenin köşe gölgelendiricisine blok dönüşümünü ekler (three.js'in instanceMatrix kullanan her parçası,
+// araya giren tanım sayesinde blok dönüşümü uygulanmış matrisi görür).
+function chunkPatch(mat) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.uniforms.uChunkTex = chunkTexU;
+    const v0 = sh.vertexShader;
+    sh.vertexShader = v0.replace('#include <common>', '#include <common>' + CHUNK_VERT)
+      .replace('void main() {', 'void main() {\n#ifdef USE_INSTANCING\n  cInstM = chunkInstM();\n#endif')
+      // dünya koordinatından desen üreten malzemelerde (kiremit) desen düşen blokla birlikte taşınsın
+      .replace('vRP = (modelMatrix * instanceMatrix *', 'vRP = (modelMatrix * chunkRestM() *');
+    if (sh.vertexShader.split('cInstM = chunkInstM()').length !== 2 || !sh.vertexShader.includes('uChunkTex;')) console.warn('Blok gölgelendirici yaması uygulanamadı');
+  };
+  mat.customProgramCacheKey = () => baseKey + '|chunk';
+  return mat;
+}
+// Gölge geçişi de aynı dönüşümü kullanmalı (yoksa düşen bloğun gölgesi yerinde kalır)
+const CHUNK_DEPTH = chunkPatch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+// Havuz başına geometri: köşe verisi ortak (aynı tamponlar), yalnızca aChunk dizisi havuza özel
+function chunkGeo(base, cap) {
+  const g = new THREE.BufferGeometry();
+  g.index = base.index;
+  for (const n in base.attributes) g.attributes[n] = base.attributes[n];
+  g.boundingSphere = base.boundingSphere; g.boundingBox = base.boundingBox;
+  const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+  a.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aChunk', a);
+  return g;
+}
+function disposeChunkGeo(g) {   // ortak tamponlara dokunmadan yalnızca havuza özel olanı bırak
+  g.index = null;
+  for (const n in g.attributes) if (n !== 'aChunk') delete g.attributes[n];
+  g.dispose();
+}
+const SBOX = { col: box8(COLW, CLEAR, COLW), beam: box8(PW, BEAMH, BEAMW), slab: box8(S - BEAMW, SLABT, S - BEAMW), unit: box8(1, 1, 1) };
+const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX.col, beamI: SBOX.beam, slabI: SBOX.slab,
+  brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
+const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
+  brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
+for (const k in STATIC_MAT) chunkPatch(STATIC_MAT[k]);
+STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = STATIC_MAT.slab;
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 
@@ -1821,10 +1936,33 @@ function makeInstanced(geo, mat, d) {
   return mesh;
 }
 // Hücre havuzu: kendi sınır küresiyle görüş/gölge alanı dışındaysa hiç çizilmez
+// İç iskelet havuzları (colI/beamI/slabI): yalnızca kameraya yakın ya da hasarlı binaların hücrelerinde çizilir,
+// gölge geçişine hiç girmez (cephe ve çatı zaten gölgeyi düşürür).
+const INT_R = 42;
+const touchedCells = new Set(), builtSet = new Set(), nearCells = new Set();
+const cellKeyOf = (b) => (b.lm === 'bridge' ? 'kopru' : Math.floor(b.cx / 120) + ',' + Math.floor(b.cz / 120));
+function updateInteriorVis() {
+  nearCells.clear();
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const i of builtSet) {
+    const B = allB[i], b = B.spec;
+    const dx = Math.max(b.x0 - cx, cx - (b.x0 + b.nx * S), 0), dz = Math.max(b.z0 - cz, cz - (b.z0 + b.nz * S), 0);
+    if (dx * dx + dz * dz < INT_R * INT_R) nearCells.add(B.cellKey);
+  }
+  for (const id in staticMeshes) {
+    const m = staticMeshes[id];
+    if (m.userData.interior) m.visible = nearCells.has(m.userData.cell) || touchedCells.has(m.userData.cell);
+  }
+}
 function addStaticMesh(d) {
   const info = d.info;
-  const mesh = makeInstanced(GEO[info.type], STATIC_MAT[info.type], d);
-  mesh.castShadow = info.type !== 'glass';
+  const mesh = makeInstanced(chunkGeo(STATIC_GEO[info.type], Math.max(1, d.m.length / 16)), STATIC_MAT[info.type], d);
+  if (d.k) mesh.geometry.attributes.aChunk.array.set(d.k);
+  mesh.customDepthMaterial = CHUNK_DEPTH;
+  const interior = info.type.endsWith('I');
+  mesh.userData = { cell: info.cell, interior };
+  mesh.castShadow = info.type !== 'glass' && !interior;
+  if (interior) mesh.visible = nearCells.has(info.cell) || touchedCells.has(info.cell);
   mesh.count = 0;                       // havuzun doluluğu kadar çizilir
   mesh.frustumCulled = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(info.bs[0], info.bs[1], info.bs[2]), info.bs[3]);
@@ -1837,6 +1975,7 @@ function removeStaticMesh(id) {
   const mesh = meshById[id];
   if (!mesh) return;
   scene.remove(mesh);
+  disposeChunkGeo(mesh.geometry);
   mesh.dispose();
   meshById[id] = null;
   delete staticMeshes[id];
@@ -1935,7 +2074,7 @@ function onInit(m) {
     scene.add(mesh);
   }
   for (const b of m.bspecs) {
-    const B = { spec: b, cx: b.cx, cz: b.cz, touched: false, colors: { wall: C(b.colors.wall), brick: C(b.colors.brick), metal: C(b.colors.metal), glass: C(b.colors.glass) } };
+    const B = { spec: b, cx: b.cx, cz: b.cz, cellKey: cellKeyOf(b), touched: false, colors: { wall: C(b.colors.wall), brick: C(b.colors.brick), metal: C(b.colors.metal), glass: C(b.colors.glass) } };
     allB.push(B);
   }
   // reklam panoları ve tepe harfleri
@@ -1970,7 +2109,7 @@ function onInit(m) {
   makeResidents(m.residents);
   buildImposters();
   if (CITY.water) buildGulls();
-  for (let i = 0; i < m.bc.length; i += 2) setImposter(m.bc[i], !m.bc[i + 1]);
+  for (let i = 0; i < m.bc.length; i += 2) { setImposter(m.bc[i], !m.bc[i + 1]); if (m.bc[i + 1]) builtSet.add(m.bc[i]); }
   buildGround();
   player.pos.fromArray(m.player.pos); pRender.copy(player.pos);
   player.yaw = m.player.yaw; player.pitch = m.player.pitch;
@@ -1997,6 +2136,13 @@ function applyState(m) {
     for (let k = 0; k < r.length; k += 2) { attr.array.fill(0, r[k] * 16, (r[k] + r[k + 1]) * 16); attr.addUpdateRange(r[k] * 16, r[k + 1] * 16); }
     attr.needsUpdate = true;
   }
+  // çöken bloklar: dönüşüm tablosu ve blok numarası değişen yuvalar
+  if (m.ck) setChunkTable(m.ck);
+  for (const u of m.ku) {
+    const mesh = meshById[u.id], a = mesh && mesh.geometry.attributes.aChunk;
+    if (!a) continue;
+    a.array.set(u.d, u.s); a.addUpdateRange(u.s, u.d.length); a.needsUpdate = true;
+  }
   for (const u of m.upd) {
     const mesh = meshById[u.id];
     if (!mesh) continue;
@@ -2006,14 +2152,15 @@ function applyState(m) {
     attr.array.set(u.d, u.s * stride);
     attr.addUpdateRange(u.s * stride, u.d.length);
     attr.needsUpdate = true;
+    if (u.kd) { const a = mesh.geometry.attributes.aChunk; if (a) { a.array.set(u.kd, u.s); a.addUpdateRange(u.s, u.kd.length); a.needsUpdate = true; } }
   }
   for (let i = 0; i < m.mp.length; i += 17) {
     const obj = meshPropObjs[m.mp[i]];
     obj.matrix.fromArray(m.mp, i + 1);
     obj.matrixWorldNeedsUpdate = true;
   }
-  for (const i of m.touched) allB[i].touched = true;
-  for (let i = 0; i < m.bc.length; i += 2) { setImposter(m.bc[i], !m.bc[i + 1]); builtCount += m.bc[i + 1] ? 1 : -1; }
+  for (const i of m.touched) { allB[i].touched = true; touchedCells.add(allB[i].cellKey); }
+  for (let i = 0; i < m.bc.length; i += 2) { setImposter(m.bc[i], !m.bc[i + 1]); builtCount += m.bc[i + 1] ? 1 : -1; if (m.bc[i + 1]) builtSet.add(m.bc[i]); else builtSet.delete(m.bc[i]); }
   for (let i = 0; i < m.hw.length; i += 2) { const sm = meshById[m.hw[i]]; if (sm) sm.count = m.hw[i + 1]; }
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
@@ -2052,16 +2199,47 @@ let locked = false, heatMouse = false, started = false;
 const player = { pos: new THREE.Vector3(), yaw: 0, pitch: 0 };
 const pRender = new THREE.Vector3();
 const overlay = document.getElementById('overlay');
-overlay.addEventListener('click', () => {
+const playBtn = document.getElementById('play');
+// Menüde seçilen mod / harita (şimdikinden farklıysa OYNA sayfayı o seçimle yeniden yükler)
+const sel = { mode: MODE, map: MAP };
+const GOALS = {
+  gorev: `<b>GÖREV:</b> ${RESCUE_NAME} şehirde bir binanın içinde saklanıyor. Yardım çığlığı binalar yüzünden boğuk ve parazitli gelir; bina yıktıkça netleşir. 🎧 Kulaklık tak: ses 3D, yönünü kulağınla bul.<br><b>Dikkat:</b> lazerin, süper hızın ya da bir patlama ona değerse veya bulunduğu kat çökerse kaybedersin.`,
+  serbest: `<b>SERBEST YIKIM:</b> ${RESCUE_NAME} yok, görev yok, oyun sonu yok. Şehri istediğin gibi yak, yık, fırlat!`,
+  cok: `<b>ÇOK OYUNCULU:</b> Aynı haritayı açan herkes aynı şehirde doğar. ${RESCUE_NAME}'i <b>ilk bulan +100 puan</b> alır, sonra yeni bir yere saklanır. Senin yüzünden ölen her sivil <b>−10</b>, ${RESCUE_NAME}'i öldürürsen <b>−50</b>. Yıkımlar herkesin ekranına yansır.`,
+};
+function refreshMenu() {
+  for (const c of document.querySelectorAll('#modeCards .card')) c.classList.toggle('on', c.dataset.mode === sel.mode);
+  for (const c of document.querySelectorAll('#mapCards .card')) c.classList.toggle('on', c.dataset.map === sel.map);
+  document.querySelector('#overlay .goal').innerHTML = GOALS[sel.mode];
+  document.getElementById('nameRow').style.display = sel.mode === 'cok' ? '' : 'none';
+  const same = sel.mode === MODE && sel.map === MAP;
+  playBtn.innerHTML = !same ? 'OYNA<small>seçilen şehir yüklenecek</small>' : started ? 'DEVAM ET' : 'OYNA';
+}
+function startGame() {
+  if (sel.mode !== MODE || sel.map !== MAP) {
+    const u = new URLSearchParams(location.search);
+    if (sel.mode === 'gorev') u.delete('mod'); else u.set('mod', sel.mode);
+    if (sel.map === 'hollywood') u.delete('harita'); else u.set('harita', sel.map);
+    try { sessionStorage.setItem('yikim.go', '1'); } catch (e) { /* özel sekme */ }
+    location.search = u.toString();
+    return;
+  }
   if (!simReady) return;
   Sfx.init();
   if (!started) { started = true; actions.push('start'); }
+  playBtn.classList.remove('pulse');
   renderer.domElement.requestPointerLock();
-});
+}
+playBtn.addEventListener('click', startGame);
+addEventListener('keydown', (e) => { if (e.code === 'Enter' && !locked && overlay.style.display !== 'none' && document.activeElement.tagName !== 'INPUT') startGame(); });
 document.getElementById('again').addEventListener('click', () => location.reload());
 function wireSettings() {
-  const box = document.getElementById('settings');
-  box.addEventListener('click', (e) => e.stopPropagation());
+  for (const c of document.querySelectorAll('#modeCards .card')) c.addEventListener('click', () => { sel.mode = c.dataset.mode; refreshMenu(); });
+  for (const c of document.querySelectorAll('#mapCards .card')) c.addEventListener('click', () => { sel.map = c.dataset.map; refreshMenu(); });
+  for (const t of document.querySelectorAll('#side .tabs button')) t.addEventListener('click', () => {
+    for (const o of document.querySelectorAll('#side .tabs button')) o.classList.toggle('on', o === t);
+    for (const p of document.querySelectorAll('#side .pane')) p.classList.toggle('on', p.id === t.dataset.tab);
+  });
   const civ = document.getElementById('setCiv'), auto = document.getElementById('setAuto'), q = document.getElementById('setQ'), vol = document.getElementById('setVol');
   civ.checked = settings.civilians; auto.checked = settings.autoQuality; q.value = String(settings.quality); vol.value = String(settings.volume);
   q.disabled = settings.autoQuality;
@@ -2071,27 +2249,22 @@ function wireSettings() {
   const styleSel = document.getElementById('setStyle');
   styleSel.value = VSTYLE;
   styleSel.addEventListener('change', () => { settings.vstyle = styleSel.value; saveSettings(); location.reload(); });
-  const modeSel = document.getElementById('setMode');
-  modeSel.value = MODE;
-  modeSel.addEventListener('change', () => { const u = new URLSearchParams(location.search); if (modeSel.value === 'gorev') u.delete('mod'); else u.set('mod', modeSel.value); location.search = u.toString(); });
   const nameIn = document.getElementById('setName');
   nameIn.value = settings.playerName || '';
   nameIn.addEventListener('change', () => { settings.playerName = nameIn.value.trim().slice(0, 14); saveSettings(); if (net) net.setProfile({ name: settings.playerName || net.me.name }); });
-  document.getElementById('nameRow').style.display = MODE === 'cok' ? '' : 'none';
-  const goal = document.querySelector('#overlay .goal');
-  if (MODE === 'serbest') goal.innerHTML = '<b>SERBEST YIKIM:</b> Lois yok, görev yok, oyun sonu yok. Şehri istediğin gibi yak, yık, fırlat!';
-  else if (MODE === 'cok') goal.innerHTML = '<b>ÇOK OYUNCULU:</b> Siteye giren herkes aynı şehirde doğar. Lois bir binada saklanıyor: <b>onu ilk bulan +100 puan</b> alır, sonra Lois yeni bir yere saklanır.<br>Senin yüzünden ölen her sivil <b>−10</b>, Lois\'i öldürürsen <b>−50</b>. Yıkımlar herkesin ekranına yansır.<br>🎧 Kulaklık tak: Lois\'in sesi 3D, yönünü kulağınla bul.';
-  const mapSel = document.getElementById('setMap');
-  mapSel.value = MAP;
-  mapSel.addEventListener('change', () => { const u = new URLSearchParams(location.search); if (mapSel.value === 'hollywood') u.delete('harita'); else u.set('harita', mapSel.value); location.search = u.toString(); });
   const view = document.getElementById('setView');
   view.value = String(settings.viewDist ?? 1);
   view.addEventListener('change', () => { settings.viewDist = +view.value; saveSettings(); applyQuality(qual.level); });
   vol.addEventListener('input', () => { settings.volume = +vol.value; saveSettings(); Sfx.setVolume(settings.volume); });
+  // menüden başka şehir / mod seçilip gelindiyse: tek tık kaldı
+  try { if (sessionStorage.getItem('yikim.go')) { sessionStorage.removeItem('yikim.go'); playBtn.classList.add('pulse'); } } catch (e) { /* özel sekme */ }
+  refreshMenu();
 }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
   overlay.style.display = locked ? 'none' : 'flex';
+  document.body.classList.toggle('menu', !locked);
+  if (!locked) refreshMenu();
   if (!locked) { keys.clear(); heatMouse = false; }
 });
 addEventListener('keydown', (e) => {
@@ -2358,6 +2531,8 @@ function checkEnd() {
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
 const hud = document.getElementById('hud');
+let hudDebug = false;
+addEventListener('keydown', (e) => { if (e.code === 'F3') { hudDebug = !hudDebug; e.preventDefault(); } });
 let hudT = 0, frames = 0, worstFrame = 0, punchAnim = 0, shake = 0, loisAttached = false;
 function updateHud(dt) {
   frames++; hudT += dt; worstFrame = Math.max(worstFrame, dt);
@@ -2365,11 +2540,11 @@ function updateHud(dt) {
   const fps = Math.round(frames / hudT);
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   hud.textContent =
-    `FPS ${fps}   (en yavaş kare ${Math.round(worstFrame * 1000)} ms)\n` +
+    (hudDebug ? `FPS ${fps}   (en yavaş kare ${Math.round(worstFrame * 1000)} ms)\n` +
     `Kamera: ${CAM_NAMES[camMode]} (T) · Fizik ${S2.phys.toFixed(1)} ms (ayrı iş parçacığında) · Çizim ${renderer.info.render.calls} çağrı · Kalite ${QUALITY[Math.max(0, qual.level)].name}${settings.autoQuality ? ' (otomatik)' : ''}\n` +
-    `Hız ${Math.round(sp)}${st.player.dash ? '  💥 SÜPER HIZ MODU (V ile dur)' : sp > 35 ? '  ⚡ KOLON KIRAN HIZ' : ''}\n` +
-    `Bina ${allB.length} (detaylı ${builtCount}, fiziği açık ${S2.active}) · Serbest parça ${S2.pieces} (aktif ${S2.awake}) · Çöken blok ${S2.chunks}\n` +
-    `Şok dalgası ${st.player.slamCd > 0 ? st.player.slamCd.toFixed(1) + 's' : 'hazır'}${st.player.held ? ' · ELİNDE: G veya sol tık ile fırlat' : ''}${` · Zarar gören sivil: ${G.civDead}`}\n\n` +
+    `Bina ${allB.length} (detaylı ${builtCount}, fiziği açık ${S2.active}) · Serbest parça ${S2.pieces} (aktif ${S2.awake}) · Çöken blok ${S2.chunks}\n\n` : '') +
+    `Hız ${Math.round(sp)} m/sn${st.player.dash ? '  💥 SÜPER HIZ MODU (V ile dur)' : sp > 35 ? '  ⚡ KOLON KIRAN HIZ' : ''}\n` +
+    `Şok dalgası ${st.player.slamCd > 0 ? st.player.slamCd.toFixed(1) + ' sn' : 'hazır'}${st.player.held ? ' · ELİNDE: G veya sol tık ile fırlat' : ''}${G.civDead ? ` · Zarar gören sivil: ${G.civDead}` : ''}\n\n` +
     (MODE === 'serbest' ? 'SERBEST YIKIM: Lois yok, oyun sonu yok. Şehri istediğin gibi yık!' :
      MODE === 'cok' ? mpHudText(G) :
      G.state === 'play' ? `GÖREV: ${RESCUE_NAME}'i bul ve kurtar · Süre ${fmtTime(G.elapsed)}\n${RESCUE_NAME}'in sesi: ${clarityLabel(G.clarity)} · Yıkılan bina: ${G.destroyed} · Aradaki sağlam bina: ${G.blockers}` : '');
@@ -2523,6 +2698,7 @@ function frame(now) {
       }
     }
     updatePropViews(false);
+    updateInteriorVis();
     compactResidents();
     updateLaserView();
     updateLoisView(dt);

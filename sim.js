@@ -21,14 +21,36 @@ class DataMesh {
     for (let i = 0; i < count; i++) this.m.set(ZERO16, i * 16);
     this.c = new Float32Array(count * 3).fill(1);
     this.dm = new Set(); this.dc = new Set();
+    this.k = null; this.kr = [];      // yuva başına çöken blok numarası (gerekince açılır) ve değişen aralıklar
     // three.js InstancedMesh ile aynı arayüz (simülasyon kodu değişmeden çalışsın)
     this.instanceMatrix = { array: this.m, needsUpdate: false, addUpdateRange() {}, setUsage() {} };
     this.instanceColor = { array: this.c, needsUpdate: false };
     allMeshes.push(this);
   }
-  setMatrixAt(i, mat) { mat.toArray(this.m, i * 16); this.dm.add(i); }
+  // matrisi yazılan yuva artık hiçbir bloğa bağlı değildir (gizlendi ya da molozda yerine oturdu)
+  setMatrixAt(i, mat) { mat.toArray(this.m, i * 16); this.dm.add(i); if (this.k !== null) this.k[i] = 0; }
+  // Yuvayı çöken bir bloğa bağlar: matris yerinde kalır, bloğun o anki dönüşümünü ekran kartı uygular.
+  setChunkAt(i, v) {
+    if (this.k === null) this.k = new Float32Array(this.m.length / 16);
+    this.k[i] = v;
+    const r = this.kr, n = r.length;
+    if (n && i >= r[n - 2] && i <= r[n - 1] + 64) { if (i > r[n - 1]) r[n - 1] = i; return; }
+    if (n >= 24) {   // çok parçalandı: tek aralıkta topla
+      let lo = i, hi = i;
+      for (let j = 0; j < n; j += 2) { if (r[j] < lo) lo = r[j]; if (r[j + 1] > hi) hi = r[j + 1]; }
+      r.length = 0; r.push(lo, hi);
+      return;
+    }
+    r.push(i, i);
+  }
   // geniş aralığı tek komutla sıfırla (tek tek yazmak + göndermek yerine)
-  zeroRange(s, n) { this.m.fill(0, s * 16, (s + n) * 16); (this.zr || (this.zr = [])).push(s, n); }
+  zeroRange(s, n) {
+    this.m.fill(0, s * 16, (s + n) * 16);
+    (this.zr || (this.zr = [])).push(s, n);
+    if (this.k !== null) for (let i = s; i < s + n; i++) if (this.k[i] !== 0) { this.k.fill(0, s, s + n); this.kr.push(s, s + n - 1); break; }
+  }
+  // geniş aralık yazıldı (bina kurulumu): yuva yuva değil, tek parça gönderilir
+  markRange(s, n) { (this.rr || (this.rr = [])).push(s, n); }
   getMatrixAt(i, mat) { return mat.fromArray(this.m, i * 16); }
   setColorAt(i, col) { col.toArray(this.c, i * 3); this.dc.add(i); }
   getColorAt(i, col) { return col.fromArray(this.c, i * 3); }
@@ -63,7 +85,7 @@ const S = 4, H = 3.2, COLW = 0.55, BEAMH = 0.45, BEAMW = 0.45, SLABT = 0.22, WAL
 const CLEAR = H - BEAMH, PW = S - COLW;
 const PITCH = 56, ROAD = 14, LOT = PITCH - ROAD, NB = 8, HALF_CITY = 240;
 const HP = { col: 220, beam: 160, slab: 110 };
-const ACT_R = 65, DEACT_R = 95, LASER_RANGE = 300;
+const LASER_RANGE = 300;
 
 const G_STATIC = 1, G_BIG = 2, G_DEBRIS = 4, G_PLAYER = 8, G_CHUNK = 16;
 const grp = (m, f) => ((m << 16) | f) >>> 0;
@@ -92,7 +114,9 @@ const C = (hex) => new THREE.Color(hex);
 // Çizim malzemeleri ana iş parçacığında; burada yalnızca adları var
 const MAT = {}, UNIT = null;
 const GEO = { col: null, beam: null, slab: null };
-const STATIC_TYPES = ['col', 'beam', 'slab', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
+// 'colI' / 'beamI' / 'slabI': binanın içinde kalan (cepheden görünmeyen) kolon, kiriş ve döşemeler.
+// Ayrı havuzda durdukları için çizim tarafı uzaktaki hasarsız binalarda bunları hiç çizmez.
+const STATIC_TYPES = ['col', 'beam', 'slab', 'colI', 'beamI', 'slabI', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASSC = new THREE.Color(0xdff0ff), FIRE = new THREE.Color(0xff6a1a), SMOKE = new THREE.Color(0x3a3634);
@@ -238,24 +262,27 @@ function hitPiece(p, amount, kind, dir, speed) {
 // =====================================================================
 const POOL_CAP = { col: 70000, beam: 110000, slab: 55000, brick: 80000, stucco: 150000, metal: 60000, glass: 50000, deco: 20000 };
 class RangeAlloc {
-  constructor(n) { this.free = [[0, n]]; this.high = 0; }
+  constructor(n) { this.cap = n; this.free = [[0, n]]; this.used = 0; }
+  // en yüksek dolu yuvanın sonu: sondaki boşluk çizilmez (boşalan gökdelen yuvaları çizimden düşer)
+  get high() { const l = this.free[this.free.length - 1]; return l && l[0] + l[1] === this.cap ? l[0] : this.cap; }
   alloc(n) {
     for (let i = 0; i < this.free.length; i++) {
       const [s, len] = this.free[i];
       if (len < n) continue;
       if (len === n) this.free.splice(i, 1); else this.free[i] = [s + n, len - n];
-      this.high = Math.max(this.high, s + n);
+      this.used += n;
       return s;
     }
     return -1;
   }
-  release(s, n) {
-    this.free.push([s, n]);
+  merge() {
     this.free.sort((a, b) => a[0] - b[0]);
     const m = [];
     for (const r of this.free) { const l = m[m.length - 1]; if (l && l[0] + l[1] === r[0]) l[1] += r[1]; else m.push([...r]); }
     this.free = m;
   }
+  release(s, n) { this.free.push([s, n]); this.used -= n; this.merge(); }
+  grow(cap) { this.free.push([this.cap, cap - this.cap]); this.cap = cap; this.merge(); }
 }
 // Detaylı binalar 120 m'lik hücrelere ayrılır; her hücrenin kendi havuzu (ayrı çizim nesnesi) olur.
 // Böylece ana iş parçacığı görüş alanı / gölge dışındaki hücreleri hiç çizmez. Havuzlar gerektikçe büyür.
@@ -265,27 +292,28 @@ const newMeshes = [], deadMeshes = [];
 function cellOf(B) {
   if (B.cell) return B.cell;
   if (B.spec.bridge) {   // köprünün kendi hücresi (tüm uzunluğu kapsayan sınır küresi)
-    const br = B.spec.bridge, c = { key: 'kopru', cx: (br.a[0] + br.b[0]) / 2, cz: (br.a[1] + br.b[1]) / 2, sm: {}, nb: 0, maxY: B.maxY,
+    const br = B.spec.bridge, c = { key: 'kopru', cx: (br.a[0] + br.b[0]) / 2, cz: (br.a[1] + br.b[1]) / 2, sm: {}, nb: 0, maxY: B.maxY, blds: [B],
       rad: Math.hypot(br.a[0] - br.b[0], br.a[1] - br.b[1]) / 2 + 60 };
     cells.set(c.key, c);
     return (B.cell = c);
   }
   const ix = Math.floor(B.cx / CELL), iz = Math.floor(B.cz / CELL), key = ix + ',' + iz;
   let c = cells.get(key);
-  if (!c) { c = { key, cx: (ix + 0.5) * CELL, cz: (iz + 0.5) * CELL, sm: {}, nb: 0, maxY: 20 }; cells.set(key, c); }
+  if (!c) { c = { key, cx: (ix + 0.5) * CELL, cz: (iz + 0.5) * CELL, sm: {}, nb: 0, maxY: 20, blds: [] }; cells.set(key, c); }
   c.maxY = Math.max(c.maxY, B.maxY);
+  c.blds.push(B);
   return (B.cell = c);
 }
 function cellInfo(c, t) {
   const r = c.rad ? Math.hypot(c.rad, c.maxY / 2 + 20) : Math.hypot(CELL * 0.71 + 45, c.maxY / 2 + 30);
   return { role: 'static', type: t, cell: c.key, bs: [c.cx, c.maxY / 2, c.cz, r] };
 }
-function disposeMesh(mesh) { allMeshes[mesh.id] = null; deadMeshes.push(mesh.id); mesh.dm.clear(); mesh.dc.clear(); }
+function disposeMesh(mesh) { allMeshes[mesh.id] = null; deadMeshes.push(mesh.id); mesh.dm.clear(); mesh.dc.clear(); mesh.kr.length = 0; }
 function cellPool(c, t, need) {
   let sm = c.sm[t];
   if (!sm) {
     const cap = Math.max(512, need * 3);
-    sm = c.sm[t] = { mesh: new DataMesh(cap, cellInfo(c, t)), rest: new Float32Array(cap * 16), alloc: new RangeAlloc(cap), cap };
+    sm = c.sm[t] = { mesh: new DataMesh(cap, cellInfo(c, t)), alloc: new RangeAlloc(cap), cap };
     newMeshes.push(sm.mesh);
   }
   let s0 = sm.alloc.alloc(need);
@@ -293,10 +321,10 @@ function cellPool(c, t, need) {
     const cap = Math.max(sm.cap * 2, sm.alloc.high + need + 512);
     const nm = new DataMesh(cap, cellInfo(c, t));
     nm.m.set(sm.mesh.m); nm.c.set(sm.mesh.c);
-    const rest = new Float32Array(cap * 16); rest.set(sm.rest);
+    if (sm.mesh.k) { nm.k = new Float32Array(cap); nm.k.set(sm.mesh.k); }
     disposeMesh(sm.mesh);
-    sm.alloc.release(sm.cap, cap - sm.cap);
-    sm.mesh = nm; sm.rest = rest; sm.cap = cap;
+    sm.alloc.grow(cap);
+    sm.mesh = nm; sm.cap = cap;
     newMeshes.push(nm);
     s0 = sm.alloc.alloc(need);
   }
@@ -307,11 +335,67 @@ function releaseCell(c) {
   for (const t in c.sm) disposeMesh(c.sm[t].mesh);
   c.sm = {};
 }
+// Havuz sıkıştırma: sökülen binalardan kalan boşluklar çizimde boşuna işlenir (özellikle gökdelenlerde).
+// Boşluk büyüdüğünde hücrenin kurulu binaları baştan sıraya dizilir ve havuz küçültülür.
+const gcCells = new Set();
+function compactCell(c) {
+  const todo = [];
+  for (const t in c.sm) { const a = c.sm[t].alloc, waste = a.high - a.used; if (waste > 2500 && waste > a.high * 0.35) todo.push(t); }
+  if (!todo.length) return false;
+  const built = c.blds.filter((B) => B.built);
+  const delta = new Map();
+  for (const t of todo) {
+    const sm = c.sm[t];
+    const list = built.filter((B) => B.count[t] > 0).sort((a, b) => a.start[t] - b.start[t]);
+    let used = 0;
+    for (const B of list) used += B.count[t];
+    const cap = Math.max(512, Math.ceil(used * 1.25) + 256);
+    const nm = new DataMesh(cap, cellInfo(c, t));
+    if (sm.mesh.k) nm.k = new Float32Array(cap);
+    let pos = 0;
+    for (const B of list) {
+      const s0 = B.start[t], n = B.count[t];
+      nm.m.set(sm.mesh.m.subarray(s0 * 16, (s0 + n) * 16), pos * 16);
+      if (nm.k) nm.k.set(sm.mesh.k.subarray(s0, s0 + n), pos);
+      nm.c.set(sm.mesh.c.subarray(s0 * 3, (s0 + n) * 3), pos * 3);
+      if (pos !== s0) { let d = delta.get(B); if (!d) delta.set(B, (d = {})); d[t] = pos - s0; }
+      B.start[t] = pos; pos += n;
+    }
+    disposeMesh(sm.mesh);
+    const alloc = new RangeAlloc(cap);
+    if (pos) alloc.alloc(pos);
+    c.sm[t] = { mesh: nm, alloc, cap };
+    newMeshes.push(nm);
+  }
+  // taşınan binaların elemanlarındaki yuva numaralarını kaydır
+  for (const [B, d] of delta) for (const e of B.elems) {
+    if (e.type === 'panel') { for (const it of e.items) if (d[it.m]) it.slot += d[it.m]; if (d.glass && e.glass) e.glass.slot += d.glass; }
+    else if (d[e.pk]) e.slot += d[e.pk];
+    for (const dc of e.decos) if (d[dc.m]) dc.slot += d[dc.m];
+  }
+  return true;
+}
+let gcT = 0;
+function compactTick() {
+  if (++gcT % 12 || !gcCells.size) return;
+  for (const c of gcCells) {      // karede en fazla bir hücre
+    gcCells.delete(c);
+    if (c.nb > 0 && compactCell(c)) break;
+  }
+}
 const smeshOf = (B) => B.cell.sm;
+const _stM = new THREE.Matrix4();
 function addInst(B, type, pos, quat, scale, color) {
-  const arr = B._stage[type];
-  arr.push([new THREE.Matrix4().compose(pos, quat, scale || ONE), color]);
-  return arr.length - 1;
+  const st = B._stage[type];
+  if (!st.m || st.n * 16 >= st.m.length) {
+    const cap = st.m ? (st.m.length / 16) * 2 : 64;
+    const m = new Float32Array(cap * 16), c = new Float32Array(cap * 3);
+    if (st.m) { m.set(st.m); c.set(st.c); }
+    st.m = m; st.c = c;
+  }
+  _stM.compose(pos, quat, scale || ONE).toArray(st.m, st.n * 16);
+  color.toArray(st.c, st.n * 3);
+  return st.n++;
 }
 function markDirty() {}
 function hideStatic(B, type, slot) { B.cell.sm[type].mesh.setMatrixAt(slot, ZERO_M); }
@@ -345,28 +429,48 @@ const STYLE = {
 // Bina üretimi (kolon-kiriş iskeleti + cephe panelleri, kademeli kat planı)
 // =====================================================================
 function makeElem(B, type, pos, quat, half, story) {
-  const e = { id: B.elems.length, B, type, pos: pos.clone(), quat: quat.clone(), half, story, hp: HP[type] || 0,
+  const e = { id: B.elems.length, B, type, pk: type, pos: pos.clone(), quat: quat.clone(), half, story, hp: HP[type] || 0,
               state: 'static', nbrs: [], colliders: new Set(), chunk: null, slot: -1, decos: [] };
   B.elems.push(e);
   return e;
 }
 function link(a, b) { if (a && b) { a.nbrs.push(b); b.nbrs.push(a); } }
+// eleman "sağlam" durumundan çıkıyor: kat sayacını düş (çağıran durumu hemen ardından değiştirir)
+function unStatic(e) { if (e.state === 'static') { const B = e.B; B.nStatic[e.story < B.nStatic.length ? e.story : B.nStatic.length - 1]--; } }
 
 // Bina kaydı: hafif (taban, kat, renk). Detaylı yapı yalnızca yakındayken kurulur.
 function makeBuildingRecord(spec) {
   const { x0, z0, ny, nx, nz } = spec;
   const B = { id: buildings.length, spec, elems: [], start: {}, count: {}, dirtyMesh: {}, supportDirty: false, active: false, touched: false,
-              built: false, pinned: false, body: null, cx: x0 + (nx * S) / 2, cz: z0 + (nz * S) / 2, rad: (Math.hypot(nx, nz) * S) / 2, colors: spec.colors,
+              built: false, pinned: false, cx: x0 + (nx * S) / 2, cz: z0 + (nz * S) / 2, rad: (Math.hypot(nx, nz) * S) / 2, colors: spec.colors,
               minX: x0 - 1, maxX: x0 + nx * S + 1, minZ: z0 - 1, maxZ: z0 + nz * S + 1, maxY: ny * H + 1.5, byStory: [] };
   buildings.push(B);
   return B;
 }
-// Kolon-kiriş iskeleti + cephe: havuzdan aralık kiralar
+// Kolon-kiriş iskeleti + cephe: havuzdan aralık kiralar.
+// Üreteç olarak yazıldı: her katta bir ara verir, böylece büyük gökdelenler birkaç kareye yayılarak kurulur
+// (tek karede 35-60 ms'lik takılma olmaz). constructBuilding() hemen bitirir, constructStep() süre dolunca bırakır.
 function constructBuilding(B) {
   if (B.built) return true;
+  const g = B._gen || (B._gen = constructGen(B));
+  let r;
+  do { r = g.next(); } while (!r.done);
+  B._gen = null;
+  return true;
+}
+function constructStep(B, until) {
+  if (B.built) return true;
+  const g = B._gen || (B._gen = constructGen(B));
+  let r;
+  do { r = g.next(); } while (!r.done && performance.now() < until);
+  if (r.done) B._gen = null;
+  return r.done;
+}
+function abortBuild(B) { B._gen = null; B._stage = null; B.elems = []; }
+function* constructGen(B) {
   const spec = B.spec;
   const { x0, z0, ny, foot, nx, nz } = spec;
-  B._stage = Object.fromEntries(STATIC_TYPES.map((t) => [t, []]));
+  B._stage = Object.fromEntries(STATIC_TYPES.map((t) => [t, { n: 0, m: null, c: null }]));
   B.elems = [];
   const K = (a, b, c) => a + ',' + b + ',' + c;
   const cols = new Map(), bx = new Map(), bz = new Map();
@@ -380,34 +484,39 @@ function constructBuilding(B) {
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
       const pos = new THREE.Vector3(x0 + i * S, j * H + CLEAR / 2, z0 + k * S);
       const e = makeElem(B, 'col', pos, IDQ, colHalf, j);
-      e.slot = addInst(B, 'col', pos, IDQ, null, concreteColor());
+      if (i > i0 && i < i1 && k > k0 && k < k1) e.pk = 'colI';      // cephede olmayan kolon
+      e.slot = addInst(B, e.pk, pos, IDQ, null, concreteColor());
       cols.set(K(i, k, j), e);
       link(e, cols.get(K(i, k, j - 1)));
     }
+    yield;
   }
-  const beamAt = (map, key, pos, quat, L, n1, n2) => {
+  const beamAt = (map, key, pos, quat, L, n1, n2, inner) => {
     const e = makeElem(B, 'beam', pos, quat, beamHalf, L - 1);
-    e.slot = addInst(B, 'beam', pos, quat, null, concreteColor());
+    if (inner) e.pk = 'beamI';
+    e.slot = addInst(B, e.pk, pos, quat, null, concreteColor());
     map.set(key, e);
     for (const [a, b] of [n1, n2]) { link(e, cols.get(K(a, b, L - 1))); link(e, cols.get(K(a, b, L))); }
   };
   for (let L = 1; L <= ny; L++) {
     const [i0, i1, k0, k1] = foot[L - 1];
     const y = L * H - BEAMH / 2;
-    for (let i = i0; i < i1; i++) for (let k = k0; k <= k1; k++) beamAt(bx, K(i, k, L), new THREE.Vector3(x0 + (i + 0.5) * S, y, z0 + k * S), IDQ, L, [i, k], [i + 1, k]);
-    for (let i = i0; i <= i1; i++) for (let k = k0; k < k1; k++) beamAt(bz, K(i, k, L), new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, L, [i, k], [i, k + 1]);
+    for (let i = i0; i < i1; i++) for (let k = k0; k <= k1; k++) beamAt(bx, K(i, k, L), new THREE.Vector3(x0 + (i + 0.5) * S, y, z0 + k * S), IDQ, L, [i, k], [i + 1, k], k > k0 && k < k1);
+    for (let i = i0; i <= i1; i++) for (let k = k0; k < k1; k++) beamAt(bz, K(i, k, L), new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, L, [i, k], [i, k + 1], i > i0 && i < i1);
     for (let i = i0; i < i1; i++) for (let k = k0; k < k1; k++) {
       const pos = new THREE.Vector3(x0 + (i + 0.5) * S, L * H - SLABT / 2, z0 + (k + 0.5) * S);
       const e = makeElem(B, 'slab', pos, IDQ, slabHalf, L - 1);
-      e.slot = addInst(B, 'slab', pos, IDQ, null, slabColor());
-      for (const b of [bx.get(K(i, k, L)), bx.get(K(i, k + 1, L)), bz.get(K(i, k, L)), bz.get(K(i + 1, k, L))]) link(e, b);
       const isRoof = L === ny || !(i >= foot[L][0] && i < foot[L][1] && k >= foot[L][2] && k < foot[L][3]);
+      if (!isRoof) e.pk = 'slabI';                                  // çatı / teras olmayan döşeme dışarıdan görünmez
+      e.slot = addInst(B, e.pk, pos, IDQ, null, slabColor());
+      for (const b of [bx.get(K(i, k, L)), bx.get(K(i, k + 1, L)), bz.get(K(i, k, L)), bz.get(K(i + 1, k, L))]) link(e, b);
       if (isRoof && !spec.roof && rng() < spec.roofGear) { // çatı ekipmanı
         const s = new THREE.Vector3(1.4 + rng(), 0.9 + rng() * 0.6, 1.1 + rng() * 0.6);
         const dp = pos.clone().add(new THREE.Vector3(rnd(0.8), SLABT / 2 + s.y / 2, rnd(0.8)));
         e.decos.push({ m: 'metal', slot: addInst(B, 'metal', dp, IDQ, s, C(0x8d9196)) });
       }
     }
+    yield;
   }
   }
   const panel = (pos, quat, out, j, styleKey, h, links, nA, nB, pw = PW) => {
@@ -673,6 +782,7 @@ function constructBuilding(B) {
       panel(new THREE.Vector3(x0 + (i + 0.5) * S, y, z0 + k * S), IDQ, out, j, facadeFor(j), CLEAR, [bx.get(K(i, k, j)), bx.get(K(i, k, j + 1))], [i, k], [i + 1, k]);
     for (let k = k0; k < k1; k++) for (const [i, out] of [[i0, -1], [i1, 1]])
       panel(new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, out, j, facadeFor(j), CLEAR, [bz.get(K(i, k, j)), bz.get(K(i, k, j + 1))], [i, k], [i, k + 1]);
+    yield;
   }
   if (spec.roof) { // kiremit kırma çatı: en üst kattaki orta döşemeye bağlı (o döşeme ya da bina çökerse çatı da gider)
     const [i0, i1, k0, k1] = foot[ny - 1];
@@ -698,31 +808,44 @@ function constructBuilding(B) {
     LM_DECOR[spec.lm](B, deco, near);
   }
   // havuzdan aralık kirala (yer yoksa vazgeç, sade model kalır)
+  yield;
+  // buradan sonrası tek seferde biter (ara verilmez): yuvalar kiralanır ve veriler toplu kopyalanır
   const start = {}, cell = cellOf(B);
   for (const t of STATIC_TYPES) {
-    const n = B._stage[t].length;
+    const n = B._stage[t].n;
     start[t] = n ? cellPool(cell, t, n) : 0;
   }
   cell.nb++;
   for (const e of B.elems) {
-    if (e.slot >= 0) e.slot += start[e.type];
+    if (e.slot >= 0) e.slot += start[e.pk];
     for (const d of e.decos) d.slot += start[d.m];
     if (e.type === 'panel') { for (const it of e.items) it.slot += start[it.m]; if (e.glass) e.glass.slot += start.glass; }
   }
   for (const t of STATIC_TYPES) {
-    const arr = B._stage[t], sm = cell.sm[t];
-    B.start[t] = start[t]; B.count[t] = arr.length;
-    if (!arr.length) continue;
-    for (let i = 0; i < arr.length; i++) {
-      const slot = start[t] + i;
-      sm.mesh.setMatrixAt(slot, arr[i][0]);
-      arr[i][0].toArray(sm.rest, slot * 16);
-      sm.mesh.setColorAt(slot, arr[i][1]);
-    }
+    const st = B._stage[t], sm = cell.sm[t];
+    B.start[t] = start[t]; B.count[t] = st.n;
+    if (!st.n) continue;
+    const mats = st.m.subarray(0, st.n * 16);
+    sm.mesh.m.set(mats, start[t] * 16);
+    if (sm.mesh.k) sm.mesh.k.fill(0, start[t], start[t] + st.n);
+    sm.mesh.c.set(st.c.subarray(0, st.n * 3), start[t] * 3);
+    sm.mesh.markRange(start[t], st.n);
   }
   B._stage = null;
   B.byStory = Array.from({ length: ny + 1 }, () => []);
-  for (const e of B.elems) B.byStory[Math.min(ny, e.story)].push(e);
+  // kat başına dikey sınırlar: etki hesapları (süper hız, ezilme, uzaktan darbe) yalnızca ilgili katları tarar
+  const sLo = B.stLo = new Float32Array(ny + 1).fill(Infinity), sHi = B.stHi = new Float32Array(ny + 1).fill(-Infinity);
+  const sTop = B.stTop = new Float32Array(ny + 1).fill(-Infinity), sRad = B.stRad = new Float32Array(ny + 1);
+  const nSt = B.nStatic = new Int32Array(ny + 1);       // katta hâlâ sağlam duran eleman sayısı
+  for (const e of B.elems) {
+    const st = Math.min(ny, e.story), y = e.pos.y, r = Math.hypot(e.half.x, e.half.y, e.half.z);
+    B.byStory[st].push(e);
+    nSt[st]++;
+    if (y < sLo[st]) sLo[st] = y;
+    if (y > sHi[st]) sHi[st] = y;
+    if (y + e.half.y > sTop[st]) sTop[st] = y + e.half.y;
+    if (r > sRad[st]) sRad[st] = r;
+  }
   B.built = true;
   builtElems += B.elems.length;
   builtChanged.push(B.id, 1);
@@ -741,22 +864,63 @@ function deconstructBuilding(B) {
   }
   B.cell.nb--;
   releaseCell(B.cell);
+  if (B.cell.nb > 0) gcCells.add(B.cell);
   builtElems -= B.elems.length;
-  B.elems = []; B.byStory = []; B.built = false;
+  B.elems = []; B.byStory = []; B.stLo = B.stHi = B.stTop = B.stRad = B.nStatic = null; B.built = false;
   for (const r of residents) if (r.B === B) r.slab = null;
   builtChanged.push(B.id, 0);
   return true;
 }
-let forceBuilds = 0;
-let forceMs = 0;
+// Zorunlu kurulum (lazer / süper hız / uzaktan darbe henüz kurulmamış binaya geldi): bina tek karede kurulmaz
+// (gökdelen 30-120 ms sürüyordu), karede birkaç milisaniyelik dilimlerle öncelikli sırada kurulur. O sırada gelen
+// etkiler binanın "bekleyenler" listesine yazılır ve kurulum biter bitmez sırayla uygulanır: sonuç aynı, takılma yok.
+let forceMs = 0, forceBudget = 5;
+const forceQ = new Set();
 function ensureBuilt(B) {
   if (B.built) return true;
-  if (forceBuilds <= 0 || forceMs > 5) return false;   // karede en fazla ~5 ms zorla inşa
-  forceBuilds--;
+  forceQ.add(B);
+  const left = forceBudget - forceMs;
+  if (left <= 0.2) return false;
   const t = performance.now();
-  const ok = constructBuilding(B);
+  const ok = constructStep(B, t + left);
   forceMs += performance.now() - t;
+  if (ok) { forceQ.delete(B); replayPend(B); }
   return ok;
+}
+function pend(B, rec) {
+  const q = B._pend || (B._pend = []);
+  if (q.length < 240) { rec.actor = curActor; q.push(rec); }
+}
+function replayPend(B) {
+  const q = B._pend;
+  if (!q) return;
+  B._pend = null;
+  const act0 = curActor, seen = new Set(), cut = { n: 0, sparks: 99, dt: 1 / 60 };
+  for (const p of q) {
+    curActor = p.actor;
+    if (p.k === 'l') laserBuilding(B, p.o, p.d, p.maxT, seen, cut);
+    else if (p.k === 'c') carveBuilding(B, p.a, p.dir, p.len, p.pushV);
+    else if (p.k === 'w') waveBuilding(B, p.a, p.dir, p.len, p.kk);
+    else if (p.k === 'i') impactBuilding(B, p.c, p.r, p.kind, p.dir, p.power);
+  }
+  curActor = act0;
+}
+// Sıradaki zorunlu kurulumlar: en yakından başlayarak karedeki kalan bütçeyle sürdürülür
+function processForceQ() {
+  if (!forceQ.size) return;
+  const list = [...forceQ].sort((a, b) => (a._d || 0) - (b._d || 0));
+  for (const B of list) {
+    if (!B.built) {
+      const left = forceBudget - forceMs;
+      if (left <= 0.2) break;
+      const t = performance.now();
+      const ok = constructStep(B, t + left);
+      forceMs += performance.now() - t;
+      if (!ok) break;
+    }
+    forceQ.delete(B);
+    replayPend(B);
+  }
 }
 
 // Bina tipi şablonları
@@ -1057,6 +1221,7 @@ const glassHalf = (g) => new THREE.Vector3(g.size.x / 2, g.size.y / 2, 0.05);
 function refinePanel(e) {
   if (e.refined || e.state !== 'static' || !e.B.active) return;
   e.refined = true;
+  if (!e.colliders.size) return;      // katın fiziği kapalı: kutular kat açılınca parça parça eklenir
   removeElemColliders(e);
   for (const it of e.items) if (it.alive) it.col = addCollider(e, it.hc, it.pos, e.quat, { elem: e, item: it });
   if (e.glass && e.glass.alive) e.glass.col = addCollider(e, glassHalf(e.glass), e.glass.pos, e.quat, { elem: e, glass: true });
@@ -1105,7 +1270,7 @@ function settlePanel(e) {
     }
   }
   for (let i = 0; i < grid.length; i++) if (grid[i] && !seen[i]) { knockItem(e, grid[i], e.refined ? 'fall' : 'heat'); alive--; }
-  if (alive <= 0) { shatterGlass(e); hideDecos(e); removeElemColliders(e); e.state = 'gone'; }
+  if (alive <= 0) { shatterGlass(e); hideDecos(e); removeElemColliders(e); unStatic(e); e.state = 'gone'; }
 }
 function hitPanel(e, point, radius, kind, dir, speed) {
   if (curActor !== 'env') e.B.lastActor = curActor;
@@ -1122,14 +1287,16 @@ function hitPanel(e, point, radius, kind, dir, speed) {
 // Çarpıştırıcılar ve etkinleştirme (sadece yakındaki binalarda fizik)
 // =====================================================================
 const SHRINK = 0.04;
-function addCollider(e, half, pos, quat, ref, body = e.B.body, groups = GR_STATIC) {
+// Bina kutuları bir gövdeye bağlanmaz (doğrudan dünyada sabit durur). Eskiden her binanın kutuları tek sabit gövdeye
+// bağlıydı; gövdeye tek kutu eklemek/çıkarmak bile fizik motoruna gövdedeki BÜTÜN kutuları yeniden işletiyordu
+// (uçarken kutular sürekli açılıp kapandığı için fizik adımı 0,5 ms yerine 5-10 ms sürüyordu).
+function addCollider(e, half, pos, quat, ref, groups = GR_STATIC) {
   const k = groups === GR_STATIC ? SHRINK : 0;
   const c = world.createCollider(
     RAPIER.ColliderDesc.cuboid(Math.max(0.02, half.x - k), Math.max(0.02, half.y - k), Math.max(0.02, half.z - k))
       .setTranslation(pos.x, pos.y, pos.z)
       .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
-      .setCollisionGroups(groups).setFriction(0.85),
-    body
+      .setCollisionGroups(groups).setFriction(0.85)
   );
   colRef.set(c.handle, ref);
   e.colliders.add(c);
@@ -1145,15 +1312,20 @@ function removeElemColliders(e) {
   e.colliders.clear();
   if (e.type === 'panel') { for (const it of e.items) it.col = null; if (e.glass) e.glass.col = null; }
 }
-// Fizik açma kare başına bütçeyle yapılır (tek karede binlerce kutu eklemek takılma yaratır)
-const actQueue = [];
-const ACT_BUDGET = 70;
-function activate(B, urgent = false) {
-  if (B.active) { if (urgent && actQueue.includes(B) && actQueue[0] !== B) { actQueue.splice(actQueue.indexOf(B), 1); actQueue.unshift(B); } return; }
+// Fizik (çarpışma kutuları) yalnızca oyuncunun yakınında açılır: yatayda ACT_H metre içindeki binalar,
+// dikeyde ACT_V metre içindeki katlar. Gökdelenin tüm katlarına kutu açmak fizik adımını kilitliyordu
+// (33 bin kutu = boşta bile 7-8 ms). Uzaktaki etkiler (lazer, patlama, süper hız) kutusuz, bina iskeletinden hesaplanır.
+const ACT_BUDGET = 80;
+const ACT_H = 20, DEACT_H = 36, ACT_V = 14, DEACT_V = 22;
+const actList = new Set();
+const actC = new THREE.Vector3();          // etkinleştirme merkezi: oyuncunun biraz ilerisi
+function rectDist(B, x, z) { return Math.hypot(Math.max(B.minX - x, x - B.maxX, 0), Math.max(B.minZ - z, z - B.maxZ, 0)); }
+function activate(B) {
+  if (B.active) return;
   B.active = true;
-  B.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  B.actCursor = 0;
-  if (urgent) actQueue.unshift(B); else actQueue.push(B);
+  B.stCur = new Int32Array(B.byStory.length);    // kat başına: kutusu eklenen eleman sayısı
+  B.stOn = new Uint8Array(B.byStory.length);     // 0 kapalı, 1 ekleniyor, 2 tamam
+  actList.add(B);
 }
 function addElemColliders(e) {
   if (e.state !== 'static' || e.colliders.size) return 0;
@@ -1163,47 +1335,74 @@ function addElemColliders(e) {
   if (e.glass && e.glass.alive) { e.glass.col = addCollider(e, glassHalf(e.glass), e.glass.pos, e.quat, { elem: e, glass: true }); n++; }
   return n;
 }
-function processActivation() {
-  let budget = ACT_BUDGET;
-  while (actQueue.length && budget > 0) {
-    const B = actQueue[0];
-    while (B.actCursor < B.elems.length && budget > 0) budget -= addElemColliders(B.elems[B.actCursor++]) || 0.05;
-    if (B.actCursor >= B.elems.length) actQueue.shift();
-  }
-}
-function deactivate(B) {
-  const qi = actQueue.indexOf(B);
-  if (qi >= 0) actQueue.splice(qi, 1);
+function retireStory(B, st) {
   const cols = [];
-  for (let i = pendingRemove.length - 1; i >= 0; i--) if (pendingRemove[i].parent() === B.body) cols.push(pendingRemove.splice(i, 1)[0]);
-  for (const e of B.elems) {
+  for (const e of B.byStory[st]) {
+    if (!e.colliders.size) continue;
     for (const c of e.colliders) { colRef.delete(c.handle); cols.push(c); }
     e.colliders.clear();
     if (e.type === 'panel') { for (const it of e.items) it.col = null; if (e.glass) e.glass.col = null; }
   }
-  // Binlerce kutuyu tek adımda silmek fizik adımını 50+ ms kilitler: kareler boyunca azar azar sil
-  retireQ.push({ body: B.body, cols });
-  B.body = null;
+  if (cols.length) retireQ.push({ cols });
+  B.stOn[st] = 0; B.stCur[st] = 0;
+}
+function processActivation() {
+  let budget = ACT_BUDGET;
+  const y = actC.y;
+  const list = [...actList].sort((a, b) => a._rd - b._rd);        // en yakın bina önce
+  for (const B of list) {
+    const n = B.byStory.length;
+    const lo2 = Math.floor((y - DEACT_V) / H), hi2 = Math.floor((y + DEACT_V) / H);
+    for (let st = 0; st < n; st++) if (B.stOn[st] && (st < lo2 || st > hi2)) retireStory(B, st);
+    const lo = Math.max(0, Math.floor((y - ACT_V) / H)), hi = Math.min(n - 1, Math.floor((y + ACT_V) / H));
+    if (budget <= 0 || lo > hi || B._rd > ACT_H) continue;
+    const ps = Math.min(hi, Math.max(lo, Math.floor(y / H)));
+    for (let k = 0; k <= hi - lo && budget > 0; k++) {             // oyuncunun katından başlayıp dışa doğru
+      for (const st of k ? [ps - k, ps + k] : [ps]) {
+        if (st < lo || st > hi || B.stOn[st] === 2 || budget <= 0) continue;
+        const el = B.byStory[st];
+        let i = B.stCur[st];
+        while (i < el.length && budget > 0) budget -= addElemColliders(el[i++]) || 0.05;
+        B.stCur[st] = i; B.stOn[st] = i >= el.length ? 2 : 1;
+      }
+    }
+  }
+}
+function deactivate(B) {
+  actList.delete(B);
+  const cols = [];
+  for (const e of B.elems) {
+    if (!e.colliders.size) continue;
+    for (const c of e.colliders) { colRef.delete(c.handle); cols.push(c); }
+    e.colliders.clear();
+    if (e.type === 'panel') { for (const it of e.items) it.col = null; if (e.glass) e.glass.col = null; }
+  }
+  // Binlerce kutuyu tek adımda silmek fizik adımını kilitler: kareler boyunca azar azar sil
+  if (cols.length) retireQ.push({ cols });
   B.active = false;
+  B.stCur = B.stOn = null;
 }
 const retireQ = [];
 function flushRetire(budget = 90) {
   while (retireQ.length && budget > 0) {
     const r = retireQ[0];
     while (r.cols.length && budget-- > 0) { try { world.removeCollider(r.cols.pop(), false); } catch (err) { /* zaten silinmiş */ } }
-    if (!r.cols.length) { world.removeRigidBody(r.body); retireQ.shift(); }
+    if (!r.cols.length) retireQ.shift();
   }
 }
 let BUILD_R = 160, UNBUILD_R = 215;
 // Aynı anda ayrıntılı kurulu parça (eleman) sınırı: aşılırsa en uzaktaki hasarsız binalar sökülür
 const ELEM_BUDGET = 260000;
 let builtElems = 0;
+let curBuild = null;
 function streamBuildings() {
   const px = player.pos.x, pz = player.pos.z, t0 = performance.now(), now = nowS();
   const cand = [];
-  let actBest = null, actD = Infinity;
   const chunkB = new Set();
   for (const c of chunks) chunkB.add(c.B);
+  // etkinleştirme merkezi: oyuncunun 0,3 sn sonraki konumu (hızlı uçarken kutular önden açılsın)
+  const lead = Math.min(25, player.vel.length() * 0.3) / (player.vel.length() || 1);
+  actC.copy(player.pos).addScaledVector(player.vel, lead);
   for (const B of buildings) {
     const d = B.spec.bridge ? bridgeDist(B, px, pz) : Math.hypot(B.cx - px, B.cz - pz) - B.rad;
     B._d = d;
@@ -1213,21 +1412,21 @@ function streamBuildings() {
     B._br = br;
     if (!B.built) { if ((d < br || B.spec.bridge) && !(B.buildFail && now - B.buildFail < 3) && (builtElems < ELEM_BUDGET * 0.85 || d < 40)) cand.push(B); continue; }   // köprü her yerden görünür: hep kurulu
     // hasarlı binalar da uzaklaşınca fizikten çıkar (yıkık hâli korunur); yoksa çarpışma kutuları birikir
-    if (B.active) { if (d > DEACT_R && !chunkB.has(B)) deactivate(B); continue; }
+    const rd = B._rd = B.spec.bridge ? bridgeDist(B, actC.x, actC.z) : rectDist(B, actC.x, actC.z);
+    if (B.active) { if (rd > DEACT_H && !chunkB.has(B)) deactivate(B); continue; }
     if (d > br + (UNBUILD_R - BUILD_R) || (builtElems > ELEM_BUDGET && d > br * 0.6 && d > 40)) { deconstructBuilding(B); continue; }
-    if (d < ACT_R && d < actD) { actBest = B; actD = d; }
-    if (d < 30) activate(B, true);
+    if (rd < ACT_H) activate(B);
   }
-  // en yakından başlayarak inşa et (karede ~4 ms bütçe)
+  // en yakından başlayarak, karede ~3 ms'lik dilimlerle inşa et (gökdelenler birkaç kareye yayılır)
   cand.sort((a, b) => a._d - b._d);
-  for (let i = 0; i < cand.length; i++) {
-    if (i > 0 && performance.now() - t0 > 2.5) break;
-    const tc = performance.now();
-    constructBuilding(cand[i]);
-    const dtc = performance.now() - tc;
-    if (dtc > (SECT.buildMax || 0)) { SECT.buildMax = dtc; SECT.buildElems = cand[i].elems.length; SECT.buildNy = cand[i].spec.ny; }
-  }
-  if (actBest && actQueue.length < 4) activate(actBest);
+  if (curBuild && (curBuild.built || !cand.includes(curBuild))) { if (!curBuild.built && !forceQ.has(curBuild)) abortBuild(curBuild); curBuild = null; }
+  const until = t0 + 3;
+  let ci = 0;
+  do {
+    if (!curBuild) { while (ci < cand.length && cand[ci].built) ci++; if (ci >= cand.length) break; curBuild = cand[ci++]; }
+    if (!constructStep(curBuild, until)) break;
+    curBuild = null;
+  } while (performance.now() < until);
 }
 
 // =====================================================================
@@ -1258,7 +1457,7 @@ function forEachInst(e, fn) {
   if (e.type === 'panel') {
     for (const it of e.items) if (it.alive) fn(it.m, it.slot);
     if (e.glass && e.glass.alive) fn('glass', e.glass.slot);
-  } else fn(e.type, e.slot);
+  } else fn(e.pk, e.slot);
   for (const d of e.decos) fn(d.m, d.slot);
 }
 function breakElem(e, dir, speed, kind) {
@@ -1309,6 +1508,7 @@ function breakElem(e, dir, speed, kind) {
   if (e.type === 'panel') { for (const it of e.items) it.alive = false; if (e.glass) e.glass.alive = false; }
   e.decos = [];
   detachFromChunk(e);
+  unStatic(e);
   e.state = 'gone';
   if (kind !== 'heat') spawnParticles(wp, e.type === 'panel' ? 8 : 26, DUST, 6, 1.6, 2);
   if (wasStatic) { e.B.supportDirty = true; if (e.B.active) wakeArea(wp, 3.5); }
@@ -1316,16 +1516,19 @@ function breakElem(e, dir, speed, kind) {
 
 // Enkaz yığını (fiziksiz görsel moloz)
 const pile = new Map();
+const _eul = new THREE.Euler(), _zeroV = new THREE.Vector3(), _idM = new THREE.Matrix4();
 const DYN_P = { col: 0.15, beam: 0.12, slab: 0.1, item: 0.06 };
-function settleInst(B, type, slot, wp) {
-  const sm = B.cell.sm[type];
-  _m2.fromArray(sm.rest, slot * 16).decompose(_p, _q, _s);
+function settleInst(B, pk, slot, wp) {
+  const sm = B.cell.sm[pk], type = pk.charCodeAt(pk.length - 1) === 73 ? pk.slice(0, -1) : pk;
+  // ölçek = matris sütunlarının boyu (tam ayrıştırma gerekmez)
+  const a = sm.mesh.m, o = slot * 16;
+  _s.set(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 4], a[o + 5], a[o + 6]), Math.hypot(a[o + 8], a[o + 9], a[o + 10]));
   const h = type === 'col' ? COLW : type === 'beam' ? BEAMH : type === 'slab' ? SLABT : Math.min(_s.x, _s.y, _s.z);
   const x = wp.x + rnd(1.8), z = wp.z + rnd(1.8);
-  const k = Math.round(x) + ',' + Math.round(z);
+  const k = (Math.round(x) + 32768) * 65536 + Math.round(z) + 32768;
   const base = pile.get(k) || 0;
   pile.set(k, Math.min(5, base + h * 0.55));
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((type === 'col' ? Math.PI / 2 : 0) + rnd(0.35), Math.random() * Math.PI * 2, rnd(0.35)));
+  const q = _q.setFromEuler(_eul.set((type === 'col' ? Math.PI / 2 : 0) + rnd(0.35), Math.random() * Math.PI * 2, rnd(0.35)));
   _m.compose(_p.set(x, base + h / 2, z), q, _s);
   sm.mesh.setMatrixAt(slot, _m);
   markDirty(B, type);
@@ -1333,24 +1536,26 @@ function settleInst(B, type, slot, wp) {
 function shatterElem(e, allowDyn = true, push = null) {
   if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static' && e.state !== 'chunk') return;
-  const { W, q, v } = elemWorld(e);
-  const wp = e.pos.clone().applyMatrix4(W);
-  removeElemColliders(e);
+  const isSt = e.state === 'static';           // sağlam eleman zaten dünya konumunda: dönüşüm gerekmez
+  const { W, q, v } = isSt ? { W: _idM, q: e.quat, v: _zeroV } : elemWorld(e);
+  const wp = isSt ? e.pos : e.pos.clone().applyMatrix4(W);
+  if (e.colliders.size) removeElemColliders(e);
   const vel = () => { const w = v.clone().add(new THREE.Vector3(rnd(3), Math.random() * 3, rnd(3))); if (push) w.addScaledVector(push, 0.6 + Math.random() * 0.6); return w; };
   hideDecos(e);
   if (e.type === 'panel') {
     for (const it of e.items) if (it.alive) {
-      const ip = it.pos.clone().applyMatrix4(W);
+      const ip = isSt ? it.pos : it.pos.clone().applyMatrix4(W);
       if (allowDyn && Math.random() < DYN_P.item && spawnPiece(it.m, ip, q, vel(), it.color, false, it.size)) hideStatic(e.B, it.m, it.slot);
       else settleInst(e.B, it.m, it.slot, ip);
       it.alive = false;
     }
     if (e.glass && e.glass.alive) { e.glass.alive = false; hideStatic(e.B, 'glass', e.glass.slot); spawnParticles(e.glass.pos.clone().applyMatrix4(W), 6, GLASSC, 4, 1, 18); }
   } else {
-    if (allowDyn && Math.random() < DYN_P[e.type] && spawnPiece(e.type, wp, q, vel(), e.type === 'slab' ? slabColor() : null)) hideStatic(e.B, e.type, e.slot);
-    else settleInst(e.B, e.type, e.slot, wp);
+    if (allowDyn && Math.random() < DYN_P[e.type] && spawnPiece(e.type, wp, q, vel(), e.type === 'slab' ? slabColor() : null)) hideStatic(e.B, e.pk, e.slot);
+    else settleInst(e.B, e.pk, e.slot, wp);
   }
   detachFromChunk(e);
+  unStatic(e);
   e.state = 'rubble';
   spawnParticles(wp, 4, DUST, 5, 2.4, 1.5);
 }
@@ -1392,83 +1597,141 @@ function updateSupport(B) {
     done.add(e);
     while (st.length) { const x = st.pop(); comp.push(x); for (const nb of x.nbrs) if (inU.has(nb) && !done.has(nb)) { done.add(nb); st.push(nb); } }
     if (comp.length < 10) { for (const x of comp) shatterElem(x, false); continue; }
-    makeChunk(B, comp, null);
+    makeChunk(B, comp);
   }
 }
 
 // =====================================================================
 // Çöken bloklar (kat kat çökme)
 // =====================================================================
-function makeChunk(B, elems, from) {
+// Blok dönüşüm tablosu: her düşen blok bir satır kiralar. Bloktaki parçaların matrisleri değişmez;
+// ana iş parçacığına her adımda yalnızca bu küçük tablo gider ve dönüşümü ekran kartı uygular
+// (eskiden bloktaki on binlerce parçanın matrisi her adımda tek tek yeniden hesaplanıp gönderiliyordu).
+const CHUNK_MAX = 1024;
+let chunkM = new Float32Array(256 * 16), chunkHigh = 1, chunkTabDirty = false;
+const chunkUsed = [true];            // 0. satır: "bloğa bağlı değil"
+function chunkSlotAlloc() {
+  let i = 1;
+  while (chunkUsed[i]) i++;
+  if (i >= CHUNK_MAX) return 0;
+  chunkUsed[i] = true;
+  if (i >= chunkHigh) chunkHigh = i + 1;
+  if (chunkHigh * 16 > chunkM.length) { const n = new Float32Array(chunkM.length * 2); n.set(chunkM); chunkM = n; }
+  return i;
+}
+function chunkSlotFree(i) {
+  if (!i) return;
+  chunkUsed[i] = false;
+  while (chunkHigh > 1 && !chunkUsed[chunkHigh - 1]) chunkHigh--;
+}
+function setChunkIdx(e, idx) {
+  const sm = e.B.cell.sm;
+  if (e.type === 'panel') {
+    for (const it of e.items) if (it.alive) sm[it.m].mesh.setChunkAt(it.slot, idx);
+    if (e.glass && e.glass.alive) sm.glass.mesh.setChunkAt(e.glass.slot, idx);
+  } else sm[e.pk].mesh.setChunkAt(e.slot, idx);
+  for (const d of e.decos) sm[d.m].mesh.setChunkAt(d.slot, idx);
+}
+// Elemanın parçalarının matrislerini verilen dönüşümle kalıcı olarak çarpar (donmuş kalıntılar için)
+function bakeElem(e, W) {
+  const sm = e.B.cell.sm;
+  forEachInst(e, (type, slot) => {
+    const mesh = sm[type].mesh;
+    _m2.fromArray(mesh.m, slot * 16).premultiply(W);
+    mesh.setMatrixAt(slot, _m2);
+  });
+}
+function chunkBounds(c) {
+  c.lmin = Infinity; c.lmax = -Infinity; c.lx0 = Infinity; c.lx1 = -Infinity; c.lz0 = Infinity; c.lz1 = -Infinity;
+  for (const g of c.st.values()) {
+    c.lmin = Math.min(c.lmin, g.y0 - c.O.y); c.lmax = Math.max(c.lmax, g.y1 - c.O.y);
+    c.lx0 = Math.min(c.lx0, g.x0 - c.O.x); c.lx1 = Math.max(c.lx1, g.x1 - c.O.x);
+    c.lz0 = Math.min(c.lz0, g.z0 - c.O.z); c.lz1 = Math.max(c.lz1, g.z1 - c.O.z);
+  }
+}
+function makeChunk(B, elems) {
+  const slot = chunkSlotAlloc();
+  if (!slot) { for (const e of elems) shatterElem(e, false); return null; }   // tablo dolu (aşırı durum): doğrudan moloz
   const O = new THREE.Vector3();
   for (const e of elems) O.add(e.pos);
   O.divideScalar(elems.length);
-  let t = O.clone(), q = new THREE.Quaternion(), lv = { x: 0, y: 0, z: 0 }, av = { x: 0, y: 0, z: 0 };
-  if (from) {
-    const ft = from.body.translation(), fr = from.body.rotation();
-    q.set(fr.x, fr.y, fr.z, fr.w);
-    t = O.clone().sub(from.O).applyQuaternion(q).add(new THREE.Vector3(ft.x, ft.y, ft.z));
-    lv = from.body.linvel(); av = from.body.angvel();
-  }
   const body = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(t.x, t.y, t.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-      .setLinvel(lv.x, lv.y, lv.z).setAngvel(av).setAngularDamping(0.3).setCanSleep(true)
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(O.x, O.y, O.z).setAngularDamping(0.3).setCanSleep(true)
   );
-  const c = { body, O, B, elems: new Set(), cols: [], age: 0, prevV: new THREE.Vector3(lv.x, lv.y, lv.z), queue: null, renderDirty: true };
+  // st: kat -> { o kattaki elemanlar, sınır kutusu, çarpışma kutusu }
+  const c = { body, O, B, elems: new Set(), st: new Map(), age: 0, prevV: new THREE.Vector3(), queue: null, renderDirty: true, slot };
   chunks.add(c);
-  const boxes = new Map();
   for (const e of elems) {
     removeElemColliders(e);
-    if (e.chunk && e.chunk !== c) { e.chunk.elems.delete(e); e.chunk = null; }
+    unStatic(e);
     e.state = 'chunk'; e.chunk = c; c.elems.add(e);
+    setChunkIdx(e, slot);
     const rot = Math.abs(e.quat.y) > 0.1;
-    const hx = rot ? e.half.z : e.half.x, hz = rot ? e.half.x : e.half.z;
-    let bx = boxes.get(e.story);
-    if (!bx) boxes.set(e.story, (bx = { mn: new THREE.Vector3(Infinity, Infinity, Infinity), mx: new THREE.Vector3(-Infinity, -Infinity, -Infinity) }));
-    bx.mn.min(_v.set(e.pos.x - hx, e.pos.y - e.half.y, e.pos.z - hz));
-    bx.mx.max(_v.set(e.pos.x + hx, e.pos.y + e.half.y, e.pos.z + hz));
+    const hx = rot ? e.half.z : e.half.x, hz = rot ? e.half.x : e.half.z, p = e.pos, hy = e.half.y;
+    let g = c.st.get(e.story);
+    if (!g) c.st.set(e.story, (g = { list: [], x0: Infinity, y0: Infinity, z0: Infinity, x1: -Infinity, y1: -Infinity, z1: -Infinity, col: null }));
+    g.list.push(e);
+    if (p.x - hx < g.x0) g.x0 = p.x - hx;
+    if (p.y - hy < g.y0) g.y0 = p.y - hy;
+    if (p.z - hz < g.z0) g.z0 = p.z - hz;
+    if (p.x + hx > g.x1) g.x1 = p.x + hx;
+    if (p.y + hy > g.y1) g.y1 = p.y + hy;
+    if (p.z + hz > g.z1) g.z1 = p.z + hz;
   }
-  c.lmin = Infinity; c.lx0 = Infinity; c.lx1 = -Infinity; c.lz0 = Infinity; c.lz1 = -Infinity;
-  for (const { mn, mx } of boxes.values()) {
-    c.lmin = Math.min(c.lmin, mn.y - O.y);
-    c.lx0 = Math.min(c.lx0, mn.x - O.x); c.lx1 = Math.max(c.lx1, mx.x - O.x);
-    c.lz0 = Math.min(c.lz0, mn.z - O.z); c.lz1 = Math.max(c.lz1, mx.z - O.z);
-    const ctr = mn.clone().add(mx).multiplyScalar(0.5).sub(O), h = mx.clone().sub(mn).multiplyScalar(0.5);
-    const col = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(Math.max(0.1, h.x), Math.max(0.1, h.y), Math.max(0.1, h.z))
-        .setTranslation(ctr.x, ctr.y, ctr.z).setDensity(0.3).setFriction(0.8).setCollisionGroups(GR_CHUNK),
+  for (const g of c.st.values()) {
+    g.col = world.createCollider(
+      RAPIER.ColliderDesc.cuboid(Math.max(0.1, (g.x1 - g.x0) / 2), Math.max(0.1, (g.y1 - g.y0) / 2), Math.max(0.1, (g.z1 - g.z0) / 2))
+        .setTranslation((g.x0 + g.x1) / 2 - O.x, (g.y0 + g.y1) / 2 - O.y, (g.z0 + g.z1) / 2 - O.z)
+        .setDensity(0.3).setFriction(0.8).setCollisionGroups(GR_CHUNK),
       body
     );
-    colRef.set(col.handle, { chunk: c });
-    c.cols.push(col);
+    colRef.set(g.col.handle, { chunk: c });
   }
+  chunkBounds(c);
+  chunkMatrix(c, _m).toArray(chunkM, slot * 16); chunkTabDirty = true;
   return c;
 }
 function removeChunk(c) {
   if (!chunks.has(c)) return;
   chunks.delete(c);
-  for (const col of c.cols) colRef.delete(col.handle);
+  if (c.st) for (const g of c.st.values()) if (g.col) colRef.delete(g.col.handle);
   for (const e of c.elems) { forEachInst(e, (type, slot) => hideStatic(e.B, type, slot)); e.state = 'gone'; e.chunk = null; }
   c.elems.clear();
   if (c.body) world.removeRigidBody(c.body);
+  chunkSlotFree(c.slot);
 }
+// Kat kat çökme: bloğun en alt katı donmuş kalıntı olarak ayrılır (sırayla moloza döner), kalanı AYNI gövdeyle
+// düşmeye devam eder. (Eskiden her kırılmada kalan binlerce eleman yeni bir bloğa taşınıyor, bütün kat kutuları
+// baştan oluşturuluyordu: gökdelen çökerken saniyede birkaç kez 15-25 ms'lik takılma.)
 function breakChunk(c, dv) {
   if (dv > 3) { const t = c.body.translation(); Sfx.rumble(new THREE.Vector3(t.x, t.y, t.z), Math.min(3, dv / 8)); }
-  if (dv > 7) crushBelow(c, dv);
-  let lowest = Infinity;
-  for (const e of c.elems) lowest = Math.min(lowest, e.story);
-  const bottom = [], rest = [];
-  for (const e of c.elems) (e.story === lowest ? bottom : rest).push(e);
-  makeGhost(c, bottom);
-  if (rest.length) makeChunk(c.B, rest, c);
-  removeChunk(c);
+  let _t = performance.now();
+  if (dv > 7 && crushLeft > 0) crushBelow(c, dv);
+  sect('bkCrush', _t); _t = performance.now();
+  while (c.st.size) {
+    let lowest = Infinity;
+    for (const k of c.st.keys()) if (k < lowest) lowest = k;
+    const g = c.st.get(lowest);
+    c.st.delete(lowest);
+    if (g.col) { colRef.delete(g.col.handle); world.removeCollider(g.col, true); g.col = null; }
+    sect('bkCol', _t); _t = performance.now();
+    const bottom = g.list.filter((e) => e.chunk === c);
+    if (bottom.length) { makeGhost(c, bottom); break; }
+  }
+  sect('bkGhost', _t);
+  if (!c.elems.size) { removeChunk(c); return; }
+  chunkBounds(c);
+  const v = c.body.linvel();
+  c.age = 0; c.prevV.set(v.x, v.y, v.z);
+  c.body.wakeUp();
 }
 function makeGhost(from, elems) {
   const r = from.body.rotation(), lv = from.body.linvel();
-  const g = { body: null, B: from.B, O: from.O, elems: new Set(), cols: [], age: 0, renderDirty: false,
+  const g = { body: null, B: from.B, O: from.O, elems: new Set(), age: 0, renderDirty: false, slot: 0,
               frozen: { W: chunkMatrix(from), q: new THREE.Quaternion(r.x, r.y, r.z, r.w), v: new THREE.Vector3(lv.x, lv.y * 0.3, lv.z) } };
   chunks.add(g);
-  for (const e of elems) { from.elems.delete(e); e.chunk = g; g.elems.add(e); }
+  // kalıntı artık bloğa bağlı değil: o anki dönüşüm parçaların matrislerine işlenir
+  for (const e of elems) { from.elems.delete(e); e.chunk = g; g.elems.add(e); bakeElem(e, g.frozen.W); }
   g.queue = [...g.elems].sort(() => Math.random() - 0.5);
   return g;
 }
@@ -1479,34 +1742,44 @@ function hitChunk(c, dir, dv) {
   if (c.age > 0.1) breakChunk(c, 0);
 }
 function crushBelow(c, dv) {
-  const W = chunkMatrix(c);
-  let low = null;
-  for (const e of c.elems) { const wp = e.pos.clone().applyMatrix4(W); if (!low || wp.y < low.y) low = wp; }
-  if (!low) return;
+  const W = chunkMatrix(c), w = W.elements;
+  let lowE = null, ly = Infinity, ls = Infinity;
+  for (const k of c.st.keys()) if (k < ls) ls = k;
+  for (const e of (c.st.get(ls) || { list: [] }).list) { if (e.chunk !== c) continue; const p = e.pos, y = w[1] * p.x + w[5] * p.y + w[9] * p.z + w[13]; if (y < ly) { ly = y; lowE = e; } }
+  if (!lowE) return;
+  const low = lowE.pos.clone().applyMatrix4(W);
   low.y -= 1.6;
   const res = collect(low, 3.2);
   const down = new THREE.Vector3(0, -1, 0);
   // ezilen elemanlar doğrudan moloza döner (yüzlerce fiziksel parça üretmez)
-  for (const e of res.elems) if (e.state === 'static') { e.hp -= 18 * dv; if (e.hp <= 0) { e.B.touched = true; e.B.supportDirty = true; shatterElem(e, false); } }
-  for (const e of res.panels) if (e.state === 'static') { e.B.touched = true; shatterElem(e, false); }
+  for (const e of res.elems) if (e.state === 'static') { e.hp -= 18 * dv; if (e.hp <= 0) { e.B.touched = true; e.B.supportDirty = true; shatterElem(e, false); crushLeft--; } }
+  for (const e of res.panels) if (e.state === 'static') { e.B.touched = true; shatterElem(e, false); crushLeft--; }
   for (const pr of res.props) hitProp(pr, 200, 'crush', down, 4);
   shake = Math.max(shake, Math.min(1.2, dv / 25) * Math.max(0, 1 - camera.position.distanceTo(low) / 80));
 }
+// Karede ezilerek moloza dönen eleman bütçesi: aynı anda onlarca blok düşerken iş karelere yayılır
+let crushLeft = 0;
 function updateChunks(dt) {
+  crushLeft = 140;
+  let tq = 0, tb = 0, tc = 0, breaks = 0;          // karede en fazla 8 blok kırılır (kalanı sonraki karede)
   for (const c of chunks) {
     c.age += dt;
     if (c.queue) {
+      const _t = performance.now();
       while (c.queue.length && spawnBudget > 0) { const e = c.queue.pop(); if (e.chunk === c) shatterElem(e); }
       if (chunks.has(c) && !c.queue.length) removeChunk(c);
+      tq += performance.now() - _t;
       continue;
     }
     const v = c.body.linvel();
     const dv = Math.hypot(v.x - c.prevV.x, v.y - c.prevV.y, v.z - c.prevV.z);
     c.prevV.set(v.x, v.y, v.z);
     const sp = Math.hypot(v.x, v.y, v.z);
-    if ((c.age > 0.2 && dv > 3.5) || c.age > 4 || (c.age > 0.5 && sp < 0.3)) { breakChunk(c, dv); continue; }
-    if (v.y < -0.5) crushOverlap(c);
+    if (((c.age > 0.2 && dv > 3.5) || c.age > 4 || (c.age > 0.5 && sp < 0.3)) && breaks++ < 8) { const _t = performance.now(); breakChunk(c, dv); tb += performance.now() - _t; continue; }
+    if (v.y < -0.5 && crushLeft > 0) { const _t = performance.now(); crushOverlap(c); tc += performance.now() - _t; }
   }
+  const z = performance.now();
+  sect('ucQueue', z - tq); sect('ucBreak', z - tb); sect('ucCrush', z - tc);
 }
 // Düşen blok, kendi binasında altında kalan sağlam kısmı ezer (fiziksel temas yerine)
 function crushOverlap(c) {
@@ -1514,12 +1787,18 @@ function crushOverlap(c) {
   const bottom = t.y + c.lmin + 0.05;
   const x0 = t.x + c.lx0 - 0.3, x1 = t.x + c.lx1 + 0.3, z0 = t.z + c.lz0 - 0.3, z1 = t.z + c.lz1 + 0.3;
   let n = 0;
-  for (const e of c.B.elems) {
-    if (e.state !== 'static' || e.pos.y + e.half.y < bottom) continue;
-    if (e.pos.x < x0 || e.pos.x > x1 || e.pos.z < z0 || e.pos.z > z1) continue;
-    e.B.touched = true; e.B.supportDirty = true;
-    shatterElem(e, false);
-    if (++n > 60) break;
+  const B = c.B, bs = B.byStory, top = B.stTop, nSt = B.nStatic, lo = B.stLo, rad = B.stRad;
+  const ceil = t.y + c.lmax + H;                   // bloğun üstünden yukarıdaki katlar bloğun yolunda değil
+  for (let st = 0; st < bs.length && n <= 60; st++) {
+    if (!nSt[st] || top[st] < bottom || lo[st] - rad[st] > ceil) continue;   // katta sağlam eleman kalmamış ya da kat tümüyle bloğun altında
+    for (const e of bs[st]) {
+      if (e.state !== 'static' || e.pos.y + e.half.y < bottom) continue;
+      if (e.pos.x < x0 || e.pos.x > x1 || e.pos.z < z0 || e.pos.z > z1) continue;
+      B.touched = true; B.supportDirty = true;
+      shatterElem(e, false);
+      crushLeft--;
+      if (++n > 60) break;
+    }
   }
   if (n) Sfx.rumble(_p.set(t.x, t.y + c.lmin, t.z), 0.6);
   if (n) shake = Math.max(shake, 0.35 * Math.max(0, 1 - camera.position.distanceTo(_p.set(t.x, t.y, t.z)) / 90));
@@ -1528,13 +1807,8 @@ function syncChunks() {
   for (const c of chunks) {
     if (!c.body || (!c.renderDirty && c.body.isSleeping())) continue;
     c.renderDirty = false;
-    chunkMatrix(c, _m);
-    const sm = c.B.cell.sm;
-    for (const e of c.elems) forEachInst(e, (type, slot) => {
-      _m2.fromArray(sm[type].rest, slot * 16).premultiply(_m);
-      sm[type].mesh.setMatrixAt(slot, _m2);
-      markDirty(c.B, type);
-    });
+    chunkMatrix(c, _m).toArray(chunkM, c.slot * 16);
+    chunkTabDirty = true;
   }
 }
 
@@ -1887,7 +2161,6 @@ function analyticHits(o, d, maxT, hits) {
   // ışının geçtiği binalar yakından uzağa: önce yakındakiler kurulur
   const cand = [];
   for (const B of buildings) {
-    if (B.active && B.actCursor >= B.elems.length) continue;
     const span = rayBox(o, d, B.minX, -0.5, B.minZ, B.maxX, B.maxY, B.maxZ, maxT);
     if (span) cand.push([span, B]);
   }
@@ -1895,7 +2168,11 @@ function analyticHits(o, d, maxT, hits) {
   const now = nowS();
   for (const [span, B] of cand) {
     // bu karede kurulamadıysa ışın binanın içinden geçmesin, yüzeyinde dursun (sonraki karede kurulur)
-    if (!B.built && !ensureBuilt(B)) { hits.push({ ref: { stop: true }, toi: span[0] }); break; }
+    if (!B.built && !ensureBuilt(B)) {
+      pend(B, { k: 'l', o: o.clone(), d: d.clone(), maxT });
+      hits.push({ ref: { stop: true }, toi: span[0] });
+      break;
+    }
     B.laserT = now;
     const ya = o.y + d.y * span[0], yb = o.y + d.y * span[1];
     const s0 = Math.max(0, Math.floor(Math.min(ya, yb) / H)), s1 = Math.min(B.byStory.length - 1, Math.floor(Math.max(ya, yb) / H));
@@ -1906,6 +2183,32 @@ function analyticHits(o, d, maxT, hits) {
       const hb = rayBox(o, d, e.pos.x - hx, e.pos.y - e.half.y, e.pos.z - hz, e.pos.x + hx, e.pos.y + e.half.y, e.pos.z + hz, maxT);
       if (hb) hits.push({ ref: { elem: e }, toi: hb[0] });
     }
+  }
+}
+// Tek bir binada ışının kestikleri (bekleyen ışınlar bina kurulunca bununla uygulanır)
+function laserBuilding(B, o, d, maxT, seen, cut) {
+  const span = rayBox(o, d, B.minX, -0.5, B.minZ, B.maxX, B.maxY, B.maxZ, maxT);
+  if (!span) return;
+  B.laserT = nowS();
+  const ya = o.y + d.y * span[0], yb = o.y + d.y * span[1];
+  const s0 = Math.max(0, Math.floor(Math.min(ya, yb) / H)), s1 = Math.min(B.byStory.length - 1, Math.floor(Math.max(ya, yb) / H));
+  const hits = [];
+  for (let st = s0; st <= s1; st++) for (const e of B.byStory[st]) {
+    if (e.state !== 'static') continue;
+    const rot = Math.abs(e.quat.y) > 0.1;
+    const hx = rot ? e.half.z : e.half.x, hz = rot ? e.half.x : e.half.z;
+    const hb = rayBox(o, d, e.pos.x - hx, e.pos.y - e.half.y, e.pos.z - hz, e.pos.x + hx, e.pos.y + e.half.y, e.pos.z + hz, maxT);
+    if (hb) hits.push({ e, toi: hb[0] });
+  }
+  hits.sort((a, b) => a.toi - b.toi);
+  for (const h of hits) {
+    const e = h.e, point = o.clone().addScaledVector(d, h.toi);
+    if (e.type === 'panel') {
+      const key = e.id + ':' + B.cx + ':' + Math.round(point.x * 2.5) + ',' + Math.round(point.y * 2.5) + ',' + Math.round(point.z * 2.5);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      hitPanel(e, point, 0.42, 'heat', d, 0);
+    } else if (e.state === 'static') { hitElem(e, 99999, 'heat', point, null, 0, 0); cut.n++; }
   }
 }
 function laserCast(o, d, seen, cut) {
@@ -2588,6 +2891,31 @@ function endDash() {
   player.vel.multiplyScalar(0.2);
   out.fx.push(['dashEnd', player.pos.x, player.pos.y, player.pos.z]);
 }
+// Süper hızın tek bir binadaki oyması: yalnızca yolun geçtiği katlar taranır
+function carveBuilding(B, a, dir, len, pushV) {
+  const R = DASH_R, ax = a.x, ay = a.y, az = a.z, dx = dir.x, dy = dir.y, dz = dir.z;
+  const by = ay + dy * len, yLo = Math.min(ay, by) - R - 1.6, yHi = Math.max(ay, by) + R + 1.6;
+  const bs = B.byStory, lo = B.stLo, hi = B.stHi;
+  let hits = 0;
+  for (let st = 0; st < bs.length; st++) {
+    if (hi[st] < yLo || lo[st] > yHi) continue;
+    for (const e of bs[st]) {
+      if (e.state !== 'static') continue;
+      const p = e.pos;
+      let t = (p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz;
+      t = t < 0 ? 0 : t > len ? len : t;
+      const cx = ax + dx * t, cy = ay + dy * t, cz = az + dz * t;
+      const reach = R + (e.type === 'panel' ? 1.6 : e.type === 'beam' || e.type === 'slab' ? 1.2 : 0.4);
+      const ex = cx - p.x, ey = cy - p.y, ez = cz - p.z;
+      if (ex * ex + ey * ey + ez * ez > reach * reach) continue;
+      B.touched = true;
+      if (e.type === 'panel') hitPanel(e, new THREE.Vector3(cx, cy, cz), R + 0.6, 'smash', dir, 55);
+      else { B.supportDirty = true; shatterElem(e, true, pushV); }
+      hits++;
+    }
+  }
+  return hits;
+}
 // Yol boyunca (önceki konum -> şimdiki konum) kapsül içindeki her şeyi yık
 function dashCarve(a, b) {
   const seg = b.clone().sub(a), len = seg.length();
@@ -2595,22 +2923,12 @@ function dashCarve(a, b) {
   const dir = seg.clone().divideScalar(len);
   const R = DASH_R;
   const mnx = Math.min(a.x, b.x) - R, mxx = Math.max(a.x, b.x) + R, mnz = Math.min(a.z, b.z) - R, mxz = Math.max(a.z, b.z) + R, mny = Math.min(a.y, b.y) - R;
-  const closest = (p) => { const t = THREE.MathUtils.clamp(p.clone().sub(a).dot(dir), 0, len); return a.clone().addScaledVector(dir, t); };
   const pushV = dir.clone().multiplyScalar(45);
   let hits = 0;
   for (const B of buildings) {
     if (mxx < B.minX || mnx > B.maxX || mxz < B.minZ || mnz > B.maxZ || mny > B.maxY) continue;
-    if (!B.built && !ensureBuilt(B)) continue;
-    for (const e of B.elems) {
-      if (e.state !== 'static') continue;
-      const c = closest(e.pos);
-      const reach = R + (e.type === 'panel' ? 1.6 : e.type === 'beam' || e.type === 'slab' ? 1.2 : 0.4);
-      if (c.distanceTo(e.pos) > reach) continue;
-      B.touched = true;
-      if (e.type === 'panel') hitPanel(e, c, R + 0.6, 'smash', dir, 55);
-      else { B.supportDirty = true; shatterElem(e, true, pushV); }
-      hits++;
-    }
+    if (!B.built && !ensureBuilt(B)) { pend(B, { k: 'c', a: a.clone(), dir, len, pushV }); continue; }
+    hits += carveBuilding(B, a, dir, len, pushV);
   }
   // sokak eşyaları, parçalar, çöken bloklar ve insanlar
   const steps = Math.max(1, Math.ceil(len / 2));
@@ -2634,35 +2952,44 @@ function dashCarve(a, b) {
 }
 // Süper hız sürerken etraftaki geniş şok dalgası: çaptaki her binaya hasar (uzaklığa göre azalan)
 const DASH_WIDE = 17;
+function waveBuilding(B, a, dir, len, k) {
+  const W = DASH_WIDE, ax = a.x, ay = a.y, az = a.z, dx = dir.x, dy = dir.y, dz = dir.z;
+  const by = ay + dy * len, mny = Math.min(ay, by) - W, mxy = Math.max(ay, by) + W;
+  const s0 = Math.max(0, Math.floor(mny / H)), s1 = Math.min(B.byStory.length - 1, Math.floor(mxy / H));
+  let broke = 0;
+  for (let st = s0; st <= s1; st++) for (const e of B.byStory[st]) {
+    if (e.state !== 'static') continue;
+    const p = e.pos;
+    let t = (p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz;
+    t = t < 0 ? 0 : t > len ? len : t;
+    const cx = ax + dx * t, cy = ay + dy * t, cz = az + dz * t;
+    const ex = cx - p.x, ey = cy - p.y, ez = cz - p.z, d2 = ex * ex + ey * ey + ez * ez;
+    if (d2 > W * W) continue;
+    const d = Math.sqrt(d2), f = 1 - d / W;
+    B.touched = true;
+    if (e.type === 'panel') {
+      if (e.glass && e.glass.alive) shatterGlass(e, null, Math.random() < 0.3 ? 3 : 0); // çaptaki bütün camlar patlar
+      if (d < 11 && Math.random() < (0.3 + 0.6 * f) * k) {
+        const c = new THREE.Vector3(cx, cy, cz), out = p.clone().sub(c).setY(0.3).normalize();
+        hitPanel(e, p.clone().lerp(c, 0.25), 0.9 + 1.6 * f, 'smash', out, 14 + 26 * f); // tuğla/sıva savrulur
+      }
+    } else {
+      e.hp -= 300 * f * f * k;                                            // taşıyıcılar yakınsa kırılır
+      if (e.hp <= 0) { B.supportDirty = true; shatterElem(e, true, new THREE.Vector3(-ex, -ey, -ez).normalize().multiplyScalar(30 * f).addScaledVector(dir, 25)); broke++; }
+    }
+  }
+  return broke;
+}
 function dashWave(a, b, dt) {
   const seg = b.clone().sub(a), len = seg.length();
   const dir = len > 1e-3 ? seg.clone().divideScalar(len) : lookDir();
   const W = DASH_WIDE, k = dt * 60;
-  const closest = (p) => { const t = THREE.MathUtils.clamp(p.clone().sub(a).dot(dir), 0, len); return a.clone().addScaledVector(dir, t); };
-  const mnx = Math.min(a.x, b.x) - W, mxx = Math.max(a.x, b.x) + W, mnz = Math.min(a.z, b.z) - W, mxz = Math.max(a.z, b.z) + W, mny = Math.min(a.y, b.y) - W, mxy = Math.max(a.y, b.y) + W;
+  const mnx = Math.min(a.x, b.x) - W, mxx = Math.max(a.x, b.x) + W, mnz = Math.min(a.z, b.z) - W, mxz = Math.max(a.z, b.z) + W, mny = Math.min(a.y, b.y) - W;
   let broke = 0;
   for (const B of buildings) {
     if (mxx < B.minX || mnx > B.maxX || mxz < B.minZ || mnz > B.maxZ || mny > B.maxY) continue;
-    if (!B.built && !ensureBuilt(B)) continue;
-    const s0 = Math.max(0, Math.floor(mny / H)), s1 = Math.min(B.byStory.length - 1, Math.floor(mxy / H));
-    for (let st = s0; st <= s1; st++) for (const e of B.byStory[st]) {
-      if (e.state !== 'static') continue;
-      const c = closest(e.pos);
-      const d = c.distanceTo(e.pos);
-      if (d > W) continue;
-      const f = 1 - d / W;
-      B.touched = true;
-      if (e.type === 'panel') {
-        if (e.glass && e.glass.alive) shatterGlass(e, null, Math.random() < 0.3 ? 3 : 0); // çaptaki bütün camlar patlar
-        if (d < 11 && Math.random() < (0.3 + 0.6 * f) * k) {
-          const out = e.pos.clone().sub(c).setY(0.3).normalize();
-          hitPanel(e, e.pos.clone().lerp(c, 0.25), 0.9 + 1.6 * f, 'smash', out, 14 + 26 * f); // tuğla/sıva savrulur
-        }
-      } else {
-        e.hp -= 300 * f * f * k;                                            // taşıyıcılar yakınsa kırılır
-        if (e.hp <= 0) { B.supportDirty = true; shatterElem(e, true, e.pos.clone().sub(c).normalize().multiplyScalar(30 * f).addScaledVector(dir, 25)); broke++; }
-      }
-    }
+    if (!B.built && !ensureBuilt(B)) { pend(B, { k: 'w', a: a.clone(), dir, len, kk: k }); continue; }
+    broke += waveBuilding(B, a, dir, len, k);
   }
   // eşyalar savrulur, yakın arabalar patlar; insanlar şok dalgasında ölür
   const mid = a.clone().lerp(b, 0.5);
@@ -2684,6 +3011,13 @@ function updateDash(dt) {
   dash.t += dt;
   if (!drainEnergy(DASH_DRAIN, dt) || energy.v <= 0) { endDash(); return; }
   mpEmit({ k: 'd', a: dash.prev.toArray(), b: player.pos.toArray(), dt });
+  { // yarım saniye sonra varılacak binaların kurulumunu şimdiden başlat (varınca hazır olsun)
+    const f = lookDir(), p = player.pos, R = DASH_R + 1;
+    for (const B of buildings) {
+      if (B.built || forceQ.has(B)) continue;
+      if (rayBox(p, f, B.minX - R, -0.5, B.minZ - R, B.maxX + R, B.maxY + R, B.maxZ + R, DASH_SPEED * 0.5)) forceQ.add(B);
+    }
+  }
   dashCarve(dash.prev, player.pos);
   dashWave(dash.prev, player.pos, dt);
   dash.prev.copy(player.pos);
@@ -2799,11 +3133,11 @@ function elemDist(e, c) {   // noktanın elemanın kutusuna uzaklığı
   _v.copy(c).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
   return Math.hypot(Math.max(0, Math.abs(_v.x) - e.half.x), Math.max(0, Math.abs(_v.y) - e.half.y), Math.max(0, Math.abs(_v.z) - e.half.z));
 }
-function remoteImpact(c, r, kind, dir, power) {
-  for (const B of buildings) {
-    if (c.x < B.minX - r || c.x > B.maxX + r || c.z < B.minZ - r || c.z > B.maxZ + r || c.y > B.maxY + r) continue;
-    if (!B.built && !ensureBuilt(B)) continue;
-    for (const e of B.elems) {
+function impactBuilding(B, c, r, kind, dir, power) {
+  const bs = B.byStory, lo = B.stLo, hi = B.stHi, rad = B.stRad;
+  for (let st = 0; st < bs.length; st++) {
+    if (hi[st] + rad[st] < c.y - r || lo[st] - rad[st] > c.y + r) continue;
+    for (const e of bs[st]) {
       if (e.state !== 'static') continue;
       const d = elemDist(e, c);
       if (d > r) continue;
@@ -2811,6 +3145,13 @@ function remoteImpact(c, r, kind, dir, power) {
       if (e.type === 'panel') hitPanel(e, c, kind === 'slam' ? 7.5 : kind === 'punch' ? 1.7 : 1.2, kind, dir, 25);
       else if (power > 0) hitElem(e, kind === 'slam' ? power * fall * fall : power, kind, kind === 'slam' ? e.pos : c, dir || e.pos.clone().sub(c).normalize(), 20 * fall + 5, 0);
     }
+  }
+}
+function remoteImpact(c, r, kind, dir, power) {
+  for (const B of buildings) {
+    if (c.x < B.minX - r || c.x > B.maxX + r || c.z < B.minZ - r || c.z > B.maxZ + r || c.y > B.maxY + r) continue;
+    if (!B.built && !ensureBuilt(B)) { pend(B, { k: 'i', c: c.clone(), r, kind, dir: dir ? dir.clone() : null, power }); continue; }
+    impactBuilding(B, c, r, kind, dir, power);
   }
   for (const p of props) {
     if (p.state !== 'static' || Math.abs(p.pos.x - c.x) > r + 2 || Math.abs(p.pos.z - c.z) > r + 2) continue;
@@ -2965,29 +3306,63 @@ const buildMs = performance.now() - tBuild;
 // =====================================================================
 // Ana iş parçacığına veri: değişen satırları aralıklara sıkıştırarak gönder
 // =====================================================================
-function packRanges(set, stride, arr, id, k, upd, transfer) {
+function packRanges(set, stride, arr, id, k, upd, transfer, kArr) {
   if (!set.size) return;
   const idx = [...set].sort((a, b) => a - b);
   set.clear();
   let s = idx[0], e = idx[0];
-  const push = () => { const d = arr.slice(s * stride, (e + 1) * stride); upd.push({ id, k, s, d }); transfer.push(d.buffer); };
+  const push = () => {
+    const d = arr.slice(s * stride, (e + 1) * stride), u = { id, k, s, d };
+    if (kArr) { u.kd = kArr.slice(s, e + 1); transfer.push(u.kd.buffer); }   // matrisi yazılan yuvaların blok numaraları da gider
+    upd.push(u); transfer.push(d.buffer);
+  };
   for (let i = 1; i < idx.length; i++) { const v = idx[i]; if (v - e <= 8) e = v; else { push(); s = e = v; } }
   push();
 }
 const sentTouched = new Set();
 const laserState = { on: false, end: [0, 0, 0], glow: [0, 0, 0], dist: 0, gdist: 0 };
 let laserWas = false;
-const SECT = {};
+const SECT = {}, SSUM = { n: 0 };
+function sect(k, t0) { const d = performance.now() - t0; if (d > (SECT[k] || 0)) SECT[k] = d; SSUM[k] = (SSUM[k] || 0) + d; }
 let tickMax = 0, statT = 0, stats = { phys: 0, pieces: 0, awake: 0, chunks: 0, active: 0 }, physAcc = 0, physN = 0;
 function postState() {
   const upd = [], transfer = [];
   const zr = [];
+  // yeni havuzlar bütün olarak gider (ayrıca aralık / yuva güncellemesi gönderilmez)
+  const nm = newMeshes.splice(0).filter((mm) => allMeshes[mm.id] === mm).map((mm) => {
+    const m = mm.m.slice(), c = mm.c.slice(); transfer.push(m.buffer, c.buffer); mm.dm.clear(); mm.dc.clear();
+    const k = mm.k ? mm.k.slice() : null;
+    if (k) transfer.push(k.buffer);
+    mm.kr.length = 0;
+    if (mm.rr) mm.rr.length = 0;
+    if (mm.zr) mm.zr.length = 0;
+    return { id: mm.id, info: mm.info, count: mm.count, m, c, k };
+  });
+  const ku = [];
   for (const mm of allMeshes) {
     if (!mm) continue;
     if (mm.zr && mm.zr.length) { zr.push(mm.id, mm.zr.splice(0)); }
-    packRanges(mm.dm, 16, mm.m, mm.id, 'm', upd, transfer);
+    if (mm.rr && mm.rr.length) {
+      const r = mm.rr.splice(0);
+      for (let k = 0; k < r.length; k += 2) {
+        const dm2 = mm.m.slice(r[k] * 16, (r[k] + r[k + 1]) * 16), dc2 = mm.c.slice(r[k] * 3, (r[k] + r[k + 1]) * 3);
+        const um = { id: mm.id, k: 'm', s: r[k], d: dm2 };
+        if (mm.k) { um.kd = mm.k.slice(r[k], r[k] + r[k + 1]); transfer.push(um.kd.buffer); }
+        upd.push(um, { id: mm.id, k: 'c', s: r[k], d: dc2 });
+        transfer.push(dm2.buffer, dc2.buffer);
+      }
+    }
+    packRanges(mm.dm, 16, mm.m, mm.id, 'm', upd, transfer, mm.k);
     packRanges(mm.dc, 3, mm.c, mm.id, 'c', upd, transfer);
+    if (mm.kr.length) {
+      const r = mm.kr;
+      for (let k = 0; k < r.length; k += 2) { const d = mm.k.slice(r[k], r[k + 1] + 1); ku.push({ id: mm.id, s: r[k], d }); transfer.push(d.buffer); }
+      r.length = 0;
+    }
   }
+  // çöken blokların dönüşüm tablosu (yalnızca değiştiyse)
+  let ck = null;
+  if (chunkTabDirty) { chunkTabDirty = false; ck = chunkM.slice(0, chunkHigh * 16); transfer.push(ck.buffer); }
   const mp = [];
   for (const o of meshProps) if (o.matrixWorldNeedsUpdate) { o.matrixWorldNeedsUpdate = false; mp.push(o.id, ...o.matrix.elements); }
   const touched = [];
@@ -3003,15 +3378,11 @@ function postState() {
     physAcc = 0; physN = 0; tickMax = 0;
   }
   const resOut = residentsDirty; residentsDirty = false;
-  // yeni/ölü havuzlar ve doluluklar
-  const nm = newMeshes.splice(0).filter((mm) => allMeshes[mm.id] === mm).map((mm) => {
-    const m = mm.m.slice(), c = mm.c.slice(); transfer.push(m.buffer, c.buffer); mm.dm.clear(); mm.dc.clear();
-    return { id: mm.id, info: mm.info, count: mm.count, m, c };
-  });
+  // havuz dolulukları
   const hw = [];
   for (const c of cells.values()) for (const t in c.sm) hw.push(c.sm[t].mesh.id, c.sm[t].alloc.high);
   postMessage({
-    t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), upd, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
+    t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
     player: { pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
@@ -3035,45 +3406,49 @@ function tick() {
   spawnBudget = SPAWN_PER_FRAME;
   punchCd = Math.max(0, punchCd - dt);
   slamCd = Math.max(0, slamCd - dt);
-  forceBuilds = 3; forceMs = 0;
+  forceMs = 0; forceBudget = forceQ.size > 3 ? 7 : 5;
   curActor = 'me';
-  { const _t = performance.now(); updatePlayer(dt); SECT.updatePlayer = Math.max(SECT.updatePlayer || 0, performance.now() - _t); }
-  { const _t = performance.now(); updateDash(dt); SECT.updateDash = Math.max(SECT.updateDash || 0, performance.now() - _t); }
-  { const _t = performance.now(); streamBuildings(); SECT.streamBuildings = Math.max(SECT.streamBuildings || 0, performance.now() - _t); }
-  { const _t = performance.now(); streamProps(); SECT.streamProps = Math.max(SECT.streamProps || 0, performance.now() - _t); }
-  { const _t = performance.now(); processActivation(); SECT.processActivation = Math.max(SECT.processActivation || 0, performance.now() - _t); }
-  { const _t = performance.now(); smashThrough(); SECT.smashThrough = Math.max(SECT.smashThrough || 0, performance.now() - _t); }
-  { const _t = performance.now(); updateCamera(); SECT.updateCamera = Math.max(SECT.updateCamera || 0, performance.now() - _t); }
+  { const _t = performance.now(); updatePlayer(dt); sect('updatePlayer', _t); }
+  { const _t = performance.now(); updateDash(dt); sect('updateDash', _t); }
+  { const _t = performance.now(); streamBuildings(); sect('streamBuildings', _t); }
+  { const _t = performance.now(); streamProps(); sect('streamProps', _t); }
+  { const _t = performance.now(); processActivation(); sect('processActivation', _t); }
+  { const _t = performance.now(); smashThrough(); sect('smashThrough', _t); }
+  { const _t = performance.now(); updateCamera(); sect('updateCamera', _t); }
   const wantLaser = inp.locked && inp.heat;
-  { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(COST.laser, dt)); SECT.updateHeat = Math.max(SECT.updateHeat || 0, performance.now() - _t); }
+  { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(COST.laser, dt)); sect('updateHeat', _t); }
+  { const _t = performance.now(); processForceQ(); sect('forceQ', _t); }
   curActor = 'env';
   xrayOn = inp.locked && inp.xray && drainEnergy(COST.xray, dt);
-  { const _t = performance.now(); updateEnergy(dt); SECT.updateEnergy = Math.max(SECT.updateEnergy || 0, performance.now() - _t); }
-  { const _t = performance.now(); updateThrown(dt); SECT.updateThrown = Math.max(SECT.updateThrown || 0, performance.now() - _t); }
+  { const _t = performance.now(); updateEnergy(dt); sect('updateEnergy', _t); }
+  { const _t = performance.now(); updateThrown(dt); sect('updateThrown', _t); }
   updateShips(dt);
-  { const _t = performance.now(); updateCivilians(dt); SECT.updateCivilians = Math.max(SECT.updateCivilians || 0, performance.now() - _t); }
+  { const _t = performance.now(); updateCivilians(dt); sect('updateCivilians', _t); }
   if (held) { if (held.person) writePerson(held, heldPersonMatrix(_m)); else held.T.mesh.setMatrixAt(held.slot, heldMatrix(held, _m)); }
-  { const _t = performance.now(); updateFlyingPeople(dt); SECT.updateFlyingPeople = Math.max(SECT.updateFlyingPeople || 0, performance.now() - _t); }
-  for (let n = 0, tries = 0; n < 2 && tries < buildings.length; tries++) {
-    const B = buildings[(supportIdx = (supportIdx + 1) % buildings.length)];
-    if (B.supportDirty) { B.supportDirty = false; updateSupport(B); n++; }
-  }
-  { const _t = performance.now(); updateChunks(dt); SECT.updateChunks = Math.max(SECT.updateChunks || 0, performance.now() - _t); }
+  { const _t = performance.now(); updateFlyingPeople(dt); sect('updateFlyingPeople', _t); }
+  { const _t = performance.now();
+    for (let n = 0, tries = 0; n < 2 && tries < buildings.length; tries++) {
+      const B = buildings[(supportIdx = (supportIdx + 1) % buildings.length)];
+      if (B.supportDirty) { B.supportDirty = false; updateSupport(B); n++; }
+    }
+    sect('support', _t); }
+  { const _t = performance.now(); updateChunks(dt); sect('updateChunks', _t); }
   flushRetire();
-  { const _t = performance.now(); flushRemovals(); SECT.flushRemovals = Math.max(SECT.flushRemovals || 0, performance.now() - _t); }
+  compactTick();
+  { const _t = performance.now(); flushRemovals(); sect('flushRemovals', _t); }
   const t0 = performance.now();
   acc += dt;
   let steps = 0;
   while (acc >= STEP && steps < 2) { world.step(); acc -= STEP; steps++; }
   if (steps === 2) acc = 0;
-  physAcc += performance.now() - t0; physN++; SECT.world = Math.max(SECT.world || 0, performance.now() - t0);
-  { const _t = performance.now(); syncPieces(); SECT.syncPieces = Math.max(SECT.syncPieces || 0, performance.now() - _t); }
-  { const _t = performance.now(); syncChunks(); SECT.syncChunks = Math.max(SECT.syncChunks || 0, performance.now() - _t); }
-  { const _t = performance.now(); syncProps(dt); SECT.syncProps = Math.max(SECT.syncProps || 0, performance.now() - _t); }
-  { const _t = performance.now(); flushStatic(); SECT.flushStatic = Math.max(SECT.flushStatic || 0, performance.now() - _t); }
-  { const _t = performance.now(); updateGame(dt); SECT.updateGame = Math.max(SECT.updateGame || 0, performance.now() - _t); }
-  { const _t = performance.now(); updateResidents(); SECT.updateResidents = Math.max(SECT.updateResidents || 0, performance.now() - _t); }
-  { const _t = performance.now(); postState(); SECT.postState = Math.max(SECT.postState || 0, performance.now() - _t); }
+  physAcc += performance.now() - t0; physN++; sect('world', t0); SSUM.n++; SSUM.steps = (SSUM.steps || 0) + steps;
+  { const _t = performance.now(); syncPieces(); sect('syncPieces', _t); }
+  { const _t = performance.now(); syncChunks(); sect('syncChunks', _t); }
+  { const _t = performance.now(); syncProps(dt); sect('syncProps', _t); }
+  { const _t = performance.now(); flushStatic(); sect('flushStatic', _t); }
+  { const _t = performance.now(); updateGame(dt); sect('updateGame', _t); }
+  { const _t = performance.now(); updateResidents(); sect('updateResidents', _t); }
+  { const _t = performance.now(); postState(); sect('postState', _t); }
   tickMax = Math.max(tickMax, performance.now() - now);
   if (debugStall > 0) { const until = performance.now() + debugStall; while (performance.now() < until); debugStall = 0; }
   setTimeout(tick, Math.max(0, 1000 / 60 - (performance.now() - now)));
@@ -3082,7 +3457,7 @@ let debugStall = 0;
 
 // Test / hata ayıklama için iç erişim
 const SIM = {
-  SECT,
+  SECT, SSUM, forceQ, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
   THREE, RAPIER, world, colRef, player, pieces, chunks, buildings, props, game, energy, civs, cells, ships, MAP, terrainH, constructBuilding, deconstructBuilding, ensureBuilt,
   punch, slam, smashThrough, updateHeat, hitElem, breakElem, updateSupport, collect, activate, streamBuildings, hitProp,
   spawnCivilians, clearCivilians, grabOrThrow, throwHeld, updateThrown, bigBlast, voiceClarity, updateDestruction, killLale, rescueLale,
@@ -3128,7 +3503,7 @@ self.onmessage = async (e) => {
 {
   const transfer = [];
   newMeshes.length = 0; deadMeshes.length = 0;
-  const meshes = allMeshes.filter(Boolean).map((mm) => { const m = mm.m.slice(), c = mm.c.slice(); transfer.push(m.buffer, c.buffer); mm.dm.clear(); mm.dc.clear(); return { id: mm.id, info: mm.info, count: mm.count, m, c }; });
+  const meshes = allMeshes.filter(Boolean).map((mm) => { const m = mm.m.slice(), c = mm.c.slice(); transfer.push(m.buffer, c.buffer); mm.dm.clear(); mm.dc.clear(); mm.kr.length = 0; if (mm.rr) mm.rr.length = 0; if (mm.zr) mm.zr.length = 0; return { id: mm.id, info: mm.info, count: mm.count, m, c, k: null }; });
   const bspecs = buildings.map((B) => ({
     x0: B.spec.x0, z0: B.spec.z0, nx: B.spec.nx, nz: B.spec.nz, ny: B.spec.ny, foot: B.spec.foot, facade: B.spec.facade, lm: B.spec.lm || null, R: B.spec.round ? B.spec.round.R : 0, roof: B.spec.roof ? 1 : 0, roofC: B.spec.roof ? B.colors.roof.getHex() : 0,
     colors: { wall: B.colors.wall.getHex(), brick: B.colors.brick.getHex(), metal: B.colors.metal.getHex(), glass: B.colors.glass.getHex() }, cx: B.cx, cz: B.cz,

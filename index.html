@@ -3,44 +3,110 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Yıkım Kahramanı — Prototip</title>
+<title>Yıkım Kahramanı</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, sans-serif; }
+  :root { --acc: #ff6a3d; --acc2: #ffc23d; --ink: #f3f5fa; --mut: #9aa6bd; --line: rgba(255,255,255,.10); --card: rgba(255,255,255,.055); --bg: rgba(9,12,22,.88); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070d; color: var(--ink);
+    font-family: "Inter", "SF Pro Display", "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
   canvas { display: block; }
-  #overlay {
-    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: rgba(8, 14, 28, 0.6); color: #f2f4f8; cursor: pointer; z-index: 10;
-  }
-  #overlay .box { max-width: 520px; max-height: 94vh; overflow: auto; padding: 28px 32px; border-radius: 14px; background: rgba(20, 24, 40, 0.92); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
-  #overlay h1 { margin: 0 0 6px; font-size: 26px; }
-  #overlay p { margin: 0 0 16px; color: #aab4c8; }
-  #overlay .goal { color: #e8ecf4; background: rgba(255,122,74,.12); border-left: 3px solid #ff7a4a; padding: 10px 12px; border-radius: 6px; line-height: 1.45; font-size: 14px; }
-  #endscreen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,12,22,.72); z-index: 15; color: #f2f4f8; }
-  #endscreen .box { text-align: center; padding: 32px 44px; border-radius: 16px; background: rgba(20,24,40,.94); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
-  #endscreen h1 { margin: 0 0 10px; font-size: 40px; letter-spacing: 2px; }
-  #endscreen .why { font-size: 18px; margin-bottom: 8px; }
-  #endscreen .stats { color: #aab4c8; margin-bottom: 20px; }
-  #endscreen button { font: inherit; font-weight: 700; font-size: 16px; padding: 10px 26px; border: 0; border-radius: 10px; background: #ff7a4a; color: #fff; cursor: pointer; }
-  #overlay table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  #overlay td { padding: 4px 0; }
-  #overlay td:first-child { color: #ffd34d; font-weight: 600; width: 160px; }
-  #overlay .start { margin-top: 18px; text-align: center; font-weight: 700; color: #ff7a4a; }
-  #overlay .energyNote { margin-top: 12px; font-size: 13px; color: #cfd6e4; }
-  #settings { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(255,255,255,.05); cursor: default; display: grid; gap: 8px; font-size: 14px; }
-  #settings .st { font-weight: 700; color: #ffd34d; }
-  #settings label { display: flex; align-items: center; gap: 8px; }
-  #settings select, #settings input[type=range] { flex: 1; }
-  #energy { position: fixed; left: 50%; bottom: 26px; width: 320px; height: 14px; margin-left: -160px; border-radius: 8px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25); overflow: hidden; pointer-events: none; }
-  #energy .fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ffb52e, #ffe36b); transition: width .1s linear; }
-  #energy.low .fill { background: linear-gradient(90deg, #ff4a3a, #ff8a5a); }
-  #energy span { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 14px; font-weight: 800; letter-spacing: 2px; color: rgba(0,0,0,.65); }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ---------- yükleme ---------- */
+  #loading { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    background: radial-gradient(1200px 700px at 50% 35%, #1b2340 0%, #0a0e1b 55%, #05070d 100%); }
+  #loading .sub { color: var(--mut); font-size: 14px; letter-spacing: .12em; text-transform: uppercase; }
+  #loading .bar { width: 260px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #loading .bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--acc), var(--acc2)); animation: load 1.25s ease-in-out infinite; }
+  @keyframes load { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+
+  /* ---------- logo ---------- */
+  .logo { font-weight: 900; font-style: italic; line-height: .86; letter-spacing: -.02em; text-transform: uppercase; user-select: none; }
+  .logo span { display: block; }
+  .logo .l1 { font-size: .52em; letter-spacing: .34em; font-style: normal; font-weight: 700; color: var(--acc2); margin: 0 0 .5em .12em; }
+  .logo .l2 { background: linear-gradient(180deg, #fff 20%, #ffd9b8 60%, var(--acc) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 22px rgba(255,106,61,.35)); padding-right: .12em; }
+
+  /* ---------- menü ---------- */
+  #overlay { position: fixed; inset: 0; z-index: 10; display: flex; color: var(--ink);
+    background: linear-gradient(90deg, rgba(6,9,18,.94) 0%, rgba(6,9,18,.86) 34%, rgba(6,9,18,.35) 62%, rgba(6,9,18,.12) 100%), linear-gradient(0deg, rgba(6,9,18,.75), rgba(6,9,18,0) 40%); }
+  #overlay .main { width: min(560px, 100vw); box-sizing: border-box; padding: clamp(18px, 4vh, 44px) clamp(18px, 3.2vw, 46px); display: flex; flex-direction: column; gap: clamp(10px, 1.9vh, 20px); overflow-y: auto; }
+  #overlay .logo { font-size: clamp(40px, 7.4vh, 70px); }
+  .tag { color: var(--mut); font-size: 14px; margin-top: -4px; }
+  .lbl { font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--mut); margin-bottom: 7px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .card { position: relative; text-align: left; padding: 11px 12px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; min-height: 78px; }
+  .card:hover { background: rgba(255,255,255,.09); transform: translateY(-1px); }
+  .card.on { border-color: var(--acc); background: linear-gradient(180deg, rgba(255,106,61,.22), rgba(255,106,61,.06)); box-shadow: 0 0 0 1px var(--acc) inset, 0 8px 26px rgba(255,106,61,.18); }
+  .card b { display: block; font-size: 14.5px; margin-bottom: 3px; }
+  .card small { display: block; color: var(--mut); font-size: 11.5px; line-height: 1.35; }
+  .card .ic { font-size: 19px; margin-bottom: 5px; display: block; }
+  .card.map { padding: 0; overflow: hidden; min-height: 96px; display: flex; align-items: flex-end; background-size: cover; background-position: center; }
+  .card.map::before { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(5,8,16,.92) 8%, rgba(5,8,16,.25) 70%); }
+  .card.map > div { position: relative; padding: 9px 11px; }
+  .goal { font-size: 13.5px; line-height: 1.5; color: #d7deeb; padding: 11px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+  .goal b { color: #fff; }
+  #nameRow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mut); }
+  #nameRow input { flex: 1; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.35); outline: none; }
+  #nameRow input:focus { border-color: var(--acc); }
+  #play { align-self: stretch; padding: 16px 20px; border: 0; border-radius: 14px; cursor: pointer; font-weight: 900; font-size: 22px; letter-spacing: .14em; color: #1a0d05;
+    background: linear-gradient(180deg, #ffd27a 0%, var(--acc2) 35%, var(--acc) 100%); box-shadow: 0 10px 34px rgba(255,106,61,.4), 0 1px 0 rgba(255,255,255,.5) inset; transition: transform .12s, filter .12s; }
+  #play:hover { transform: translateY(-2px); filter: brightness(1.07); }
+  #play:active { transform: translateY(1px); }
+  #play.pulse { animation: pulse 1.3s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 10px 44px rgba(255,160,61,.85), 0 0 0 6px rgba(255,160,61,.18); } }
+  #play small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; opacity: .7; margin-top: 3px; }
+  .foot { margin-top: auto; color: rgba(255,255,255,.45); font-size: 11.5px; line-height: 1.5; }
+  .foot a { color: inherit; }
+
+  /* sağ panel: kontroller / ayarlar */
+  #side { margin: clamp(14px, 4vh, 44px) clamp(14px, 3vw, 44px) clamp(14px, 4vh, 44px) auto; width: min(400px, 36vw); align-self: flex-start; max-height: calc(100vh - 2 * clamp(14px, 4vh, 44px)); display: flex; flex-direction: column;
+    border-radius: 16px; background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(0,0,0,.45); overflow: hidden; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; padding: 13px 0; background: none; border: 0; cursor: pointer; font-weight: 700; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--mut); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: #fff; border-bottom-color: var(--acc); }
+  .pane { padding: 14px 18px 18px; overflow-y: auto; display: none; }
+  .pane.on { display: block; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; font-size: 13px; color: #cfd6e4; }
+  .keys .k { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  kbd { font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 6px 7px; min-width: 12px; text-align: center; border-radius: 6px; color: #fff; background: linear-gradient(180deg, #3a4257, #262c3d); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 2px 0 rgba(0,0,0,.55); white-space: nowrap; }
+  .note { margin-top: 14px; font-size: 12px; color: var(--mut); line-height: 1.5; }
+  #settings { display: grid; gap: 13px; font-size: 13.5px; }
+  #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  #settings .row > span { color: #cfd6e4; }
+  #settings .row small { display: block; color: var(--mut); font-size: 11px; margin-top: 2px; }
+  #settings select { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: #171c2b; min-width: 150px; outline: none; }
+  #settings select:disabled { opacity: .45; }
+  #settings input[type=range] { width: 150px; accent-color: var(--acc); }
+  .sw { position: relative; width: 42px; height: 24px; flex: none; }
+  .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+  .sw i { position: absolute; inset: 0; border-radius: 24px; background: #2a3145; transition: background .15s; }
+  .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw input:checked + i { background: var(--acc); }
+  .sw input:checked + i::after { transform: translateX(18px); }
+  @media (max-width: 900px) { #side { display: none; } #overlay { background: rgba(6,9,18,.9); } }
+
+  /* ---------- oyun sonu ---------- */
+  #endscreen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: radial-gradient(900px 600px at 50% 45%, rgba(10,14,26,.72), rgba(4,6,12,.92)); z-index: 15; }
+  #endscreen .box { text-align: center; padding: 40px 56px; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.6); backdrop-filter: blur(14px); max-width: 520px; }
+  #endscreen h1 { margin: 0 0 12px; font-size: 56px; font-weight: 900; font-style: italic; letter-spacing: .02em; }
+  #endscreen .why { font-size: 17px; margin-bottom: 10px; color: #e4e9f3; }
+  #endscreen .stats { color: var(--mut); margin-bottom: 26px; font-size: 14px; }
+  #endscreen button { font-weight: 800; font-size: 15px; letter-spacing: .1em; padding: 13px 34px; border: 0; border-radius: 12px; background: linear-gradient(180deg, var(--acc2), var(--acc)); color: #1a0d05; cursor: pointer; }
+
+  /* ---------- oyun içi göstergeler ---------- */
+  #hud { position: fixed; left: 14px; top: 12px; color: #fff; font-size: 13px; line-height: 1.55; text-shadow: 0 1px 3px rgba(0,0,0,.9); pointer-events: none; white-space: pre; font-weight: 500; }
+  #energy { position: fixed; left: 50%; bottom: 28px; width: 340px; height: 12px; margin-left: -170px; border-radius: 8px; background: rgba(6,9,18,.55); border: 1px solid rgba(255,255,255,.22); overflow: hidden; pointer-events: none; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+  #energy .fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .1s linear; }
+  #energy.low .fill { background: linear-gradient(90deg, #ff3a3a, #ff7a5a); }
+  #energy span { position: absolute; left: 0; right: 0; top: -17px; text-align: center; font-size: 9.5px; font-weight: 800; letter-spacing: .3em; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
+  #energy { overflow: visible; } #energy .fill { border-radius: 8px; }
   #xray { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s; background: radial-gradient(circle at 50% 50%, rgba(80,200,255,.06) 20%, rgba(30,120,190,.28) 62%, rgba(5,30,60,.62) 100%); box-shadow: inset 0 0 120px rgba(80,220,255,.35); }
-  #hud { position: fixed; left: 12px; top: 10px; color: #fff; font-size: 13px; line-height: 1.5; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; }
   #cross { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; }
-  #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); }
+  #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px rgba(0,0,0,.6); }
   #cross::before { left: 6px; top: 0; width: 2px; height: 14px; }
   #cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
-  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #0b1020; z-index: 20; font-size: 18px; }
+  body.menu #hud, body.menu #energy, body.menu #cross, body.menu #osm { display: none; }
+  #osm { position: fixed; right: 8px; bottom: 6px; color: rgba(255,255,255,.6); font-size: 10.5px; text-shadow: 0 1px 2px #000; pointer-events: none; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -49,53 +115,84 @@
 } }
 </script>
 </head>
-<body>
-<div id="loading">Şehir kuruluyor…</div>
+<body class="menu">
+<div id="loading">
+  <div class="logo" style="font-size:64px;text-align:center"><span class="l1">Her şey yıkılabilir</span><span class="l2">Yıkım</span><span class="l2">Kahramanı</span></div>
+  <div class="bar"><i></i></div>
+  <div class="sub">Şehir kuruluyor…</div>
+</div>
+
 <div id="overlay">
-  <div class="box">
-    <h1>Yıkım Kahramanı</h1>
-    <p class="goal"><b>GÖREV:</b> Lois şehirde bir binanın içinde saklanıyor. Onu bul ve kurtar!<br>
-      Lois arada bir yardım için bağırıyor, ama sesi binalar yüzünden <b>boğuk ve parazitli</b> geliyor.
-      Bina yıktıkça ses netleşir.<br>🎧 <b>Kulaklık tak:</b> ses 3D'dir; Lois'in sağda/solda, önde/arkada, yukarıda/aşağıda olduğunu kulağınla bulabilirsin.<br>
-      Ama dikkat: lazerin ona değerse, süper hızla ona çarparsan, yakınında patlama/şok dalgası olursa
-      ya da bulunduğu kat çökerse <b>kaybedersin</b>.</p>
-    <table>
-      <tr><td>Fare</td><td>Etrafa bak / yön ver</td></tr>
-      <tr><td>W A S D</td><td>Uç</td></tr>
-      <tr><td>Boşluk / C</td><td>Yüksel / alçal</td></tr>
-      <tr><td>Shift</td><td>Süper hız (kolonları da kırar)</td></tr>
-      <tr><td>Sol tık</td><td>Süper yumruk</td></tr>
-      <tr><td>Sağ tık veya F (basılı)</td><td>Isı görüşü (duvarları delip geçer, arabaları patlatır)</td></tr>
-      <tr><td>E</td><td>Şok dalgası</td></tr>
-      <tr><td>Q (basılı)</td><td>Röntgen: ~70 m içindeki tüm insanları duvar ardından gösterir</td></tr>
-      <tr><td>G</td><td>Araba ya da insan tut / fırlat (araba çarptığı yerde patlar)</td></tr>
-      <tr><td>V</td><td>Süper hız modu: ses duvarını aşar, enerji bitene kadar etrafındaki geniş alanı yıkar</td></tr>
-      <tr><td>T</td><td>Kamera açısı: normal / uzak takip / birinci şahıs</td></tr>
-      <tr><td>R</td><td>Şehri yeniden kur</td></tr>
-      <tr><td>Esc</td><td>Duraklat</td></tr>
-    </table>
-    <div class="energyNote">Lazer, röntgen, yumruk, şok dalgası ve fırlatma <b>enerji</b> harcar; enerji yavaşça dolar.</div>
-    <div id="settings">
-      <div class="st">Ayarlar</div>
-      <label>Oyun modu <select id="setMode"><option value="gorev">Görev: Lois'i bul (tek kişilik)</option><option value="serbest">Serbest yıkım (görev yok)</option><option value="cok">Çok oyunculu: Lois'i ilk bulan kazanır</option></select></label>
-      <label id="nameRow">Oyuncu adın <input id="setName" maxlength="14" placeholder="Kahraman" style="flex:1"></label>
-      <label>Görsel stil <select id="setStyle"><option value="toon">Stilize (çizgi film, ressamsı)</option><option value="real">Gerçekçi</option></select></label>
-      <label>Harita <select id="setMap"><option value="hollywood">Hollywood (Los Angeles)</option><option value="istanbul">İstanbul: Boğaz ve Boğaziçi Köprüsü</option><option value="manhattan">New York: Manhattan (Midtown)</option></select></label>
-      <label><input type="checkbox" id="setCiv"> Sivil halk (kaldırımlarda yayalar)</label>
-      <label><input type="checkbox" id="setAuto"> Otomatik kalite (FPS düşerse ayarı düşürür)</label>
-      <label>Kalite <select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></label>
-      <label>Görüş mesafesi <select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></label>
-      <label>Ses <input type="range" id="setVol" min="0" max="100"></label>
+  <div class="main">
+    <div>
+      <div class="logo"><span class="l1">Her şey yıkılabilir</span><span class="l2">Yıkım</span><span class="l2">Kahramanı</span></div>
     </div>
-    <div class="start">Başlamak için tıkla</div>
+    <div class="tag">Gerçek şehir haritalarında, her kolonu ve tuğlası kırılabilen bir süper kahraman oyunu.</div>
+
+    <div>
+      <div class="lbl">Oyun modu</div>
+      <div class="cards" id="modeCards">
+        <button class="card" data-mode="gorev"><span class="ic">🎯</span><b>Görev</b><small>Lois'i sesinden bul ve kurtar</small></button>
+        <button class="card" data-mode="serbest"><span class="ic">💥</span><b>Serbest yıkım</b><small>Görev yok, sınır yok</small></button>
+        <button class="card" data-mode="cok"><span class="ic">🌐</span><b>Çok oyunculu</b><small>Lois'i ilk bulan kazanır</small></button>
+      </div>
+    </div>
+
+    <div>
+      <div class="lbl">Harita</div>
+      <div class="cards" id="mapCards">
+        <button class="card map" data-map="hollywood" style="background-image:url(docs/capitol-records.jpg)"><div><b>Hollywood</b><small>Los Angeles</small></div></button>
+        <button class="card map" data-map="istanbul" style="background-image:url(docs/istanbul-kopru.jpg)"><div><b>İstanbul</b><small>Boğaz ve köprü</small></div></button>
+        <button class="card map" data-map="manhattan" style="background-image:url(docs/manhattan.jpg)"><div><b>Manhattan</b><small>New York, Midtown</small></div></button>
+      </div>
+    </div>
+
+    <div class="goal"></div>
+    <label id="nameRow">Oyuncu adın <input id="setName" maxlength="14" placeholder="Kahraman"></label>
+    <button id="play">OYNA</button>
+    <div class="foot">Fareyi serbest bırakmak ve bu menüye dönmek için <b>Esc</b>. · Açık kaynak (MIT) · Harita verisi © OpenStreetMap katkıcıları</div>
+  </div>
+
+  <div id="side">
+    <div class="tabs"><button data-tab="pKeys" class="on">Kontroller</button><button data-tab="pSet">Ayarlar</button></div>
+    <div class="pane on" id="pKeys">
+      <div class="keys">
+        <div class="k"><kbd>Fare</kbd></div><div>Etrafa bak, yön ver</div>
+        <div class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Uç</div>
+        <div class="k"><kbd>Boşluk</kbd><kbd>C</kbd></div><div>Yüksel / alçal</div>
+        <div class="k"><kbd>Shift</kbd></div><div>Hızlı uçuş (kolonları kırar)</div>
+        <div class="k"><kbd>Sol tık</kbd></div><div>Süper yumruk</div>
+        <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div>Isı görüşü: basılı tut, her şeyi keser</div>
+        <div class="k"><kbd>E</kbd></div><div>Şok dalgası</div>
+        <div class="k"><kbd>V</kbd></div><div>Süper hız modu: ses duvarını aşar, geçtiği yeri yıkar</div>
+        <div class="k"><kbd>Q</kbd></div><div>Röntgen: 70 m içindeki insanları duvar ardından gösterir</div>
+        <div class="k"><kbd>G</kbd></div><div>Araba ya da insan tut / fırlat</div>
+        <div class="k"><kbd>T</kbd></div><div>Kamera: normal / uzak / birinci şahıs</div>
+        <div class="k"><kbd>R</kbd></div><div>Şehri yeniden kur</div>
+        <div class="k"><kbd>F3</kbd></div><div>Performans bilgisini göster / gizle</div>
+        <div class="k"><kbd>Esc</kbd></div><div>Duraklat</div>
+      </div>
+      <div class="note">Lazer, röntgen, yumruk, şok dalgası ve fırlatma <b>enerji</b> harcar; enerji kendiliğinden dolar.</div>
+    </div>
+    <div class="pane" id="pSet">
+      <div id="settings">
+        <div class="row"><span>Görsel stil</span><select id="setStyle"><option value="toon">Stilize (çizgi film)</option><option value="real">Gerçekçi</option></select></div>
+        <div class="row"><span>Otomatik kalite<small>FPS düşerse ayarı kendisi düşürür</small></span><label class="sw"><input type="checkbox" id="setAuto"><i></i></label></div>
+        <div class="row"><span>Kalite</span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
+        <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
+        <div class="row"><span>Sivil halk<small>Kaldırımlarda yayalar</small></span><label class="sw"><input type="checkbox" id="setCiv"><i></i></label></div>
+        <div class="row"><span>Ses</span><input type="range" id="setVol" min="0" max="100"></div>
+      </div>
+    </div>
   </div>
 </div>
-<div id="endscreen"><div class="box"><h1></h1><div class="why"></div><div class="stats"></div><button id="again">Tekrar oyna</button></div></div>
+
+<div id="endscreen"><div class="box"><h1></h1><div class="why"></div><div class="stats"></div><button id="again">TEKRAR OYNA</button></div></div>
 <div id="hud"></div>
-<div id="osm" style="position:fixed;right:8px;bottom:6px;color:rgba(255,255,255,.75);font:11px system-ui;text-shadow:0 1px 2px #000;pointer-events:none">Harita verisi © OpenStreetMap katkıcıları (ODbL)</div>
+<div id="osm">Harita verisi © OpenStreetMap katkıcıları (ODbL)</div>
 <div id="energy"><div class="fill"></div><span>ENERJİ</span></div>
 <div id="xray"></div>
 <div id="cross"></div>
-<script type="module" src="game-mt.js?v=104"></script>
+<script type="module" src="game-mt.js?v=120"></script>
 </body>
 </html>
