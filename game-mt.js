@@ -2366,7 +2366,7 @@ function renderLobbies() {
 }
 async function pollLobbies() {
   if (sel.mode === 'cok' && overlay.style.display !== 'none') {
-    lobbyMod = lobbyMod || await import('./net.js?v=5');
+    lobbyMod = lobbyMod || await import('./net.js?v=6');
     lobbies = await lobbyMod.fetchLobbies();
     renderLobbies();
   }
@@ -2618,7 +2618,7 @@ function setRemoteName(id, name) {
   r.label = makeLabel(name, r.color); scene.add(r.label);
 }
 async function startMultiplayer() {
-  const { createNet } = await import('./net.js?v=5');
+  const { createNet } = await import('./net.js?v=6');
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   boardEl.style.display = 'block'; boardEl.textContent = 'ÇOK OYUNCULU · sunucuya bağlanıyor…';
   net = await createNet({ map: MAP, name, color: 0 });
@@ -2753,7 +2753,7 @@ function mpFrame(dt) {
   // puan tablosu
   if ((mp.boardT = (mp.boardT || 0) - dt) <= 0) {
     mp.boardT = 0.5;
-    const rows = [{ name: net.me.name + ' (sen)', score: mp.score, ping: '' }];
+    const rows = [{ name: net.me.name + ' (sen)', score: mp.score, ping: net.me.rtt ? `${net.me.rtt} ms` : '' }];
     for (const [, p] of net.peers) rows.push({ name: p.name || 'Kahraman', score: p.score || 0, ping: p.ping ? `${p.ping} ms` : '' });
     rows.sort((x, y) => y.score - x.score);
     boardEl.textContent = `ÇOK OYUNCULU · ${net.roomName || '…'} · ${net.status}\n` + (net.room ? `Oyuncular: ${rows.length}/10${net.isHost() ? ' · ev sahibi sensin' : ''}\n\n` : 'Şimdilik tek başına oynuyorsun\n\n') +

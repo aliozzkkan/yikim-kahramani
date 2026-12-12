@@ -104,7 +104,7 @@ export class NetWS {
   addPeer(id, prof) {
     const p = this.peers.get(id) || { ping: 0 };
     Object.assign(p, prof);
-    p.ping = (prof.rtt || 0) + this.me.rtt;      // sunucu üzerinden: benim gecikmem + onunki
+    p.ping = prof.rtt || 0;                      // o oyuncunun sunucuya gidiş-dönüş gecikmesi
     this.peers.set(id, p);
     this.emit('profile', id, p);
   }
@@ -127,7 +127,8 @@ export class NetWS {
       case 'res': { const r = this.reqs.get(m.rid); if (r) { this.reqs.delete(m.rid); r(m.err ? null : m.d); } break; }
       case 'pong': {
         const rtt = Math.round(performance.now() - m.ts);
-        if (Math.abs(rtt - this.me.rtt) > 8) this.setProfile({ rtt });
+        this.me.rtt = rtt;                         // kendi tablon her ölçümde güncellenir
+        if (Math.abs(rtt - (this.sentRtt || 0)) > 8) { this.sentRtt = rtt; this.setProfile({ rtt }); }   // diğerlerine yalnızca belirgin değişimde
         break;
       }
     }
