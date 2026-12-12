@@ -1,18 +1,16 @@
 // =====================================================================
 // ÇOK OYUNCULU AĞ KATMANI — YEDEK YOL (Trystero, MIT lisanslı). VPS sunucusuna ulaşılamazsa net.js bunu kullanır.
 // Sunucu yok: tarayıcılar birbirini herkese açık Nostr röleleri üzerinden bulur, sonra tüm oyun verisi
-// doğrudan tarayıcıdan tarayıcıya (WebRTC) akar. Odalar en fazla 10 kişi; dolarsa sıradaki odaya geçilir.
+// doğrudan tarayıcıdan tarayıcıya (WebRTC) akar. Her haritanın tek lobisi var, en fazla 10 kişi.
 // =====================================================================
 import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
 
 const APP_ID = 'aliozzkkan/yikim-kahramani';
 const MAX_USERS = 10;
-const MAX_ROOMS = 30;
 
 export class Net {
-  constructor({ map, name, color, room }) {
+  constructor({ map, name, color }) {
     this.map = map;
-    this.private = room || '';     // davet linkiyle gelinen özel oda
     this.me = { name, color, score: 0, joinedAt: Date.now() };
     this.selfId = null;
     this.roomName = '';
@@ -25,12 +23,8 @@ export class Net {
   emit(ev, ...a) { const f = this.handlers[ev]; if (f) f(...a); }
 
   async start() {
-    if (this.private) { if (await this.tryRoom('oda-' + this.private)) return; this.status = 'Oda dolu, tek başına oynuyorsun'; return; }
-    for (let idx = 1; idx <= MAX_ROOMS; idx++) {
-      const ok = await this.tryRoom(idx);
-      if (ok) return;
-    }
-    this.status = 'Tüm odalar dolu, tek başına oynuyorsun';
+    if (await this.tryRoom('lobi')) return;
+    this.status = 'Lobi dolu, tek başına oynuyorsun';
   }
   // Odaya girmeyi dener; birkaç saniye içinde "oda dolu" gelirse çıkıp false döner
   tryRoom(idx) {
@@ -49,7 +43,7 @@ export class Net {
   }
   async attach(room, roomId) {
     this.room = room;
-    this.roomName = roomId;
+    this.roomName = `${this.map} lobisi`;
     this.selfId = (await room.getSelf()).userId;
     this.status = 'Bağlandı';
     // oyuncu başına kalıcı bilgi (isim, renk, puan): sonradan gelenlere de otomatik ulaşır

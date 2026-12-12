@@ -4,7 +4,7 @@
 //  - oyuncu profilleri (isim, puan…) ve odanın ortak durumu (Lois turu, gemiler) sonradan gelenlere de gönderilir
 //  - anlık veriler (konum, hareket) odadaki herkese, hedefli olanlar yalnızca hedefe gider
 //  - şehrin anlık görüntüsü için istek-cevap ev sahibine yönlendirilir
-// Odalar en fazla 10 kişi; dolarsa aynı haritanın sıradaki odasına geçilir.
+// Her haritanın tek, sürekli açık bir lobisi var; en fazla 10 kişi. Doluysa oyuncu sırada bekler, yer açılınca girer.
 // =====================================================================
 import { WebSocketServer } from 'ws';
 import http from 'node:http';
@@ -13,7 +13,6 @@ import crypto from 'node:crypto';
 const PORT = Number(process.env.PORT || 8300);
 const HOST = process.env.HOST || '127.0.0.1';
 const MAX_USERS = 10;
-const MAX_ROOMS_PER_MAP = 30;
 const MAX_CLIENTS = 400;
 const MAX_PAYLOAD = 24 * 1024 * 1024;           // şehir anlık görüntüsü büyük olabilir
 const MAPS = new Set(['hollywood', 'istanbul', 'manhattan']);
@@ -21,13 +20,14 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://aliozzkkan.gith
   .split(',').map((s) => s.trim()).filter(Boolean);
 const MSG_PER_SEC = 120;                        // 20 Hz durum + hareketler için bol pay
 
-const rooms = new Map();   // roomId -> { id, clients: Map<id, client>, state: {round, ships} }
+// harita başına kalıcı lobi: oyuncular gelip gitse de lobi ve tur numarası yaşamaya devam eder
+const rooms = new Map([...MAPS].map((m) => [m, { id: m, clients: new Map(), state: {} }]));
+const lobbyCounts = () => Object.fromEntries([...rooms].map(([id, r]) => [id, r.clients.size]));
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/saglik') {
-    let players = 0; for (const r of rooms.values()) players += r.clients.size;
-    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size, players }));
+  if (req.url === '/saglik' || req.url === '/lobiler') {
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, max: MAX_USERS, lobiler: lobbyCounts() }));
     return;
   }
   res.writeHead(404); res.end();
@@ -44,28 +44,10 @@ function broadcast(room, obj, exceptId) {
   for (const c of room.clients.values()) if (c.id !== exceptId) send(c.ws, s);
 }
 
-function pickRoom(map, priv, prefer) {
-  if (priv) {
-    const id = `oda-${priv}`;
-    const r = rooms.get(id);
-    return !r || r.clients.size < MAX_USERS ? id : null;
-  }
-  if (typeof prefer === 'string' && new RegExp(`^${map}-\\d{1,2}$`).test(prefer)) {   // kopup geri gelen eski odasına döner
-    const r = rooms.get(prefer);
-    if (!r || r.clients.size < MAX_USERS) return prefer;
-  }
-  for (let i = 1; i <= MAX_ROOMS_PER_MAP; i++) {
-    const id = `${map}-${i}`;
-    const r = rooms.get(id);
-    if (!r || r.clients.size < MAX_USERS) return id;
-  }
-  return null;
-}
-
 const allClients = new Set();
 wss.on('connection', (ws) => {
   if (allClients.size >= MAX_CLIENTS) { ws.close(1013, 'dolu'); return; }
-  const client = { id: crypto.randomBytes(6).toString('hex'), ws, room: null, profile: {}, joinedAt: 0, alive: true, budget: MSG_PER_SEC, connectedAt: Date.now() };
+  const client = { id: crypto.randomBytes(6).toString('hex'), ws, room: null, profile: {}, joinedAt: 0, alive: true, budget: MSG_PER_SEC, connectedAt: Date.now(), lastJoinTry: Date.now() };
   allClients.add(client);
   ws.on('pong', () => { client.alive = true; });
 
@@ -76,18 +58,15 @@ wss.on('connection', (ws) => {
     const room = client.room;
 
     if (m.t === 'join' && !room) {
-      const map = MAPS.has(m.map) ? m.map : 'hollywood';
-      const priv = typeof m.room === 'string' ? m.room.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) : '';
-      const roomId = pickRoom(map, priv, m.prefer);
-      if (!roomId) { send(ws, { t: 'full' }); return; }
-      let r = rooms.get(roomId);
-      if (!r) { r = { id: roomId, clients: new Map(), state: {} }; rooms.set(roomId, r); }
+      const r = rooms.get(MAPS.has(m.map) ? m.map : 'hollywood');
+      client.lastJoinTry = Date.now();
+      if (r.clients.size >= MAX_USERS) { send(ws, { t: 'full', n: r.clients.size, max: MAX_USERS }); return; }   // istemci birkaç saniyede bir yeniden dener
       client.room = r;
       client.joinedAt = Date.now();
       client.profile = sanitizeProfile(m.profile, client.joinedAt);
       const peers = [...r.clients.values()].map((c) => ({ id: c.id, profile: c.profile }));
       r.clients.set(client.id, client);
-      send(ws, { t: 'welcome', id: client.id, room: roomId, joinedAt: client.joinedAt, peers, state: r.state });
+      send(ws, { t: 'welcome', id: client.id, room: r.id, max: MAX_USERS, joinedAt: client.joinedAt, peers, state: r.state });
       broadcast(r, { t: 'join', id: client.id, profile: client.profile }, client.id);
       return;
     }
@@ -132,7 +111,7 @@ wss.on('connection', (ws) => {
     const r = client.room;
     if (!r) return;
     r.clients.delete(client.id);
-    if (!r.clients.size) rooms.delete(r.id);
+    if (!r.clients.size) r.state = { round: r.state.round ? { ...r.state.round, spec: null, found: null, dead: null } : undefined };   // boş lobi: tur numarası kalsın, şehir sıfırlanır
     else broadcast(r, { t: 'leave', id: client.id });
   });
   ws.on('error', () => {});
@@ -153,7 +132,7 @@ function sanitizeProfile(v, joinedAt) {
 setInterval(() => { for (const c of allClients) c.budget = MSG_PER_SEC; }, 1000);
 setInterval(() => {
   for (const c of allClients) {
-    if (!c.alive || (!c.room && Date.now() - c.connectedAt > 15000)) { c.ws.terminate(); continue; }
+    if (!c.alive || (!c.room && Date.now() - c.lastJoinTry > 30000)) { c.ws.terminate(); continue; }
     c.alive = false; c.ws.ping();
   }
 }, 15000);

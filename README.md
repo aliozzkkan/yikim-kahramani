@@ -66,7 +66,7 @@ Başlangıç ekranındaki mod kartlarından ya da adres çubuğundan (`?mod=`) s
 
 - **Röle sunucusu:** oyun GitHub Pages'ten yayınlanır, oyuncular ise kendi sunucumuza (`wss://vps.appnor.io/yikim`, kodu `server/`) WebSocket ile bağlanır. Sunucu yalnızca odaları tutar ve mesajları iletir; oyun mantığı tarayıcılarda kalır. Doğrudan bağlantı gerekmediği için katı ağlarda da çalışır.
 - **Yedek yol:** sunucuya birkaç saniyede ulaşılamazsa oyun eski sunucusuz yola düşer: tarayıcılar birbirini [Trystero](https://github.com/dmotz/trystero) ile herkese açık Nostr röleleri üzerinden bulur ve veri doğrudan **tarayıcıdan tarayıcıya (WebRTC)** akar (`net-p2p.js`).
-- **Odalar:** her harita için 10 kişilik odalar var; oda doluysa otomatik olarak bir sonrakine geçilir. Sağ üstteki tabloda oyuncular, puanlar ve gecikme görünür. İsmini ayarlardan değiştirebilirsin.
+- **Lobiler:** her haritanın sürekli açık tek bir lobisi var, en fazla 10 kişi. Menüde her lobide kaç kişi olduğu görünür. Lobi doluysa tek başına oynarken sırada beklersin, yer açılınca otomatik girersin. Sağ üstteki tabloda oyuncular, puanlar ve gecikme görünür. İsmini ayarlardan değiştirebilirsin.
 - **Fizik her bilgisayarda yerel çalışır:** ağdan yalnızca oyuncu konumları ve hareketler gelir (yumruk, lazer, süper hız, araba tutma ve fırlatma). Başkasının yıktığı bina senin ekranında da aynı fizikle yıkılır; uçuşan küçük enkaz her ekranda biraz farklı düşebilir.
 - **Ev sahibi:** odadaki en eski oyuncu Lois'in yerini seçer ve "ilk bulan" kararını verir. O çıkarsa görev bir sonrakine geçer.
 - **Sonradan katılan oyuncu** şehrin o anki yıkık hâlini ev sahibinden alır.
@@ -114,7 +114,7 @@ Lazer, röntgen, yumruk, şok dalgası ve fırlatma **enerji** harcar; enerji ya
 - **Zorluk** (görev modu): Kolay (süre sınırı yok), Normal (7 dakika, 2 dron), Zor (4 dakika, 4 dron, enerji daha yavaş dolar).
 - **Düşman dronlar** çevrende döner ve enerjini emen ışın atar; hızlı uçarsan ıskalarlar. Yumruk, lazer, şok dalgası, süper hız ya da patlamayla düşürülür. Ayarlardan kapatılabilir.
 - En iyi görev süren ve yarış rekorun harita başına tarayıcında saklanır ve menüde görünür.
-- Çok oyunculuda **"Arkadaşını davet et"** düğmesi özel bir oda linki üretir (`?mod=cok&oda=...`); yumruğun ve şok dalgan diğer oyuncuların enerjisini azaltır.
+- Çok oyunculuda yumruğun ve şok dalgan diğer oyuncuların enerjisini azaltır.
 
 ---
 

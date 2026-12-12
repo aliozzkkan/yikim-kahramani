@@ -51,8 +51,12 @@
   .seg button { flex: 1; padding: 7px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 700; font-size: 13px; }
   .seg button small { display: block; font-weight: 500; font-size: 10px; color: var(--mut); margin-top: 1px; }
   .seg button.on { border-color: var(--acc); background: rgba(255,106,61,.18); }
-  #invite { width: 100%; padding: 9px; border-radius: 10px; border: 1px dashed rgba(255,255,255,.25); background: none; cursor: pointer; font-size: 13px; color: #d7deeb; }
-  #invite:hover { border-color: var(--acc); }
+  #lobbyRow { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: #d7deeb; }
+  #lobbyRow .lobby { flex: 1; min-width: 110px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); white-space: nowrap; }
+  #lobbyRow .lobby.on { border-color: var(--acc); }
+  #lobbyRow .lobby i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 6px #3ddc84; }
+  #lobbyRow .lobby.full i { background: #e8a33d; box-shadow: 0 0 6px #e8a33d; }
+  #lobbyRow .lobby.off { opacity: .7; }
   .card { position: relative; text-align: left; padding: 11px 12px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; min-height: 78px; }
   .card:hover { background: rgba(255,255,255,.09); transform: translateY(-1px); }
   .card.on { border-color: var(--acc); background: linear-gradient(180deg, rgba(255,106,61,.22), rgba(255,106,61,.06)); box-shadow: 0 0 0 1px var(--acc) inset, 0 8px 26px rgba(255,106,61,.18); }
@@ -187,7 +191,7 @@
 
     <div class="goal"></div>
     <div id="diffRow" class="seg"><span>Zorluk</span><button data-d="0">Kolay<small>süre sınırı yok</small></button><button data-d="1">Normal<small>7 dakika</small></button><button data-d="2">Zor<small>4 dk, az enerji</small></button></div>
-    <div id="inviteRow"><button id="invite">🔗 Arkadaşını davet et (özel oda linki)</button></div>
+    <div id="lobbyRow"></div>
     <label id="nameRow">Oyuncu adın <input id="setName" maxlength="14" placeholder="Kahraman"></label>
     <button id="play">OYNA</button>
     <div class="foot">Fareyi serbest bırakmak ve bu menüye dönmek için <b>Esc</b>. · Açık kaynak (MIT) · Harita verisi © OpenStreetMap katkıcıları</div>

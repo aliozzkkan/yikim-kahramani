@@ -1,11 +1,19 @@
 // =====================================================================
 // ÇOK OYUNCULU AĞ KATMANI
-// Önce kendi sunucumuza (VPS, WebSocket) bağlanır: sunucu odaları tutar ve mesajları oyuncular arasında iletir.
+// Önce kendi sunucumuza (VPS, WebSocket) bağlanır. Her haritanın tek, sürekli açık, 10 kişilik lobisi vardır;
+// sunucu lobileri tutar ve mesajları oyuncular arasında iletir. Lobi doluysa oyuncu tek başına oynarken sırada bekler.
 // Sunucuya birkaç saniyede ulaşılamazsa eski sunucusuz yola (net-p2p.js, Trystero/WebRTC) düşer.
 // Oyun mantığı (ev sahibi seçimi, Lois turları) her iki yolda da tarayıcılarda aynıdır.
 // =====================================================================
 const params = new URLSearchParams(location.search);
 export const SERVER_URL = params.get('sunucu') || 'wss://vps.appnor.io/yikim';
+export const LOBBY_URL = SERVER_URL.replace(/^ws/, 'http') + '/lobiler';
+export const MAX_USERS = 10;
+export const MAP_NAMES = { hollywood: 'Hollywood', istanbul: 'İstanbul', manhattan: 'Manhattan' };
+// menü için: her lobide kaç kişi var ({ hollywood: 3, ... }); ulaşılamazsa null
+export async function fetchLobbies() {
+  try { const r = await fetch(LOBBY_URL, { cache: 'no-store' }); return (await r.json()).lobiler; } catch (e) { return null; }
+}
 
 export async function createNet(opts) {
   const ws = new NetWS(opts);
@@ -16,9 +24,8 @@ export async function createNet(opts) {
 }
 
 export class NetWS {
-  constructor({ map, name, color, room }) {
+  constructor({ map, name, color }) {
     this.map = map;
-    this.private = room || '';
     this.me = { name, color, score: 0, joinedAt: Date.now(), rtt: 0 };
     this.selfId = null;
     this.roomName = '';
@@ -56,33 +63,38 @@ export class NetWS {
       let ws;
       try { ws = new WebSocket(SERVER_URL); } catch (e) { finish(false); return; }
       this.ws = ws;
-      ws.onopen = () => this.send({ t: 'join', map: this.map, room: this.private, prefer: this.roomName || undefined, profile: this.me });
+      ws.onopen = () => this.join();
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(e.data); } catch { return; }
         if (m.t === 'welcome') { this.onWelcome(m); finish(true); }
-        else if (m.t === 'full') { this.status = this.private ? 'Oda dolu, tek başına oynuyorsun' : 'Tüm odalar dolu, tek başına oynuyorsun'; finish(true); }
+        else if (m.t === 'full') {   // lobi dolu: tek başına oyna, birkaç saniyede bir yeniden dene
+          this.roomName = `${MAP_NAMES[this.map] || this.map} lobisi`;
+          this.status = `Lobi dolu (${m.n}/${m.max}), yer açılınca gireceksin`;
+          clearTimeout(this.fullTimer); this.fullTimer = setTimeout(() => this.join(), 5000);
+          finish(true);
+        }
         else this.onMessage(m);
       };
       ws.onerror = () => finish(false);
       ws.onclose = () => { finish(false); if (this.ws === ws) this.onDrop(); };
     });
   }
+  join() { this.send({ t: 'join', map: this.map, profile: this.me }); }
   // oyun start() çağırır; bağlantı createNet içinde kuruldu, burada yalnızca "ready" yayımlanır
   start() {
     this.started = true;
     if (this.room) this.emit('ready');
   }
   onWelcome(m) {
-    const first = !this.selfId;
     this.selfId = m.id;
-    this.roomName = m.room;
+    this.roomName = `${MAP_NAMES[m.room] || m.room} lobisi`;
     this.room = { id: m.room };
     this.me.joinedAt = m.joinedAt;
     this.status = 'Bağlandı';
     for (const p of m.peers) this.addPeer(p.id, p.profile);
     if (m.state.round) this.round._remote(m.state.round);
     if (m.state.ships && !this.isHost()) this.emit('ships', m.state.ships);
-    if (!first && this.started) this.emit('ready');
+    if (this.started) this.emit('ready');
     clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 3000);
     this.send({ t: 'ping', ts: performance.now() });
@@ -120,14 +132,17 @@ export class NetWS {
       }
     }
   }
-  // bağlantı koparsa: herkesi kaldır, birkaç saniyede bir aynı odaya yeniden girmeyi dene
+  // bağlantı koparsa: herkesi kaldır, birkaç saniyede bir lobiye yeniden girmeyi dene
   onDrop() {
-    if (!this.room) return;
+    clearTimeout(this.fullTimer);
+    if (!this.room && !this.started) return;
+    if (this.reconnecting) return;
+    this.reconnecting = true;
     this.room = null;
     this.status = 'Bağlantı koptu, yeniden bağlanıyor…';
     clearInterval(this.pingTimer);
     for (const id of [...this.peers.keys()]) { this.peers.delete(id); this.emit('leave', id); }
-    const retry = async () => { if (!(await this.connect(5000))) setTimeout(retry, 3000); };
+    const retry = async () => { if (await this.connect(5000)) this.reconnecting = false; else setTimeout(retry, 3000); };
     setTimeout(retry, 1500);
   }
   // Ev sahibi: odadaki en eski oyuncu (sunucu saatiyle; eşitlikte kimliği küçük olan). Herkes aynı sonucu hesaplar.

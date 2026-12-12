@@ -2330,13 +2330,12 @@ const pRender = new THREE.Vector3();
 const overlay = document.getElementById('overlay');
 const playBtn = document.getElementById('play');
 // Menüde seçilen mod / harita (şimdikinden farklıysa OYNA sayfayı o seçimle yeniden yükler)
-const ROOM = (new URLSearchParams(location.search).get('oda') || '').replace(/[^a-z0-9]/gi, '').slice(0, 12);
 const sel = { mode: MODE, map: MAP, diff: DIFF };
 const GOALS = {
   gorev: `<b>GÖREV:</b> ${RESCUE_NAME} şehirde bir binanın içinde saklanıyor. Yardım çığlığı binalar yüzünden boğuk ve parazitli gelir; bina yıktıkça netleşir. 🎧 Kulaklık tak: ses 3D, yönünü kulağınla bul.<br><b>Dikkat:</b> lazerin, süper hızın ya da bir patlama ona değerse veya bulunduğu kat çökerse kaybedersin.`,
   serbest: `<b>SERBEST YIKIM:</b> ${RESCUE_NAME} yok, görev yok, oyun sonu yok. Şehri istediğin gibi yak, yık, fırlat!`,
   yaris: `<b>YIKIM YARIŞI:</b> 2 dakikan var. Yıktığın her parça puan; ara vermeden yıkarsan <b>kombo</b> çarpanı ×10'a kadar çıkar. Araba patlat (+60), dron düşür (+300), rekorunu geç!`,
-  cok: `<b>ÇOK OYUNCULU:</b> Aynı haritayı açan herkes aynı şehirde doğar. ${RESCUE_NAME}'i <b>ilk bulan +100 puan</b> alır, sonra yeni bir yere saklanır. Senin yüzünden ölen her sivil <b>−10</b>, ${RESCUE_NAME}'i öldürürsen <b>−50</b>. Yıkımlar herkesin ekranına yansır.`,
+  cok: `<b>ÇOK OYUNCULU:</b> Her haritanın sürekli açık bir lobisi var (en fazla 10 kişi). Lobiye giren herkes aynı şehirde doğar. ${RESCUE_NAME}'i <b>ilk bulan +100 puan</b> alır, sonra yeni bir yere saklanır. Senin yüzünden ölen her sivil <b>−10</b>, ${RESCUE_NAME}'i öldürürsen <b>−50</b>. Yıkımlar herkesin ekranına yansır.`,
 };
 function refreshMenu() {
   for (const c of document.querySelectorAll('#modeCards .card')) c.classList.toggle('on', c.dataset.mode === sel.mode);
@@ -2347,11 +2346,31 @@ function refreshMenu() {
   if (sel.mode === 'yaris') { const p = best[`yaris:${sel.map}`]; if (p != null) rec = `<div class="rec">Rekorun: <b>${p.toLocaleString('tr-TR')}</b> puan</div>`; }
   document.querySelector('#overlay .goal').innerHTML = GOALS[sel.mode] + rec;
   document.getElementById('nameRow').style.display = sel.mode === 'cok' ? '' : 'none';
-  document.getElementById('inviteRow').style.display = sel.mode === 'cok' ? '' : 'none';
+  document.getElementById('lobbyRow').style.display = sel.mode === 'cok' ? '' : 'none';
+  renderLobbies();
   document.getElementById('diffRow').style.display = sel.mode === 'gorev' ? '' : 'none';
   for (const b of document.querySelectorAll('#diffRow button')) b.classList.toggle('on', +b.dataset.d === sel.diff);
   const same = sel.mode === MODE && sel.map === MAP && (sel.mode !== 'gorev' || sel.diff === DIFF);
   playBtn.innerHTML = !same ? 'OYNA<small>seçilen şehir yüklenecek</small>' : started ? 'DEVAM ET' : 'OYNA';
+}
+// Menüde lobilerin doluluğu: çok oyunculu seçiliyken ve menü açıkken birkaç saniyede bir güncellenir
+let lobbies = null, lobbyMod = null;
+function renderLobbies() {
+  const el = document.getElementById('lobbyRow');
+  if (!el || !lobbyMod) return;
+  if (!lobbies) { el.innerHTML = '<span class="lobby off">Lobi bilgisi alınıyor…</span>'; return; }
+  el.innerHTML = Object.entries(lobbyMod.MAP_NAMES).map(([id, nm]) => {
+    const n = lobbies[id] || 0, full = n >= lobbyMod.MAX_USERS;
+    return `<span class="lobby${id === sel.map ? ' on' : ''}${full ? ' full' : ''}"><i></i>${nm} <b>${n}/${lobbyMod.MAX_USERS}</b>${full ? ' dolu' : ''}</span>`;
+  }).join('');
+}
+async function pollLobbies() {
+  if (sel.mode === 'cok' && overlay.style.display !== 'none') {
+    lobbyMod = lobbyMod || await import('./net.js?v=5');
+    lobbies = await lobbyMod.fetchLobbies();
+    renderLobbies();
+  }
+  setTimeout(pollLobbies, 4000);
 }
 function startGame() {
   if (sel.mode !== MODE || sel.map !== MAP || (sel.mode === 'gorev' && sel.diff !== DIFF)) {
@@ -2385,13 +2404,7 @@ function wireSettings() {
   dr.checked = DRONES_ON; mus.checked = settings.music !== false;
   dr.addEventListener('change', () => { settings.drones = dr.checked; saveSettings(); location.reload(); });
   mus.addEventListener('change', () => { settings.music = mus.checked; saveSettings(); Sfx.music(mus.checked); });
-  document.getElementById('invite').addEventListener('click', async () => {
-    const u = new URL(location.href); u.search = '';
-    u.searchParams.set('mod', 'cok'); if (sel.map !== 'hollywood') u.searchParams.set('harita', sel.map);
-    u.searchParams.set('oda', ROOM || Math.random().toString(36).slice(2, 7));
-    try { await navigator.clipboard.writeText(u.toString()); showToast('Davet linki kopyalandı'); } catch (err) { prompt('Davet linki:', u.toString()); }
-    if (!ROOM) { sessionStorage.setItem('yikim.go', '1'); location.href = u.toString(); }
-  });
+  pollLobbies();
   const civ = document.getElementById('setCiv'), auto = document.getElementById('setAuto'), q = document.getElementById('setQ'), vol = document.getElementById('setVol');
   civ.checked = settings.civilians; auto.checked = settings.autoQuality; q.value = String(settings.quality); vol.value = String(settings.volume);
   q.disabled = settings.autoQuality;
@@ -2605,10 +2618,10 @@ function setRemoteName(id, name) {
   r.label = makeLabel(name, r.color); scene.add(r.label);
 }
 async function startMultiplayer() {
-  const { createNet } = await import('./net.js?v=4');
+  const { createNet } = await import('./net.js?v=5');
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   boardEl.style.display = 'block'; boardEl.textContent = 'ÇOK OYUNCULU · sunucuya bağlanıyor…';
-  net = await createNet({ map: MAP, name, color: 0, room: ROOM });
+  net = await createNet({ map: MAP, name, color: 0 });
   window.__net = net;
   boardEl.style.display = 'block';
   net.on('profile', (id, p) => setRemoteName(id, p.name || 'Kahraman'))
@@ -2621,7 +2634,7 @@ async function startMultiplayer() {
     .on('snapRequest', (res) => { const id = Math.random(); mp.snapWait = { id, res }; worker.postMessage({ t: 'mp', k: 'snapReq', id }); })
     .on('claim', (id, d) => mpHostClaim(id, d))
     .on('dead', (id, d) => mpHostDead(id, d))
-    .on('ready', () => { toast(`Odaya bağlandın: ${net.roomName}`); setTimeout(mpHostTick, 4000); });
+    .on('ready', () => { toast(`Lobiye bağlandın: ${net.roomName}`); if (!mp.tickOn) { mp.tickOn = true; setTimeout(mpHostTick, 4000); } });
   net.start();
 }
 // Ev sahibi: tur yoksa ya da bittiyse yeni Lois yeri seçtirir
@@ -2743,7 +2756,7 @@ function mpFrame(dt) {
     const rows = [{ name: net.me.name + ' (sen)', score: mp.score, ping: '' }];
     for (const [, p] of net.peers) rows.push({ name: p.name || 'Kahraman', score: p.score || 0, ping: p.ping ? `${p.ping} ms` : '' });
     rows.sort((x, y) => y.score - x.score);
-    boardEl.textContent = `ÇOK OYUNCULU · ${net.roomName || '…'} · ${net.status}\n` + `Oyuncular: ${rows.length}${net.isHost() ? ' · ev sahibi sensin' : ''}\n\n` +
+    boardEl.textContent = `ÇOK OYUNCULU · ${net.roomName || '…'} · ${net.status}\n` + (net.room ? `Oyuncular: ${rows.length}/10${net.isHost() ? ' · ev sahibi sensin' : ''}\n\n` : 'Şimdilik tek başına oynuyorsun\n\n') +
       rows.map((r2, i) => `${i + 1}. ${r2.name.padEnd(16).slice(0, 18)} ${String(r2.score).padStart(5)}  ${r2.ping}`).join('\n');
   }
 }
