@@ -62,14 +62,16 @@ Başlangıç ekranındaki mod kartlarından ya da adres çubuğundan (`?mod=`) s
 | **Yıkım yarışı** | `?mod=yaris` | 2 dakikada en çok puan. Kombo ×10'a kadar çıkar, araba patlatmak +60, dron düşürmek +300. Rekorun tarayıcıda saklanır. |
 | **Çok oyunculu** | `?mod=cok` | Siteye giren herkes aynı şehirde doğar. Lois'i **ilk bulan +100 puan** alır, sonra Lois yeni bir yere saklanır. Senin yüzünden ölen her sivil **−10**, Lois'i öldürürsen **−50**. |
 
-### 👥 Çok oyunculu nasıl çalışıyor? (sunucusuz)
+### 👥 Çok oyunculu nasıl çalışıyor?
 
-- **Sunucu yok:** tarayıcılar birbirini [Trystero](https://github.com/dmotz/trystero) ile herkese açık Nostr röleleri üzerinden bulur. Sonra bütün oyun verisi doğrudan **tarayıcıdan tarayıcıya (WebRTC)** akar. Oyun yine GitHub Pages'ten bedava yayınlanır.
+- **Röle sunucusu:** oyun GitHub Pages'ten yayınlanır, oyuncular ise kendi sunucumuza (`wss://vps.appnor.io/yikim`, kodu `server/`) WebSocket ile bağlanır. Sunucu yalnızca odaları tutar ve mesajları iletir; oyun mantığı tarayıcılarda kalır. Doğrudan bağlantı gerekmediği için katı ağlarda da çalışır.
+- **Yedek yol:** sunucuya birkaç saniyede ulaşılamazsa oyun eski sunucusuz yola düşer: tarayıcılar birbirini [Trystero](https://github.com/dmotz/trystero) ile herkese açık Nostr röleleri üzerinden bulur ve veri doğrudan **tarayıcıdan tarayıcıya (WebRTC)** akar (`net-p2p.js`).
 - **Odalar:** her harita için 10 kişilik odalar var; oda doluysa otomatik olarak bir sonrakine geçilir. Sağ üstteki tabloda oyuncular, puanlar ve gecikme görünür. İsmini ayarlardan değiştirebilirsin.
 - **Fizik her bilgisayarda yerel çalışır:** ağdan yalnızca oyuncu konumları ve hareketler gelir (yumruk, lazer, süper hız, araba tutma ve fırlatma). Başkasının yıktığı bina senin ekranında da aynı fizikle yıkılır; uçuşan küçük enkaz her ekranda biraz farklı düşebilir.
 - **Ev sahibi:** odadaki en eski oyuncu Lois'in yerini seçer ve "ilk bulan" kararını verir. O çıkarsa görev bir sonrakine geçer.
 - **Sonradan katılan oyuncu** şehrin o anki yıkık hâlini ev sahibinden alır.
-- **Sınırlar:** çok katı ağlarda (bazı şirket ve okul ağları, mobil operatörler) doğrudan bağlantı kurulamayabilir; o oyuncu tek başına oynamaya devam eder. Yetkili bir sunucu olmadığı için hileye açıktır.
+- **Sınırlar:** sunucu yalnızca ileti aktarır, oyunu denetlemez; bu yüzden hileye açıktır. Yedek (sunucusuz) yolda çok katı ağlarda bağlantı kurulamayabilir.
+- **Yerel deneme:** `cd server && npm install && npm start`, sonra oyunu `?mod=cok&sunucu=ws://localhost:8300` ile aç.
 
 ---
 
@@ -157,7 +159,9 @@ terrain.js        arazi ve deniz (iki iş parçacığının ortak kullandığı)
 city.json         Hollywood haritası (OpenStreetMap'ten üretildi)
 istanbul.json     İstanbul / Boğaz haritası (deniz ızgarası, köprü, gemi rotaları dahil)
 manhattan.json    New York / Midtown Manhattan haritası (gerçek bina yükseklikleri)
-net.js            çok oyunculu ağ katmanı (Trystero / WebRTC, sunucusuz)
+net.js            çok oyunculu ağ katmanı (VPS röle sunucusu, WebSocket)
+net-p2p.js        yedek ağ katmanı (Trystero / WebRTC, sunucusuz)
+server/           çok oyunculu röle sunucusu (Node.js + ws)
 data/             ham OSM verisi + harita üretme betikleri (build_city.py, build_istanbul.py, build_manhattan.py)
 sounds/           Lois'in ses kayıtları
 ```

@@ -2605,9 +2605,10 @@ function setRemoteName(id, name) {
   r.label = makeLabel(name, r.color); scene.add(r.label);
 }
 async function startMultiplayer() {
-  const { Net } = await import('./net.js?v=3');
+  const { createNet } = await import('./net.js?v=4');
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
-  net = new Net({ map: MAP, name, color: 0, room: ROOM });
+  boardEl.style.display = 'block'; boardEl.textContent = 'ÇOK OYUNCULU · sunucuya bağlanıyor…';
+  net = await createNet({ map: MAP, name, color: 0, room: ROOM });
   window.__net = net;
   boardEl.style.display = 'block';
   net.on('profile', (id, p) => setRemoteName(id, p.name || 'Kahraman'))
