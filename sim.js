@@ -2435,7 +2435,7 @@ function updatePlayer(dt) {
   const boost = inp.keys.has('ShiftLeft') || inp.keys.has('ShiftRight');
   if (want.lengthSq() > 0) want.normalize().multiplyScalar(boost ? 90 : 24);
   if (pound.on) player.vel.set(0, -POUND_SPEED, 0);          // yere çakılma: dümdüz aşağı
-  else if (dash.on) player.vel.copy(f).multiplyScalar(DASH_SPEED); // süper hız modu: baktığın yöne sabit hız
+  else if (dash.on) player.vel.copy(f).multiplyScalar(dash.speed); // süper hız modu: baktığın yöne sabit hız
   else player.vel.lerp(want, 1 - Math.exp(-(boost ? 3 : 5) * dt));
   const desired = player.vel.clone().multiplyScalar(dt);
   if (player.vel.length() < 35) {
@@ -3010,12 +3010,23 @@ function updateResidents() {
 // SÜPER HIZ MODU (V): ses duvarını aşar, enerji bitene kadar yolundaki her şeyi yıkarak ilerler
 // =====================================================================
 const DASH_SPEED = 150, DASH_DRAIN = 17, DASH_MIN = 20, DASH_R = 2.6;
-const dash = { on: false, t: 0, prev: new THREE.Vector3(), trail: 0 };
+const dash = {
+  level: 0, t: 0, prev: new THREE.Vector3(),
+  get on() { return this.level > 0; },
+  get speed() { return DASH_SPEED * this.level; },
+};
 function toggleDash() {
-  if (dash.on) return endDash();
+  if (dash.level === 3) return endDash();
+  if (dash.on) {
+    // Aynı uçuş sürüyor. Başlangıç hasarını ve enerji bedelini tekrarlama.
+    dash.level++;
+    const dir = lookDir();
+    out.fx.push(['sonic', player.pos.x, player.pos.y, player.pos.z, dir.x, dir.y, dir.z]);
+    return;
+  }
   if (energy.lockout || energy.v < DASH_MIN) { Sfx.empty(); flashT = 0.5; return; }
   const f = lookDir();
-  dash.on = true; dash.t = 0; dash.prev.copy(player.pos);
+  dash.level = 1; dash.t = 0; dash.prev.copy(player.pos);
   energy.v -= 4; energy.idle = 0;
   out.fx.push(['sonic', player.pos.x, player.pos.y, player.pos.z, f.x, f.y, f.z]);
   Sfx.sonic(player.pos.clone());
@@ -3030,8 +3041,8 @@ function toggleDash() {
 }
 function endDash() {
   if (!dash.on) return;
-  dash.on = false;
-  player.vel.multiplyScalar(0.2);
+  player.vel.multiplyScalar(0.2 / dash.level);
+  dash.level = 0;
   out.fx.push(['dashEnd', player.pos.x, player.pos.y, player.pos.z]);
 }
 // Süper hızın tek bir binadaki oyması: yalnızca yolun geçtiği katlar taranır
@@ -3160,7 +3171,7 @@ function updateDash(dt) {
     const f = lookDir(), p = player.pos, R = DASH_R + 1;
     for (const B of buildings) {
       if (B.built || forceQ.has(B)) continue;
-      if (rayBox(p, f, B.minX - R, -0.5, B.minZ - R, B.maxX + R, B.maxY + R, B.maxZ + R, DASH_SPEED * 0.5)) forceQ.add(B);
+      if (rayBox(p, f, B.minX - R, -0.5, B.minZ - R, B.maxX + R, B.maxY + R, B.maxZ + R, dash.speed * 0.5)) forceQ.add(B);
     }
   }
   { const sg = player.pos.clone().sub(dash.prev), ln = sg.length(); if (ln > 1e-3) hitDronesRay(dash.prev, sg.divideScalar(ln), ln, 4); }
@@ -3615,7 +3626,7 @@ function postState() {
   for (const c of cells.values()) for (const t in c.sm) hw.push(c.sm[t].mesh.id, c.sm[t].alloc.high);
   postMessage({
     t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
-    player: { pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on, pound: pound.on },
+    player: { pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },

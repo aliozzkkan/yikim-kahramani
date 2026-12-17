@@ -75,7 +75,7 @@ const MODE = (() => { const m = new URLSearchParams(location.search).get('mod');
 const _ls0 = (() => { try { return JSON.parse(localStorage.getItem('yikim.settings') || '{}'); } catch (err) { return {}; } })();
 const DIFF = Math.max(0, Math.min(2, +(_ls0.zorluk ?? 1) || 0));
 const DRONES_ON = _ls0.drones !== false;
-const worker = new Worker(new URL(`./sim.js?v=132&harita=${MAP}&mod=${MODE}&z=${DIFF}&dr=${DRONES_ON ? 1 : 0}`, import.meta.url), { type: 'module' });
+const worker = new Worker(new URL(`./sim.js?v=133&harita=${MAP}&mod=${MODE}&z=${DIFF}&dr=${DRONES_ON ? 1 : 0}`, import.meta.url), { type: 'module' });
 
 // =====================================================================
 // Renderer / sahne / gökyüzü
@@ -2537,7 +2537,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyE') actions.push('slam');
   if (e.code === 'KeyG') actions.push('grab');
-  if (e.code === 'KeyV') actions.push('dash');
+  if (e.code === 'KeyV' && !e.repeat) actions.push('dash');
   if (e.code === 'KeyX') actions.push('pound');
   if (e.code === 'KeyT') cycleCam();
   if (e.code === 'KeyR' && MODE !== 'cok') location.reload();
@@ -2937,14 +2937,15 @@ addEventListener('keydown', (e) => { if (e.code === 'F3') { hudDebug = !hudDebug
 let hudT = 0, frames = 0, worstFrame = 0, punchAnim = 0, shake = 0, loisAttached = false;
 function updateHud(dt) {
   frames++; hudT += dt; worstFrame = Math.max(worstFrame, dt);
-  if (hudT < 0.5 || !st) return;
+  if (!st || (hudT < 0.5 && updateHud.lastDash === st.player.dashLevel)) return;
+  updateHud.lastDash = st.player.dashLevel;
   const fps = Math.round(frames / hudT);
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   hud.textContent =
     (hudDebug ? `FPS ${fps}   (en yavaş kare ${Math.round(worstFrame * 1000)} ms)\n` +
     `Kamera: ${CAM_NAMES[camMode]} (T) · Fizik ${S2.phys.toFixed(1)} ms (ayrı iş parçacığında) · Çizim ${renderer.info.render.calls} çağrı · Kalite ${QUALITY[Math.max(0, qual.level)].name}${settings.autoQuality ? ' (otomatik)' : ''}\n` +
     `Bina ${allB.length} (detaylı ${builtCount}, fiziği açık ${S2.active}) · Serbest parça ${S2.pieces} (aktif ${S2.awake}) · Çöken blok ${S2.chunks}\n\n` : '') +
-    `Hız ${Math.round(sp)} m/sn${st.player.dash ? '  💥 SÜPER HIZ MODU (V ile dur)' : sp > 35 ? '  ⚡ KOLON KIRAN HIZ' : ''}\n` +
+    `Hız ${Math.round(sp)} m/sn${st.player.dash ? `  💥 SÜPER HIZ ${st.player.dashLevel}× (V ile ${st.player.dashLevel === 3 ? 'dur' : 'hızlan'})` : sp > 35 ? '  ⚡ KOLON KIRAN HIZ' : ''}\n` +
     `Şok dalgası ${st.player.slamCd > 0 ? st.player.slamCd.toFixed(1) + ' sn' : 'hazır'}${st.player.held ? ' · ELİNDE: G veya sol tık ile fırlat' : ''}${G.civDead ? ` · Zarar gören sivil: ${G.civDead}` : ''}\n\n` +
     (MODE === 'serbest' ? 'SERBEST YIKIM: yıktıkça puan, ara vermeden yıkarsan kombo.' :
      MODE === 'yaris' ? (G.state === 'intro' ? '' : `YIKIM YARIŞI · Düşürülen dron: ${G.drones}`) :
