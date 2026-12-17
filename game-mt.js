@@ -11,8 +11,12 @@ import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=5';
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
-const VSTYLE = (() => { try { return JSON.parse(localStorage.getItem('yikim.settings') || '{}').vstyle || 'toon'; } catch (err) { return 'toon'; } })();
+const MAP = mapFromUrl(location.href);
+const defaultStyle = MAP === 'manhattan' ? 'real' : 'toon';
+const VSTYLE = (() => { try { return JSON.parse(localStorage.getItem('yikim.settings') || '{}').vstyle || defaultStyle; } catch (err) { return defaultStyle; } })();
 const TOON = VSTYLE === 'toon';
+const outlook = MAP === 'manhattan' ? await import('./midtown.js?v=6') : null;
+const midtown = TOON ? null : outlook;
 const TOON_GRAD = (() => {
   const d = new Uint8Array([88, 88, 88, 255, 158, 158, 158, 255, 222, 222, 222, 255, 255, 255, 255, 255]);
   const t = new THREE.DataTexture(d, 4, 1);
@@ -50,7 +54,7 @@ function paintSurface(mat, kind) {
         c = mix(c, vec3(0.24, 0.39, 0.18), smoothstep(0.55, 0.75, mid) * 0.7);
         c = mix(c, vec3(0.62, 0.66, 0.33), smoothstep(0.68, 0.8, dab) * 0.55);       // açık renk fırça darbeleri
         c = mix(c, vec3(0.58, 0.50, 0.33), smoothstep(0.72, 0.78, pFbm(q * 0.05 + 20.0)) * 0.6);   // kuru toprak lekeleri
-        diffuseColor.rgb = c * ${TOON ? '1.0' : '0.85'};` : kind === 'ground' ? `
+        diffuseColor.rgb = c * ${midtown ? 'vec3(.33,.51,.22)' : TOON ? '1.0' : '0.85'};` : kind === 'ground' ? `
         vec2 q = pRot(vPW.xz);
         float big = pFbm(q * 0.02), dab = pFbm(q * 0.4 + 5.0);
         diffuseColor.rgb *= (0.9 + 0.16 * smoothstep(0.3, 0.8, big)) * (0.95 + 0.08 * smoothstep(0.6, 0.75, dab));` : `
@@ -65,8 +69,6 @@ function paintSurface(mat, kind) {
   return mat;
 }
 
-// Harita: ?harita=istanbul (Boğaz) ya da varsayılan Hollywood
-const MAP = mapFromUrl(location.href);
 // Oyun modu: gorev (tek kişilik Lois görevi), serbest (yalnızca yıkım), cok (çok oyunculu)
 const MODE = (() => { const m = new URLSearchParams(location.search).get('mod'); return ['gorev', 'serbest', 'cok', 'yaris'].includes(m) ? m : 'gorev'; })();
 // zorluk ve dron ayarı simülasyona adresle gider (ayarlar daha aşağıda yüklenir)
@@ -84,7 +86,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = TOON ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = TOON ? 0.92 : 0.62;
+renderer.toneMappingExposure = TOON ? 0.92 : midtown ? .85 : 0.62;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -131,25 +133,29 @@ function makeToonSky() {
   sky.renderOrder = -1;
   return sky;
 }
-scene.add(TOON ? makeToonSky() : makeSky());
+scene.add(outlook ? outlook.afternoon(SUN_DIR,TOON) : TOON ? makeToonSky() : makeSky());
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.add(makeSky());
   scene.environment = pmrem.fromScene(envScene).texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = midtown ? .115 : 0.9;
 }
-scene.fog = new THREE.Fog(TOON ? (MAP === 'manhattan' ? 0xe4dccd : 0xe9dcc4) : MAP === 'istanbul' ? 0xc5cfd6 : MAP === 'manhattan' ? 0xc9cdd1 : 0xd8c7ab, 260, 1500);
+scene.fog = new THREE.Fog(TOON ? (MAP === 'manhattan' ? 0xe4dccd : 0xe9dcc4) : MAP === 'istanbul' ? 0xc5cfd6 : MAP === 'manhattan' ? 0xc1d0e4 : 0xd8c7ab, 260, 1500);
 const FOG_COLOR = scene.fog.color.clone();
 
 // Stilize: gölgede serin mavi, ışıkta sıcak altın
-scene.add(TOON ? new THREE.HemisphereLight(0xbfd6f2, 0xb59c78, 1.9) : new THREE.HemisphereLight(0xcfe0ff, 0x8a7356, 0.9));
+scene.add(TOON ? new THREE.HemisphereLight(0xbfd6f2, 0xb59c78, 1.9) : midtown ? new THREE.HemisphereLight(0xc1d8ff, 0xb39789, 1.77) : new THREE.HemisphereLight(0xcfe0ff, 0x8a7356, 0.9));
 const sun = TOON ? new THREE.DirectionalLight(0xffd6a0, 2.6) : new THREE.DirectionalLight(0xffe2b8, 3.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 1, far: 700 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
+if (midtown) {
+  sun.color.set(0xffd5a2);
+  sun.intensity = 4.15;
+}
 scene.add(sun, sun.target);
 
 // =====================================================================
@@ -307,7 +313,8 @@ function box8(w, h, d) {
   return g;
 }
 function flatStatic(base, size) {
-  const m = base.clone();
+  // Büyük yıkımlarda binlerce parça için aynı basit ışık hesabı.
+  const m = midtown ? new THREE.MeshLambertMaterial({ map: base.map }) : base.clone();
   m.flatShading = true;
   if (m.map) {
     const sz = size.map((v) => v.toFixed(4)).join(', ');
@@ -399,8 +406,9 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
+if (midtown) midtown.finishPanels(STATIC_MAT);
 for (const k in STATIC_MAT) chunkPatch(STATIC_MAT[k]);
-STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = STATIC_MAT.slab;
+STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = midtown ? chunkPatch(flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW])) : STATIC_MAT.slab;
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 
@@ -505,7 +513,7 @@ function makeTreeGeo() {
   return mergeGeometries(parts);
 }
 const PROP_RENDER = {
-  palm: [MAP === 'hollywood' ? makePalmGeo() : makeTreeGeo(), stdMat({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })],
+  palm: midtown ? midtown.elm() : [MAP === 'hollywood' ? makePalmGeo() : makeTreeGeo(), stdMat({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })],
   car: [makeCarGeo(), stdMat({ vertexColors: true, roughness: 0.3, metalness: 0.5 })],
   lamp: [makeLampGeo(), stdMat({ vertexColors: true, roughness: 0.5, metalness: 0.6 })],
 };
@@ -642,28 +650,6 @@ function buildHillCity() {
   for (const mm of [walls, roofs, trees]) { mm.frustumCulled = false; mm.receiveShadow = true; scene.add(mm); }
   hillHouses = walls; hillRoofs = roofs; hillTrees = trees;
 }
-// Manhattan: harita dışında ufka uzanan New York silueti (yalnızca görüntü, 1 çizim çağrısı).
-// Merkeze yakın kuleler yüksek, uzaklaştıkça alçalır; pencereli uzak bina malzemesini kullanır.
-function buildFarSkyline() {
-  const N = 9000, R = 3400;
-  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), imposters.material, N);
-  const cols = ['#cbbfa8', '#8a4b3a', '#7a3f30', '#d9cfbd', '#5d6b75', '#b9ad98', '#3e5566', '#a99c88', '#6d7880'].map((c) => new THREE.Color(c));
-  let a = 99991, n = 0;
-  const r01 = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
-  const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), mm = new THREE.Matrix4();
-  for (let tries = 0; tries < 60000 && n < N; tries++) {
-    // Manhattan ızgarasına hizalı bloklar (harita zaten ızgara açısına çevrili)
-    const x = Math.round(((r01() - 0.5) * 2 * R) / 80) * 80 + (r01() - 0.5) * 30, z = Math.round(((r01() - 0.5) * 2 * R) / 60) * 60 + (r01() - 0.5) * 20;
-    if (x > CB.minX - 30 && x < CB.maxX + 30 && z > CB.minZ - 30 && z < CB.maxZ + 30) continue;
-    const dist = Math.hypot(x, z) / R;
-    const tall = r01() < 0.25 * (1 - dist) ? 60 + r01() * 160 : 12 + r01() * 45 * (1 - dist * 0.6);
-    m.setMatrixAt(n, mm.compose(p.set(x, terrainH(x, z) - 1, z), q.identity(), sc.set(18 + r01() * 22, tall, 16 + r01() * 18)));
-    m.setColorAt(n, cols[Math.floor(r01() * cols.length)]);
-    n++;
-  }
-  m.count = n; m.frustumCulled = false; m.receiveShadow = true;
-  scene.add(m);
-}
 // Kıyıya bağlı tekneler (görüntü): her ~45 m'de bir, kıyıya paralel
 function buildMooredBoats() {
   const Wd = CITY.water, parts = [];
@@ -795,11 +781,17 @@ function buildSea() {
     scene.add(wm);
   }
 }
+let distantTraffic;
 function buildGround() {
   // şehir tabanı (parsel zemini)
   const baseTex = canvasTex(256, (x, n) => { x.fillStyle = '#8f8b81'; x.fillRect(0, 0, n, n); noise(x, n, 26); }, (CB.maxX - CB.minX) / 12);
   let base;
-  if (CITY.water) {
+  if (outlook) {
+    // Kaynak veri kuzeye göre dikdörtgen, oyun eksenleri 29 derece döndürülmüş.
+    baseTex.repeat.set(198,168);
+    base = new THREE.Mesh(new THREE.PlaneGeometry(2380,2020).rotateX(-Math.PI/2).rotateY(THREE.MathUtils.degToRad(29)),
+      new THREE.MeshLambertMaterial({map:baseTex}));
+  } else if (CITY.water) {
     // İstanbul: kara zemini deniz maskesiyle kesilir (deniz hücreleri saydam), altında Boğaz
     const Wd = CITY.water, gw = Wd.w * Wd.cell, gh = Wd.h * Wd.cell;
     const cv = document.createElement('canvas'); cv.width = Wd.w; cv.height = Wd.h;
@@ -814,6 +806,7 @@ function buildGround() {
     base = new THREE.Mesh(new THREE.PlaneGeometry(CB.maxX - CB.minX + 80, CB.maxZ - CB.minZ + 80).rotateX(-Math.PI / 2), paintSurface(stdMat({ map: baseTex, roughness: 0.95 }), 'ground'));
     base.position.set((CB.minX + CB.maxX) / 2, 0, (CB.minZ + CB.maxZ) / 2);
   }
+  if (outlook) outlook.shade(base.material,true);
   base.receiveShadow = true;
   scene.add(base);
   // parklar ve otoparklar
@@ -830,19 +823,34 @@ function buildGround() {
     }
     if (!geos.length) continue;
     const mesh = new THREE.Mesh(mergeGeometries(geos), kind === 'grass' ? grassMat : lotMat);
+    if (midtown) midtown.shade(mesh.material);
     mesh.position.y = 0.015; mesh.receiveShadow = true;
     scene.add(mesh);
   }
   if (grassMat.map) grassMat.map.wrapS = grassMat.map.wrapT = THREE.RepeatWrapping;
   // kaldırımlar (cadde ve sokakların iki yanında)
   const walks = [];
-  for (const r of CITY.roads) if (r.c === 'major' || r.c === 'minor') walks.push({ pts: r.pts, w: r.w + 6.4 });
+  const streets = outlook ? CITY.roads.filter(r => !r.name?.includes('Tunnel')) : CITY.roads;
+  for (const r of streets) if (r.c === 'major' || r.c === 'minor') walks.push({ pts: r.pts, w: r.w + 6.4 });
   const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.receiveShadow = true; scene.add(wm);
   // yollar (türe göre doku)
   for (const c of ['service', 'minor', 'major', 'foot']) {
-    const list = CITY.roads.filter((r) => r.c === c);
-    const m = new THREE.Mesh(ribbon(list, c === 'foot' ? 0.035 : 0.05, c === 'major' ? 9 : 6), groundMat(ROAD_TEX[c], c === 'foot' ? 3 : 4));
+    const list = streets.filter((r) => r.c === c);
+    const paths = midtown && c === 'foot' ? list.map(r =>
+      r.w > 3 && r.pts.every(([x,z]) => x > -115 && x < 57 && z > -23 && z < 115)
+        ? { ...r, w: 2.6 } : r) : list;
+    const m = new THREE.Mesh(ribbon(paths, c === 'foot' ? 0.035 : 0.05, c === 'major' ? 9 : 6), groundMat(ROAD_TEX[c], c === 'foot' ? 3 : 4));
+    if (midtown) midtown.shade(m.material);
     m.receiveShadow = true; scene.add(m);
+  }
+  if (midtown) {
+    midtown.shade(wm.material);
+    midtown.crossings(scene, streets);
+    distantTraffic = midtown.distantCars(scene, streets);
+  }
+  if (outlook) {
+    outlook.districts(scene);
+    return;
   }
   // Hollywood Blvd: Walk of Fame yıldızları (iki kaldırımda)
   const starL = [];
@@ -881,9 +889,10 @@ function buildGround() {
   bushes.count = n; bushes.castShadow = true;
   scene.add(bushes);
   if (CITY.water) { buildHillCity(); buildMooredBoats(); }
-  if (MAP === 'manhattan') buildFarSkyline();
+
 }
 
+const mantle = midtown?.cloth();
 const hero = makeHero();
 scene.add(hero.group);
 // Kas profiliyle şekillendirilmiş pürüzsüz uzuv/gövde: rx, rz = [[t, yarıçap], ...] (t=0 eklem, t=1 uç)
@@ -914,19 +923,24 @@ function makeHero(colors = {}) {
   // Özgün kahraman: V-gövde, kas profilli pürüzsüz uzuvlar, eklemli iskelet, kumaş pelerin
   const group = new THREE.Group();
   const root = new THREE.Group(); root.position.y = -0.05; group.add(root);
-  const suit = physMat({ color: colors.suit ?? 0x1a5062, roughness: 0.4, metalness: 0.05, sheen: 0.7, sheenColor: new THREE.Color(0x5fb3c8), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.5 });
-  const capeMat = physMat({ color: colors.cape ?? 0xb4361b, roughness: 0.6, sheen: 1, sheenColor: new THREE.Color(0xff9a6a), sheenRoughness: 0.45, side: THREE.DoubleSide });
-  const boot = physMat({ color: 0xa8301a, roughness: 0.35, clearcoat: 0.5, sheen: 0.4, sheenColor: new THREE.Color(0xff8a5a) });
-  const skin = physMat({ color: 0xd59c78, roughness: 0.5, sheen: 0.3, sheenColor: new THREE.Color(0xffc9a9) });
-  const gold = physMat({ color: 0xe2b43c, roughness: 0.22, metalness: 0.9, clearcoat: 0.7 });
-  const hairM = stdMat({ color: 0x15100d, roughness: 0.4 });
+  const suit = midtown ? stdMat({ color: colors.suit ?? 0x153645, roughness: .66, metalness: .14 }) : physMat({ color: colors.suit ?? 0x1a5062, roughness: 0.4, metalness: 0.05, sheen: 0.7, sheenColor: new THREE.Color(0x5fb3c8), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.5 });
+  const capeMat = midtown ? stdMat({ color: colors.cape ?? 0xad4327, map: mantle, roughness: .82, side: THREE.DoubleSide }) : physMat({ color: colors.cape ?? 0xb4361b, roughness: 0.6, sheen: 1, sheenColor: new THREE.Color(0xff9a6a), sheenRoughness: 0.45, side: THREE.DoubleSide });
+  const boot = midtown ? stdMat({color:0x211f23,roughness:.52}) : physMat({ color: 0xa8301a, roughness: 0.35, clearcoat: 0.5, sheen: 0.4, sheenColor: new THREE.Color(0xff8a5a) });
+  const skin = midtown ? stdMat({color:0xb97b56,roughness:.74}) : physMat({ color: 0xd59c78, roughness: 0.5, sheen: 0.3, sheenColor: new THREE.Color(0xffc9a9) });
+  const gold = midtown ? stdMat({color:0xd6aa65,roughness:.34,metalness:.52}) : physMat({ color: 0xe2b43c, roughness: 0.22, metalness: 0.9, clearcoat: 0.7 });
+
   const add = (geo, mat, x, y, z, parent, sx = 1, sy = 1, sz = 1) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z); m.scale.set(sx, sy, sz);
     m.castShadow = true; m.receiveShadow = true;
     parent.add(m); return m;
   };
-  const SPH = new THREE.SphereGeometry(1, 28, 20);
+  if (midtown) {
+    for (const m of [suit,boot,capeMat,skin,gold]) m.emissive.copy(m.color).multiplyScalar(.09);
+    boot.color.setHex(0x29272a);
+    suit.color.multiplyScalar(1.35);
+  }
+  const SPH = midtown ? new THREE.SphereGeometry(1, 16, 12) : new THREE.SphereGeometry(1, 28, 20);
 
   // --- Gövde: kalçadan boyna tek parça (göğüs kası, dar bel, geniş sırt)
   const torso = new THREE.Group(); torso.position.y = -0.08; root.add(torso);
@@ -948,9 +962,22 @@ function makeHero(colors = {}) {
       return [x, z];
     } });
   add(torsoGeo, suit, 0, 0, 0, torso);
+  if (midtown) {
+    // Dik yaka, bel ve ceket dikişleri
+    add(new THREE.CylinderGeometry(.097,.113,.102,20), suit,0,.643,.006,torso,1,1,.89);
+    add(new THREE.CylinderGeometry(.099,.099,.009,20), boot,0,.694,.006,torso,1,1,.89);
+    add(new THREE.CylinderGeometry(.168,.18,.061,24), boot,0,.12,0,torso,1,1,.76);
+    add(new THREE.BoxGeometry(.088,.058,.018),gold,0,.121,.127,torso);
+    add(SPH, suit,0,.046,.005,torso,.181,.109,.119);
+    for (const side of [-1,1]) {
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(.089*side,.14,.095), new THREE.Vector3(.087*side,.28,.084), new THREE.Vector3(.138*side,.47,.11),new THREE.Vector3(.16*side,.54,.083)]);
+      add(new THREE.TubeGeometry(curve,10,.003,4),gold,0,0,0,torso);
+    }
+  }
   // kemer
-  add(sculpt(0.06, [[0, 0.168], [1, 0.163]], [[0, 0.118], [1, 0.114]], { up: true }), gold, 0, 0.1, 0, torso);
+  if (!midtown) add(sculpt(0.06, [[0, 0.168], [1, 0.163]], [[0, 0.118], [1, 0.114]], { up: true }), gold, 0, 0.1, 0, torso);
   add(new THREE.BoxGeometry(0.075, 0.055, 0.02), gold, 0, 0.13, -0.118, torso);
+  let boltGeo;
   // amblem: özgün kalkan + şimşek
   {
     const sh = new THREE.Shape();
@@ -959,31 +986,38 @@ function makeHero(colors = {}) {
     em.rotation.set(-0.12, Math.PI, 0);
     const bolt = new THREE.Shape();
     bolt.moveTo(0.012, 0.05); bolt.lineTo(-0.028, -0.004); bolt.lineTo(0.0, -0.004); bolt.lineTo(-0.013, -0.055); bolt.lineTo(0.03, 0.008); bolt.lineTo(0.004, 0.008); bolt.closePath();
-    const bm = add(new THREE.ExtrudeGeometry(bolt, { depth: 0.005, bevelEnabled: false }), capeMat, 0, 0.47, -0.166, torso);
+    boltGeo = new THREE.ExtrudeGeometry(bolt, { depth: 0.005, bevelEnabled: false });
+    const bm = add(boltGeo, capeMat, 0, 0.47, -0.166, torso);
     bm.rotation.set(-0.12, Math.PI, 0);
   }
   // --- Boyun + kafa
   const neck = new THREE.Group(); neck.position.y = TL - 0.04; torso.add(neck);
   add(sculpt(0.13, [[0, 0.075], [0.5, 0.056], [1, 0.054]], [[0, 0.065], [1, 0.05]], { up: true }), skin, 0, 0, 0.005, neck);
   const head = new THREE.Group(); head.position.y = 0.2; neck.add(head);
-  add(SPH, skin, 0, 0.005, 0.008, head, 0.085, 0.108, 0.098);          // kafatası
-  add(SPH, skin, 0, -0.052, -0.02, head, 0.068, 0.052, 0.07);         // çene hattı
-  add(SPH, skin, 0, -0.088, -0.045, head, 0.035, 0.022, 0.03);        // çene ucu
-  for (const sx of [-1, 1]) add(SPH, skin, sx * 0.05, -0.02, -0.06, head, 0.03, 0.026, 0.03); // elmacık
-  const nose = add(new THREE.ConeGeometry(0.014, 0.042, 10), skin, 0, -0.01, -0.1, head); nose.rotation.x = -Math.PI / 2 - 0.25;
-  add(SPH, skin, 0, -0.058, -0.083, head, 0.022, 0.006, 0.01);        // dudak
-  const white = stdMat({ color: 0xf4f4f0, roughness: 0.15 });
-  const iris = stdMat({ color: 0x2a4a63, roughness: 0.1 });
-  for (const sx of [-1, 1]) {
-    add(SPH, skin, sx * 0.086, -0.008, 0.005, head, 0.012, 0.026, 0.018);       // kulak
-    add(SPH, white, sx * 0.032, 0.012, -0.08, head, 0.014, 0.009, 0.008);
-    add(SPH, iris, sx * 0.032, 0.012, -0.087, head, 0.007, 0.007, 0.003);
-    const brow = add(new THREE.BoxGeometry(0.036, 0.008, 0.012), hairM, sx * 0.032, 0.032, -0.084, head); brow.rotation.z = sx * -0.15;
+  if (midtown) {
+    add(midtown.portrait(),stdMat({vertexColors:true,roughness:.82}),0,0,0,head);
+    for (const sx of [-1,1]) add(SPH,skin,sx*.075,-.008,.001,head,.011,.026,.014);
+  } else {
+    const hairM = stdMat({ color: 0x15100d, roughness: 0.4 });
+    add(SPH, skin, 0, 0.005, 0.008, head, 0.085, 0.108, 0.098);          // kafatası
+    add(SPH, skin, 0, -0.052, -0.02, head, 0.068, 0.052, 0.07);         // çene hattı
+    add(SPH, skin, 0, -0.088, -0.045, head, 0.035, 0.022, 0.03);        // çene ucu
+    for (const sx of [-1, 1]) add(SPH, skin, sx * 0.05, -0.02, -0.06, head, 0.03, 0.026, 0.03); // elmacık
+    const nose = add(new THREE.ConeGeometry(0.014, 0.042, 10), skin, 0, -0.01, -0.1, head); nose.rotation.x = -Math.PI / 2 - 0.25;
+    add(SPH, skin, 0, -0.058, -0.083, head, 0.022, 0.006, 0.01);        // dudak
+    const white = stdMat({ color: 0xf4f4f0, roughness: 0.15 });
+    const iris = stdMat({ color: 0x2a4a63, roughness: 0.1 });
+    for (const sx of [-1, 1]) {
+      add(SPH, skin, sx * 0.086, -0.008, 0.005, head, 0.012, 0.026, 0.018);       // kulak
+      add(SPH, white, sx * 0.032, 0.012, -0.08, head, 0.014, 0.009, 0.008);
+      add(SPH, iris, sx * 0.032, 0.012, -0.087, head, 0.007, 0.007, 0.003);
+      const brow = add(new THREE.BoxGeometry(0.036, 0.008, 0.012), hairM, sx * 0.032, 0.032, -0.084, head); brow.rotation.z = sx * -0.15;
+    }
+    add(SPH, hairM, 0, 0.04, 0.018, head, 0.09, 0.085, 0.1);             // saç
+    add(SPH, hairM, 0, 0.068, -0.03, head, 0.075, 0.035, 0.06);          // ön kabarıklık
+    const curl = add(new THREE.TorusGeometry(0.022, 0.009, 8, 14, Math.PI * 1.4), hairM, -0.018, 0.05, -0.088, head);
+    curl.rotation.set(0.2, 0, 0.9);
   }
-  add(SPH, hairM, 0, 0.04, 0.018, head, 0.09, 0.085, 0.1);             // saç
-  add(SPH, hairM, 0, 0.068, -0.03, head, 0.075, 0.035, 0.06);          // ön kabarıklık
-  const curl = add(new THREE.TorusGeometry(0.022, 0.009, 8, 14, Math.PI * 1.4), hairM, -0.018, 0.05, -0.088, head);
-  curl.rotation.set(0.2, 0, 0.9);
   // --- Kollar: omuz -> dirsek -> yumruk
   const arms = [], elbows = [];
   for (const sx of [-1, 1]) {
@@ -997,6 +1031,14 @@ function makeHero(colors = {}) {
     const fist = new THREE.Group(); fist.position.y = -0.265; el.add(fist);
     add(new THREE.CapsuleGeometry(0.036, 0.04, 6, 12), boot, 0, -0.01, -0.005, fist, 1.15, 1, 1);
     add(SPH, boot, sx * -0.02, 0.0, -0.03, fist, 0.018, 0.03, 0.016);                    // başparmak
+    if (midtown) {
+      add(new THREE.CylinderGeometry(.058,.05,.152,16),gold,0,-.123,0,el);
+      add(new THREE.CylinderGeometry(.06,.06,.015,16),boot,0,-.081,0,el);
+      const badge = add(new THREE.CylinderGeometry(.051,.051,.01,6),gold,sx*.066,-.083,0,sh);
+      badge.rotation.z = Math.PI/2;
+      const mark = add(boltGeo,capeMat,sx*.072,-.083,0,sh,.67,.67,.67);
+      mark.rotation.y = sx*Math.PI/2;
+    }
     arms.push(sh); elbows.push(el);
   }
   // --- Bacaklar: kalça -> diz -> çizme
@@ -1011,15 +1053,35 @@ function makeHero(colors = {}) {
     add(sculpt(0.27, [[0, 0.07], [0.15, 0.064], [1, 0.05]], [[0, 0.072], [0.2, 0.066], [1, 0.052]]), boot, 0, -0.17, 0, kn); // çizme konçu
     const foot = add(new THREE.CapsuleGeometry(0.046, 0.14, 6, 12), boot, 0, -0.45, -0.05, kn, 1.1, 0.75, 1);
     foot.rotation.x = Math.PI / 2;
+    if (midtown) {
+      add(new THREE.CylinderGeometry(.069,.07,.025,16),boot,0,-.186,0,kn);
+      add(new THREE.CylinderGeometry(.056,.054,.036,16),boot,0,-.395,0,kn);
+      const sole = add(new THREE.CapsuleGeometry(.046,.14,4,10),boot,0,-.481,-.05,kn,1.13,.94,.34);
+      sole.rotation.x = Math.PI/2;
+      add(SPH,suit,0,0,0,kn,.061,.063,.065);
+      add(SPH,boot,0,0,-.042,kn,.055,.064,.03);
+      add(new THREE.CylinderGeometry(.071,.069,.012,16),gold,0,-.20,0,kn);
+    }
     legs.push(hp); knees.push(kn);
   }
   // --- Pelerin
   const capeG = new THREE.Group(); capeG.position.set(0, TL - 0.08, 0.12); torso.add(capeG);
-  const capeGeo = new THREE.PlaneGeometry(0.62, 1.32, 12, 26);
+  const capeGeo = midtown ? new THREE.PlaneGeometry(.42, 1.32, 24, 21) : new THREE.PlaneGeometry(0.62, 1.32, 12, 26);
+  if (midtown) {
+    capeG.position.set(0,TL-.041,.094);
+    capeGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    capeGeo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+    capeGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,-.7,0),2);
+  }
   capeGeo.translate(0, -0.66, 0);
-  const base = capeGeo.attributes.position.array.slice();
+  const base = midtown ? null : capeGeo.attributes.position.array.slice();
   add(capeGeo, capeMat, 0, 0, 0, capeG);
-  for (const sx of [-1, 1]) add(SPH, gold, sx * 0.17, 0.0, -0.03, capeG, 0.03, 0.03, 0.015); // pelerin tokası
+  for (const sx of [-1, 1]) {
+    if (midtown) {
+      add(SPH,capeMat,sx*.149,-.019,-.061,capeG,.077,.032,.121);
+      add(SPH,gold,sx*.153,-.025,-.174,capeG,.03,.032,.012);
+    } else add(SPH, gold, sx * 0.17, 0.0, -0.03, capeG, 0.03, 0.03, 0.015);
+  }
   return { group, root, torso, head, arms, elbows, legs, knees, cape: capeG, capeGeo, capeBase: base };
 }
 
@@ -1039,6 +1101,19 @@ function poseHero(dt, speed, blend, t, h = hero, punch = punchAnim) {
   L(h.arms[0], 'z', -0.2 * (1 - blend) - 0.12 * blend);
   L(h.elbows[0], 'x', 0.3 * (1 - blend) + 0.1 * blend);
   // bacaklar: süzülürken biri hafif bükük, uçarken bitişik ve gergin
+  if (midtown) {
+    const hover = 1 - blend, breath = Math.sin(t*1.65);
+    L(h.legs[0], 'x', (.28 + breath*.055)*hover + .04*blend);
+    L(h.legs[1], 'x', -.09*hover);
+    L(h.knees[0], 'x', -(.46 + breath*.08)*hover - .12*blend);
+    L(h.knees[1], 'x', -.14*hover - .04*blend);
+    L(h.torso, 'x', -.075*hover);
+    L(h.torso, 'y', -.12*hover - .18*blend);
+    L(h.head, 'x', .085*hover + .94*blend);
+    L(h.head, 'y', (-.24+.16*Math.sin(t*.74))*hover + .18*blend);
+    midtown.animateCape(h,dt,speed,blend);
+    return;
+  }
   L(h.legs[0], 'x', -0.08 * (1 - blend) + 0.05 * blend);
   L(h.legs[1], 'x', 0.18 * (1 - blend) + 0.12 * blend);
   L(h.knees[0], 'x', 0.15 * (1 - blend) + 0.05 * blend);
@@ -1614,6 +1689,7 @@ function applyQuality(level) {
   if (level === qual.level && view === qual.view) return;
   const q = QUALITY[level], k = VIEW_MUL[view];
   qual.level = level; qual.view = view;
+  if (distantTraffic) distantTraffic.visible = level < 2;
   if (renderer.getPixelRatio() !== q.pr) { renderer.setPixelRatio(q.pr); renderer.setSize(innerWidth, innerHeight); }
   if (sun.shadow.mapSize.x !== q.shadow) {
     sun.shadow.mapSize.set(q.shadow, q.shadow);
@@ -1646,7 +1722,13 @@ function updateQuality(rawMs, dt) {
 // =====================================================================
 let imposters = null;
 const impScale = [];
+let showMidtownBlock, removeTank;
 function buildImposters() {
+  if (midtown) {
+    showMidtownBlock = midtown.skyline(scene, allB, S, H);
+    removeTank = midtown.waterTowers(scene, allB, H);
+    return;
+  }
   const mat = stdMat({ color: 0xffffff, roughness: 0.85 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
@@ -1783,6 +1865,7 @@ function buildLandmarkFar(i) {
 let impRoofs = null;
 const impRoof = [];
 function setImposter(i, visible) {
+  if (midtown) return showMidtownBlock(i, visible || (aerial && !touchedCells.has(allB[i].cellKey)));
   if (impRoof[i]) { impRoofs.setMatrixAt(impRoof[i].k, visible ? impRoof[i].m : _m.makeScale(0, 0, 0)); impRoofs.instanceMatrix.needsUpdate = true; }
   if (lmFar[i]) { lmFar[i].visible = visible; visible = false; }
   const b = allB[i].spec;
@@ -2067,17 +2150,27 @@ function makeInstanced(geo, mat, d) {
 const INT_R = 42;
 const touchedCells = new Set(), builtSet = new Set(), nearCells = new Set();
 const cellKeyOf = (b) => (b.lm === 'bridge' ? 'kopru' : Math.floor(b.cx / 120) + ',' + Math.floor(b.cz / 120));
+// Uçuşta, sağlam hücreler için cephe modeli yeterli. Hasarlı hücrelerin
+// parçaları her yükseklikte simülasyonun gönderdiği konumlarda kalır.
+let aerial = false, damageCount = 0;
 function updateInteriorVis() {
+  const far = !!midtown && camera.position.y > (aerial ? 445 : 515);
+  if (far !== aerial || (far && damageCount !== touchedCells.size)) {
+    aerial = far;
+    damageCount = touchedCells.size;
+    for (const i of builtSet) setImposter(i, false);
+  }
   nearCells.clear();
   const cx = camera.position.x, cz = camera.position.z;
-  for (const i of builtSet) {
+  if (!aerial) for (const i of builtSet) {
     const B = allB[i], b = B.spec;
     const dx = Math.max(b.x0 - cx, cx - (b.x0 + b.nx * S), 0), dz = Math.max(b.z0 - cz, cz - (b.z0 + b.nz * S), 0);
     if (dx * dx + dz * dz < INT_R * INT_R) nearCells.add(B.cellKey);
   }
   for (const id in staticMeshes) {
     const m = staticMeshes[id];
-    if (m.userData.interior) m.visible = nearCells.has(m.userData.cell) || touchedCells.has(m.userData.cell);
+    const {cell, interior} = m.userData;
+    m.visible = touchedCells.has(cell) || (!aerial && (!interior || nearCells.has(cell)));
   }
 }
 function addStaticMesh(d) {
@@ -2184,6 +2277,7 @@ function onInit(m) {
     } else if (info.role === 'prop') {
       d.count = m.propCounts[info.ptype];
       meshById[d.id] = makePropView(d, ...PROP_RENDER[info.ptype]);
+      if (midtown && info.ptype === 'palm') midtown.bryantPark(scene, CITY, PROP_RENDER.palm, meshById[d.id]);
       continue;
     } else {
       mesh = makeInstanced(...civR[info.role], d);
@@ -2243,6 +2337,7 @@ function onInit(m) {
   if (settings.civilians) worker.postMessage({ t: 'set', civilians: true });
   applyQuality(settings.autoQuality ? 1 : settings.quality);
   wireSettings();
+  outlook?.refreshLight(renderer, SUN_DIR, performance.now());
   warmUpShaders();
   document.getElementById('loading').remove();
   simReady = true;
@@ -2285,7 +2380,11 @@ function applyState(m) {
     obj.matrix.fromArray(m.mp, i + 1);
     obj.matrixWorldNeedsUpdate = true;
   }
-  for (const i of m.touched) { allB[i].touched = true; touchedCells.add(allB[i].cellKey); }
+  for (const i of m.touched) {
+    if (midtown) { removeTank(i); showMidtownBlock(i,false,true); }
+    allB[i].touched = true;
+    touchedCells.add(allB[i].cellKey);
+  }
   for (let i = 0; i < m.bc.length; i += 2) { setImposter(m.bc[i], !m.bc[i + 1]); builtCount += m.bc[i + 1] ? 1 : -1; if (m.bc[i + 1]) builtSet.add(m.bc[i]); else builtSet.delete(m.bc[i]); }
   for (let i = 0; i < m.hw.length; i += 2) { const sm = meshById[m.hw[i]]; if (sm) sm.count = m.hw[i + 1]; }
   const P = m.parts;
@@ -2940,7 +3039,7 @@ function updateCameraView(dt) {
   const s = shake * shake * 0.6;
   camera.position.add(new THREE.Vector3(rnd(s / 2), rnd(s / 2), rnd(s / 2)));
   camera.lookAt(pRender.clone().addScaledVector(f, 12).add(new THREE.Vector3(0, 1.2, 0)));
-  camera.fov += (70 + Math.min(vel.length() * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
+  camera.fov += ((midtown && camMode === 'third' ? 56 : 70) + Math.min(vel.length() * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
   camera.updateProjectionMatrix();
   sun.position.copy(pRender).addScaledVector(SUN_DIR, 350);
   sun.target.position.copy(pRender);
@@ -3023,9 +3122,14 @@ function frame(now) {
     pollPad(dt);
     sendInput();
   }
+  if (outlook && simReady) {
+    outlook.atmosphere(camera, scene.fog, qual.level, VIEW_MUL[qual.view]);
+    outlook.refreshLight(renderer, SUN_DIR, now);
+    sun.shadow.intensity = 1 - THREE.MathUtils.smoothstep(camera.position.y,365,485);
+  }
   qual.frameN = (qual.frameN || 0) + 1;
   renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = qual.shEvery <= 1 || qual.frameN % qual.shEvery === 0;
+  renderer.shadowMap.needsUpdate = sun.shadow.intensity > 0 && (qual.shEvery <= 1 || qual.frameN % qual.shEvery === 0);
   const tR = performance.now();
   renderer.render(scene, camera);
   const rMs = performance.now() - tR;

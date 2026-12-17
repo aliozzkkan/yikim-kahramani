@@ -1,0 +1,806 @@
+// Manhattan'ın gerçekçi görünümü. Bu modül sadece çizim verileri üretir.
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
+
+const loader = new THREE.TextureLoader();
+function texture(file) {
+  const t = loader.load(new URL('./assets/' + file, import.meta.url).href);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const sky = texture('midtown-sky.jpg');
+sky.wrapS = THREE.MirroredRepeatWrapping;
+const atlas = texture('midtown-facades.jpg');
+atlas.anisotropy = 2;
+const roofs = texture('midtown-roofs.jpg');
+const roofGLSL = `
+  uniform sampler2D roofs;
+  vec3 roof(vec2 uv, float id) {
+    vec2 offset = vec2(mod(id,2.),floor(id*.5))*.5;
+    return texture2D(roofs,offset+.006+uv*.488).rgb;
+  }`;
+const roofID = 'floor(4.*fract(dot(instanceMatrix[3].xz,vec2(.2317,.4132))))';
+
+
+// Uzak ışık için gökdelenlerin basit geometrisini güneş doğrultusunda
+// zemine izdüşürürüz. Kırmızı kanalda o ışın üzerindeki en yüksek nokta var.
+// Enkaz bu geçişe girmez. Yakın gölgeler normal Three.js gölge haritasından gelir.
+const casters = new THREE.Scene();
+const sunCamera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const slope = new THREE.Vector2();
+const distantShadow = new THREE.WebGLRenderTarget(2048,2048,{
+  format:THREE.RedFormat, type:THREE.UnsignedByteType, generateMipmaps:false
+});
+const heightMaterial = new THREE.ShaderMaterial({
+  uniforms: { slope:{value:slope} },
+  vertexShader:`
+    uniform vec2 slope;
+    varying float height;
+    void main(){
+      vec3 p = (instanceMatrix*vec4(position,1.)).xyz;
+      height = p.y/520.;
+      gl_Position = vec4((p.xz - p.y*slope)/2940., 1.-2.*height, 1.);
+    }`,
+  fragmentShader:`
+    varying float height;
+    void main(){ gl_FragColor = vec4(height,0.,0.,1.); }`
+});
+let dirty = true, refreshAfter = 0, pendingProbe;
+function castDistrict(mesh, independent = false) {
+  const proxy = new THREE.InstancedMesh(mesh.geometry, heightMaterial, mesh.count);
+  if (independent) proxy.instanceMatrix.copy(mesh.instanceMatrix);
+  else proxy.instanceMatrix = mesh.instanceMatrix;
+  proxy.frustumCulled = false;
+  casters.add(proxy);
+  dirty = true;
+  return proxy;
+}
+
+export function refreshLight(renderer, sun, time) {
+  wind.value = time*.00019;
+  // Yavaş bağlantıda da ilk yansımayı cephe dokusu hazır olunca al.
+  if (pendingProbe && atlas.image) {
+    captureCity(renderer,pendingProbe);
+    pendingProbe = null;
+  }
+  if (!dirty || time < refreshAfter) return;
+  slope.set(sun.x/sun.y,sun.z/sun.y);
+  const dest = renderer.getRenderTarget();
+  renderer.setRenderTarget(distantShadow);
+  renderer.render(casters,sunCamera);
+  renderer.setRenderTarget(dest);
+  dirty = false;
+  refreshAfter = time + 450;
+}
+
+// Sabit gölgeyi, hareketli gölge alanının dışında kademeli olarak uygula.
+export function shade(mat, coast = false) {
+  const compile = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + '|city-shadow' + coast;
+  mat.onBeforeCompile = (sh,render) => {
+    compile.call(mat,sh,render);
+    if (coast) {
+      sh.uniforms.shore = {value:chart};
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D shore;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          vec3 coast = texture2D(shore,cityPt.xz*vec2(1.,-1.)/18432.+.5).rgb;
+          if (coast.b-coast.r > .06) discard;`);
+    }
+    sh.uniforms.cityDepth = {value:distantShadow.texture};
+    sh.uniforms.slope = {value:slope};
+    sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 cityPt;')
+      .replace('#include <project_vertex>',`#include <project_vertex>
+        cityPt = cameraPosition + mvPosition.xyz*mat3(viewMatrix);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>',`#include <common>
+        varying vec3 cityPt;
+        uniform sampler2D cityDepth;
+        uniform vec2 slope;`)
+      .replace('#include <opaque_fragment>',`
+        vec2 coord = (cityPt.xz-cityPt.y*slope)/5880.+.5;
+        float gap = texture2D(cityDepth,coord).r*520. - cityPt.y;
+        float cover = smoothstep(3.,8.,gap) * smoothstep(76.,146.,length(cityPt-cameraPosition));
+        cover *= 1.-smoothstep(.42,.5,max(abs(coord.x-.5),abs(coord.y-.5)));
+        outgoingLight *= mix(vec3(1.),vec3(.36,.46,.66),cover);
+        #include <opaque_fragment>`);
+  };
+  return mat;
+}
+
+// Sınırın ötesindeki yüzey, gökyüzü ile aynı çizimde ve ışının zeminle
+// kesiştiği konumda örneklenir. Kameranın kesme düzlemi burada boşluk açamaz.
+const chart = texture('nyc-shore.jpg');
+chart.wrapS = chart.wrapT = THREE.MirroredRepeatWrapping;
+const districtData = fetch(new URL('./assets/nyc-blocks.bin', import.meta.url))
+  .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+const haze = new THREE.Color(0xaac3e0);
+const range = new THREE.Vector2();
+
+const wind = {value:0};
+export function afternoon(sun, toon) {
+  if (toon) haze.set(0xf3e3c6);
+  // İki farklı ölçekte aynı küçük gürültü dokusunu kaydırarak rüzgâr izi ver.
+  const noise = new Uint8Array(128*128);
+  for(let i=0;i<noise.length;i++) noise[i] = Math.random()*256;
+  const waves = new THREE.DataTexture(noise,128,128,THREE.RedFormat);
+  waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+  waves.minFilter = THREE.LinearMipmapLinearFilter;
+  waves.magFilter = THREE.LinearFilter;
+  waves.generateMipmaps = true;
+  waves.needsUpdate = true;
+  const m = new THREE.ShaderMaterial({
+    defines: toon ? { STYLED:1 } : {},
+    uniforms: { wind, waves:{value:waves}, clouds: { value: sky }, sun: { value: sun }, chart: { value: chart },
+      mist: { value: haze }, limits: { value: range } },
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: `
+      varying vec3 ray;
+      void main() {
+        ray = position;
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww;
+      }`,
+    fragmentShader: `
+      varying vec3 ray;
+      uniform sampler2D clouds, chart, waves;
+      uniform float wind;
+      uniform vec3 sun, mist;
+      uniform vec2 limits;
+      void main() {
+        vec3 d = normalize(ray);
+        float u = atan(d.x, d.z)/3.14159265+.4;
+        float s = max(0.,dot(sun,d));
+        vec3 c;
+        if (d.y >= 0.) {
+          #ifdef STYLED
+          c = mix(mist,vec3(.159,.347,.687),pow(smoothstep(0.,.75,d.y),.7));
+          float band = sin(d.x*9.+d.z*4.)*.5+.5;
+          c = mix(c,vec3(1.,.97,.92),smoothstep(.08,.16,d.y)*(1.-smoothstep(.16,.3,d.y))*smoothstep(.75,.95,band)*.35);
+          c += vec3(1.,.86,.6)*(.35*pow(s,24.)+1.2*pow(s,900.));
+          #else
+          c = texture2D(clouds, vec2(u, d.y*.95)).rgb;
+          c = mix(c,vec3(.035,.125,.39),smoothstep(.68,1.,d.y));
+          c = mix(mist,c,smoothstep(0.,.13,d.y));
+          c += smoothstep(0.,.085,d.y)*vec3(1.,.7,.42)*(.38*pow(s,10.)+1.12*pow(s,290.)+3.*smoothstep(.99987,.99999,s));
+          #endif
+        } else {
+          float distanceToGround = max(cameraPosition.y,.1)/max(.00001,-d.y);
+          vec2 p = cameraPosition.xz + d.xz * distanceToGround;
+          float edge = max(abs(p.x),abs(p.y));
+          // Dünya dokusunun ötesindeki ışınlar son iki kilometrede ufka yaklaşır.
+          if(edge>7100.) p *= (9100.-2000.*exp((7100.-edge)/2000.))/edge;
+          vec2 coord = p*vec2(1.,-1.)/18432. + .5;
+          vec3 land = texture2D(chart,coord).rgb;
+          float water = smoothstep(.018,.076,land.b-land.r);
+          float chop = texture2D(waves,p*vec2(.00088,.0033)+vec2(0.,wind*.03)).r-.5;
+          float swell = texture2D(waves,p*vec2(.000104,.00026)+vec2(wind*.006,0.)).r-.5;
+          float rough = chop*.092+swell*.046;
+          vec3 reflected = texture2D(clouds,vec2(u+rough*.32,.031-d.y*.68+rough)).rgb;
+          float glint = clamp(dot(d*vec3(1.,-1.,1.),sun)+rough*.5,0.,1.);
+          vec3 river = vec3(.012,.054,.072)*(1.+chop*.46+swell*.33);
+          river += reflected*(.046+.27*pow(1.+d.y,4.));
+          river += vec3(1.,.67,.34)*(pow(glint,65.)*.27+pow(glint,440.)*1.24);
+          c = mix(land*vec3(.68,.74,.87),river,water);
+          float depth = -dot(d,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])) * distanceToGround;
+          float fog = max(smoothstep(limits.x,limits.y,depth),smoothstep(7300.,13800.,edge));
+          // Three.js sisi ekran renklerinde karıştırır, zemini de aynı aralıkta tut.
+          c = pow(mix(sqrt(max(c,vec3(0.))),sqrt(mist),fog),vec3(2.));
+        }
+        gl_FragColor = vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), m);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 10;
+  return mesh;
+}
+
+// Görüş mesafesi yalnızca çizimi etkiler. Fizik ve ayrıntılı bina yarıçapı sabit.
+export function atmosphere(camera, fog, quality, view) {
+  const h = Math.max(0,camera.position.y);
+  const span = [3600,3040,2460,1980][quality] * view;
+  const reach = span + Math.min(h,1800)*3.0 + Math.max(0,h-1800)*1.97;
+  fog.near = range.x = 110 + .47*h;
+  fog.far = range.y = reach;
+  fog.color.copy(haze);
+  const near = .1 + .68*THREE.MathUtils.smoothstep(h,320,960);
+  if (Math.abs(camera.far-reach-80)>8 || Math.abs(camera.near-near)>.005) {
+    camera.near = near;
+    camera.far = reach+80;
+    camera.updateProjectionMatrix();
+  }
+}
+
+// Sadece manzara için, bölge başına tek geometri ve tek çağrı.
+// Sabit 8 baytlık kayıtta x,z (int16), genişlik, derinlik, yarı yükseklik ve renk.
+export async function districts(scene) {
+  const data = await districtData;
+  if (!data) return;
+  const table = new DataView(data), groups = new Map();
+  for (let i=0;i<data.byteLength;i+=8) {
+    const x = table.getInt16(i,true), z = table.getInt16(i+2,true);
+    const id = Math.floor(x/1800)*32+Math.floor(z/1800);
+    if (!groups.has(id)) groups.set(id,[]);
+    groups.get(id).push(i);
+  }
+  const geo = new THREE.BoxGeometry().translate(0,.5,0);
+  const m = new THREE.Matrix4();
+  const palette = [0xcebfb1,0xb99d97,0xc9c6c1,0xd4bdba,0xe4e1d7,0xb5bac4,0xcfb9af,0x95a4b7].map(n=>new THREE.Color(n));
+  const mat = new THREE.MeshLambertMaterial();
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.mapCity = {value:atlas};
+    sh.uniforms.roofs = {value:roofs};
+    const vary = 'varying vec3 vFlat; varying float vKind;';
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n'+vary)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        float h = instanceMatrix[1].y;
+        vKind = ${roofID};
+        vFlat = vec3(normal.y>.5 ? uv : uv*vec2(abs(normal.x)>.5?instanceMatrix[2].z:instanceMatrix[0].x,h),normal.y);
+        if(normal.y<.5 && h>103.) vKind=4.;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n'+vary+roofGLSL+' uniform sampler2D mapCity;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        if(vFlat.z>.5) {
+          diffuseColor.rgb = roof(vFlat.xy,vKind)*.83;
+        } else {
+          vec2 uv = vFlat.xy/vec2(17.,12.8);
+          vec2 origin = vec2(vKind<1.5 ? .505 : .005,.575);
+          if(vKind>3.5) { origin=vec2(.006,.103); uv.x*=1.65; }
+          vec3 wall = textureGrad(mapCity,origin+fract(uv)*vec2(.49,.39),dFdx(uv)*.44,dFdy(uv)*.44).rgb;
+          diffuseColor.rgb *= (.022+wall*1.3)*mix(.56,1.,smoothstep(0.,47.,vFlat.y));
+        }`);
+  };
+  shade(mat);
+  for (const indices of groups.values()) {
+    const mesh = new THREE.InstancedMesh(geo,mat,indices.length);
+    indices.forEach((i,n) => {
+      const y = table.getUint8(i+6)*2;
+      const w = table.getUint8(i+4), d = table.getUint8(i+5);
+      mesh.setMatrixAt(n,m.makeScale(w,y,d).setPosition(table.getInt16(i,true),0,table.getInt16(i+2,true)));
+      mesh.setColorAt(n,palette[y>105 ? 7 : table.getUint8(i+7)%7]);
+    });
+    mesh.computeBoundingSphere();
+    if (Math.hypot(mesh.boundingSphere.center.x,mesh.boundingSphere.center.z)<4600) castDistrict(mesh);
+    scene.add(mesh);
+  }
+}
+
+// Bryant Park üzerinden bir kez alınan altı görünüm. Her pencerede bakış
+// yönüne göre aynı küpün farklı bir noktası okunur. Kare başına ek kamera yok.
+const reflections = new THREE.WebGLCubeRenderTarget(256,{
+  generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter
+});
+function captureCity(renderer, mesh) {
+  const scene = new THREE.Scene();
+  const probe = new THREE.CubeCamera(.5,1450,reflections);
+  probe.position.set(-25,54,33);
+  const mat = new THREE.MeshBasicMaterial();
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.walls = {value:atlas};
+    const vary = 'varying vec2 bay;';
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n'+vary)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        bay = uv * vec2(abs(normal.x)>.5?instanceMatrix[2].z:instanceMatrix[0].x,instanceMatrix[1].y)/vec2(16.,12.8);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n'+vary+' uniform sampler2D walls;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb *= .024 + textureGrad(walls,vec2(.006,.575)+fract(bay)*.41,dFdx(bay)*.41,dFdy(bay)*.41).rgb;`);
+  };
+  const previous = mesh.material, parent = mesh.parent;
+  const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+  renderer.setClearColor(0,0);
+  mesh.material = mat;
+  scene.add(mesh);
+  probe.update(renderer,scene);
+  parent.add(mesh);
+  mesh.material = previous;
+  renderer.setClearColor(clear,alpha);
+  mat.dispose();
+}
+
+// Dört cephe kesiti. Pencere dizisinin kesilmediği satırlar seçilir.
+// textureGrad, tekrar sınırlarında yanlış mip seviyesi seçilip çizgi oluşmasını önler.
+const facadeGLSL = `
+  uniform sampler2D atlas, clouds;
+  uniform samplerCube skylineEnv;
+  vec3 facade(vec2 p, float kind, vec3 sight, float height) {
+    vec4 tile = vec4(.005,.575,.492,.420);
+    vec2 period = vec2(16.,12.8);
+    if (kind > 2.5) tile = vec4(.504,.130,.493,.375);
+    else if (kind > 1.5) {
+      tile = vec4(.002,.106,.183,.385);
+      period = vec2(6.,12.8);
+    } else if (kind > .5) tile = vec4(.505,.570,.492,.426);
+    vec2 q = p / period;
+    vec3 base = textureGrad(atlas, tile.xy + fract(q)*tile.zw, dFdx(q)*tile.zw, dFdy(q)*tile.zw).rgb;
+    if (kind > 1.5 && kind < 2.5) {
+      vec3 face = normalize(cross(dFdx(sight),dFdy(sight)));
+      vec3 ray = normalize(sight);
+      vec3 r = reflect(ray,face);
+      float fresnel = pow(1.-min(abs(dot(ray,face)),1.),3.);
+      vec3 cloud = texture2D(clouds,vec2(atan(r.x,r.z)/3.14159265+.4,clamp(r.y*.87,.012,.94))).rgb;
+      vec4 city = textureCube(skylineEnv,r+vec3(0.,(height-54.)*.004,0.));
+      vec3 reflection = cloud*(1.-city.a)+city.rgb*1.46;
+      float flare = pow(max(0.,dot(r,vec3(-.524,.407,-.748))),135.);
+      // Kat ve ofis düzeyinde farklı panjurlar, yüksekliğe göre açılan yansımalar.
+      vec2 cell = floor(p/vec2(2.,3.2));
+      float blind = fract(dot(cell,vec2(.1289,.2393)) + .069*floor(cell.y*.5)*cell.x);
+      base = mix(base,vec3(dot(base,vec3(.27,.64,.09))),.31);
+      float glass = smoothstep(.018,.16,base.g);
+      base *= (.41 + reflection*.79) * (.75 + blind*.32);
+      base += glass*((.18+.36*fresnel)*reflection*vec3(.66,.85,1.07) + vec3(1.2,.71,.32)*flare);
+      if (blind>.97) base += vec3(.31,.14,.025);
+    }
+    return base;
+  }`;
+
+function facadeMaterial() {
+  const mat = new THREE.MeshLambertMaterial();
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.atlas = { value: atlas };
+    sh.uniforms.clouds = { value: sky };
+    sh.uniforms.skylineEnv = { value: reflections.texture };
+    sh.uniforms.roofs = {value:roofs};
+    const vary = 'varying vec3 vCity; varying vec3 vBay; varying float vStyle;';
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float style; ' + vary)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vCity = (instanceMatrix * vec4(position,1.)).xyz;
+        vec3 size = vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
+        vBay = vec3(uv * vec2(abs(normal.x)>.5 ? size.z : size.x, size.y), normal.y);
+        vBay.x += 2.*floor(mod(instanceMatrix[3].x + instanceMatrix[3].z,7.));
+        vStyle = style;
+        if(normal.y>.5 && style<3.5) vBay = vec3(uv,1.+${roofID});`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + vary + roofGLSL + facadeGLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vStyle < 3.5) {
+          if (abs(vBay.z) < .5) {
+            vec3 wall = facade(vBay.xy,vStyle,vCity-cameraPosition,vCity.y);
+            if (vStyle>1.5 && vStyle<2.5) totalEmissiveRadiance += wall*.215;
+            diffuseColor.rgb *= wall * mix(.63,1.15,smoothstep(0.,90.,vCity.y));
+          } else {
+            diffuseColor.rgb = roof(vBay.xy,max(0.,vBay.z-1.))*.86;
+          }
+        }`);
+  };
+  return shade(mat);
+}
+
+// Kat planı sadece değiştiği yükseklikte bölünür. Tüm şehir, antenler dahil tek çizim.
+export function skyline(scene, buildings, pitch, floor) {
+  const boxes = [], first = [];
+  const stone = new THREE.Color(0xccc2ae), silver = new THREE.Color(0xb9c0c9), grey = new THREE.Color(0x797978);
+  buildings.forEach(({spec:b, colors}, i) => {
+    first.push(boxes.length);
+    const kind = b.facade === 'curtain' ? 2 : b.facade === 'brick' ? 1 : b.facade === 'deco' ? 3 : 0;
+    const tint = (kind === 2 ? colors.glass : kind === 1 ? colors.brick : colors.wall).clone();
+    tint.lerp(new THREE.Color(0xffffff), kind === 1 ? .62 : .48);
+    if (kind === 1) tint.multiplyScalar(1.42);
+    if (kind === 2) tint.multiply(new THREE.Color().setRGB(.69+.43*(i%4)/3,.9,.84+.27*(i%3)/2));
+    tint.multiplyScalar(.83+(i%11)*.036);
+    const cx = b.x0 + b.nx * pitch / 2, cz = b.z0 + b.nz * pitch / 2;
+    for (let lo = 0, hi; lo < b.ny; lo = hi) {
+      const a = b.foot[lo];
+      hi = lo + 1;
+      while (hi < b.ny && a.every((v,j) => b.foot[hi][j] === v)) hi++;
+      boxes.push([b.x0 + (a[0]+a[1])*pitch/2, lo*floor, b.z0 + (a[2]+a[3])*pitch/2,
+        (a[1]-a[0])*pitch, (hi-lo)*floor, (a[3]-a[2])*pitch, kind, tint]);
+    }
+    let y = b.ny * floor;
+    function cap(w,h,d,color = silver) {
+      boxes.push([cx, y, cz, w, h, d, 4, color]);
+      y += h;
+    }
+    if (b.lm === 'empire') {
+      cap(18,8,14,stone); cap(12,5,10,stone); cap(7,5,7);
+      cap(4,12,4); cap(2,19,2); cap(1,21,1);
+    } else if (b.lm === 'chrysler') {
+      for (let k=0; k<7; k++) cap(23-k*3,3.5,23-k*3);
+      cap(1.6,29,1.6); cap(.7,8,.7);
+    } else if (b.lm === 'spire') {
+      cap(4,4,4); cap(2.2,3,2.2); cap(1.1,42,1.1); cap(.45,18,.45);
+    } else if (b.ny >= 5 && Math.min(b.nx,b.nz) >= 4 && !hasTank(b,i)) {
+      cap(5 + i%4, 2 + i%3, 5, grey);
+      if (b.ny > 25 && i%3 === 0) cap(.55,12,.55);
+    }
+  });
+  first.push(boxes.length);
+  const geo = new THREE.BoxGeometry().translate(0,.5,0);
+  const mesh = new THREE.InstancedMesh(geo, facadeMaterial(), boxes.length);
+  const styles = new Float32Array(boxes.length);
+  geo.setAttribute('style',new THREE.InstancedBufferAttribute(styles,1));
+  const mat = new THREE.Matrix4();
+  boxes.forEach(([x,y,z,w,h,d,kind,color],j) => {
+    mesh.setMatrixAt(j,mat.makeScale(w,h,d).setPosition(x,y,z));
+    mesh.setColorAt(j,color);
+    styles[j] = kind;
+  });
+  mesh.frustumCulled = false;
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+  pendingProbe = castDistrict(mesh,true);
+  const shadow = pendingProbe.instanceMatrix;
+  const matrix = mesh.instanceMatrix, saved = matrix.array.slice();
+  return (i,visible,damaged=false) => {
+    const a = first[i]*16, b = first[i+1]*16;
+    if (damaged) {
+      shadow.array.fill(0,a,b);
+      shadow.addUpdateRange(a,b-a);
+      shadow.needsUpdate = true;
+      dirty = true;
+      return;
+    }
+    if (visible) matrix.array.set(saved.subarray(a,b),a);
+    else matrix.array.fill(0,a,b);
+    matrix.addUpdateRange(a,b-a);
+    matrix.needsUpdate = true;
+  };
+}
+
+// Çöken panellerin üzerinde desen kaymaması için özgün konum ve yerel UV kullanılır.
+// Çatı ekipmanı ve ekranları mevcut parça ölçülerinden ayırt ediyoruz.
+export function finishPanels(materials) {
+  const glass = new THREE.MeshBasicMaterial({transparent:true, opacity:.94});
+  glass.onBeforeCompile = sh => {
+    sh.uniforms.clouds = { value: sky };
+    sh.uniforms.skylineEnv = { value: reflections.texture };
+    sh.uniforms.atlas = { value: atlas };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 c = chunkRestM()[3].xyz;
+        pane = vec3(position.xy + .5, fract(dot(floor(c),vec3(.31,.57,.17))));
+        sight = (instanceMatrix * vec4(position,1.)).xyz - cameraPosition;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;'+facadeGLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 uv = pane.xy;
+        vec2 p = (vec2(floor(pane.z*4.)*2.,floor(pane.z*5.)) + uv) * vec2(4.,3.2);
+        vec3 windowColor = facade(p,2.,sight,max(0.,sight.y+cameraPosition.y));
+        vec2 edge = min(uv,1.-uv);
+        float frame = smoothstep(.01,.045,min(edge.x,edge.y));
+        diffuseColor.rgb = mix(vec3(.034,.039,.044), windowColor*(.35+pane.z*.48) + .055*diffuseColor.rgb,frame);
+        if (pane.z > .93) diffuseColor.rgb += frame*vec3(.55,.245,.064);`);
+  };
+  materials.glass = glass;
+
+  // Desen düşen parçayla birlikte hareket eder. İç döşemelere uygulanmaz.
+  const slab = materials.slab, previous = slab.onBeforeCompile;
+  slab.onBeforeCompile = (sh,r) => {
+    previous.call(slab,sh,r);
+    sh.uniforms.roofs = {value:roofs};
+    const vary = 'varying vec3 deck;';
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n'+vary)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        deck = (chunkRestM()*vec4(position,1.)).xyz;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n'+vary+roofGLSL)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        if(bn.y>max(bn.x,bn.z) && vBP.y>0.) {
+          float id = floor(4.*fract(floor(deck.y)*.3719));
+          vec2 st = 1.-abs(mod(deck.xz/28.,2.)-1.);
+          diffuseColor.rgb = mix(diffuseColor.rgb,roof(st,id),.89);
+        }`);
+  };
+  slab.customProgramCacheKey = () => 'midtown-roofs';
+
+  const poster = screenTexture();
+  for (const kind of ['metal','deco']) {
+    const m = materials[kind], screen = kind === 'deco';
+    m.customProgramCacheKey = () => 'midtown-' + kind;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.posters = { value: poster };
+      const vary = 'varying vec3 vPart; varying vec2 vPanel;';
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n'+vary)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          mat4 rest = chunkRestM();
+          float w = length(rest[0].xyz), h = length(rest[1].xyz), d = length(rest[2].xyz);
+          vPart = position+.5;
+          vPanel = vec2(${screen ? 'w > 4. && h > 3. && d < .2' : 'w > 1.39 && w < 2.41 && h > .89 && h < 1.51 && d > 1.09 && d < 1.71'} ? 1. : 0.,rest[3].y + position.y*h);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n'+vary+' uniform sampler2D posters;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'+ (screen ? `
+          if(vPanel.x>.5) {
+            float id = floor(fract(dot(diffuseColor.rgb,vec3(1.38,2.41,4.39)))*6.);
+            vec2 uv = vec2(vPart.z < .5 ? 1.-vPart.x : vPart.x,(vPanel.y-3.2)/9.6);
+            totalEmissiveRadiance = texture2D(posters,vec2((id+clamp(uv.x,.01,.99))/6.,uv.y)).rgb*1.5;
+            diffuseColor.rgb = vec3(.015);
+          }` : `
+          if(vPanel.x>.5) {
+            vec2 r = vPart.xz-.5;
+            r.x = abs(r.x)-.235;
+            float fan = 1.-smoothstep(.175,.207,length(r*vec2(1.,.72)));
+            float vent = .52 + .21*smoothstep(.2,.55,fract(vPart.y*7.));
+            diffuseColor.rgb *= vPart.y > .999 ? 1.07-.83*fan : vent;
+          }`));
+    };
+  }
+}
+
+function screenTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 6*192; canvas.height = 448;
+  const ctx = canvas.getContext('2d');
+  const designs = [
+    ['#291824','#d88647','SOL'], ['#132335','#4390aa','TIDE'], ['#1d2029','#aa2744','NY'],
+    ['#292434','#b29264','JAZZ'], ['#1a3342','#619d8b','VIA'], ['#322742','#895380','MUSE'],
+  ];
+  designs.forEach(([base,light,label],i) => {
+    ctx.save();
+    ctx.translate(i*192,0);
+    ctx.beginPath(); ctx.rect(0,0,192,448); ctx.clip();
+    const g = ctx.createLinearGradient(0,0,120,388);
+    g.addColorStop(0,light); g.addColorStop(1,base);
+    ctx.fillStyle = g; ctx.fillRect(0,0,192,448);
+    ctx.strokeStyle = '#ffecd482'; ctx.lineWidth = 2;
+    for (let j=0;j<24;j++) {
+      ctx.beginPath();
+      ctx.ellipse(96,157,40+j*2,117,j*.05+i,0,Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fff9ee'; ctx.textAlign = 'center';
+    ctx.font = 'bold 54px Helvetica, sans-serif'; ctx.fillText(label,96,354,166);
+    ctx.font = '14px Helvetica, sans-serif'; ctx.fillText('N E W   Y O R K',96,390);
+    ctx.restore();
+  });
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Sabit, tek bir toplu çizim. Hasar alan binanın deposu da aynı karede silinir.
+function hasTank(b,i) {
+  return !b.lm && b.ny>=5 && b.ny<22 && b.nx>=4 && b.nz>=4 && i%7===0;
+}
+export function waterTowers(scene, buildings, floor) {
+  const parts = [];
+  const add = (g,c) => {
+    const color = new THREE.Color(c), count = g.attributes.position.count;
+    const a = new Float32Array(count*3);
+    for (let j=0;j<count;j++) color.toArray(a,j*3);
+    g.setAttribute('color', new THREE.BufferAttribute(a,3));
+    parts.push(g);
+  };
+  for (const x of [-1.45,1.45]) for (const z of [-1.45,1.45])
+    add(new THREE.BoxGeometry(.22,3.3,.22).translate(x,1.65,z),0x353238);
+  add(new THREE.CylinderGeometry(2.28,2.28,4.6,14).translate(0,5.5,0),0x916849);
+  for(let y=3.3; y<7.9; y+=1.1)
+    add(new THREE.CylinderGeometry(2.33,2.33,.095,14,1,true).translate(0,y,0),0x3e3937);
+  add(new THREE.ConeGeometry(2.55,1.4,14).translate(0,8.5,0),0x71685d);
+  const geo = mergeGeometries(parts);
+  const eligible = buildings.map(({spec:b},i) => hasTank(b,i));
+  const mesh = new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({vertexColors:true}),eligible.filter(Boolean).length);
+  const ids = new Map(), m = new THREE.Matrix4();
+  buildings.forEach(({cx,cz,spec:b},i) => {
+    if (!eligible[i]) return;
+    const scale = .78+(i%11)*.032;
+    mesh.setMatrixAt(ids.size,m.makeScale(scale,scale,scale).setPosition(cx,b.ny*floor,cz));
+    ids.set(i,ids.size);
+  });
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return i => {
+    if (!ids.has(i)) return;
+    const j = ids.get(i);
+    mesh.setMatrixAt(j,m.makeScale(0,0,0));
+    mesh.instanceMatrix.addUpdateRange(j*16,16);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
+
+// Çapraz yaprak düzlemleri, üstten uçuş için eğimli bir taç.
+export function elm() {
+  const trunk = new THREE.PlaneGeometry(9,10.5).translate(0,5.25,0);
+  const crown = new THREE.PlaneGeometry(8.2,8);
+  const uv = crown.attributes.uv;
+  for (let i=0; i<uv.count; i++) uv.setY(i,.21+.79*uv.getY(i));
+  crown.rotateX(-1.22).translate(0,7,0);
+  const tree = mergeGeometries([trunk,trunk.clone().rotateY(Math.PI/2),crown]);
+  const mat = new THREE.MeshLambertMaterial({ map:texture('midtown-elm.png'), side:THREE.DoubleSide, alphaTest:.46 });
+  return [tree,shade(mat)];
+}
+
+// Sokak nesnesi havuzu dolduğunda park ağaçları dışarıda kalabiliyor.
+// Yalnızca eksik olanları, mevcut ağaçlarla çakışmadan görsel olarak tamamla.
+export function bryantPark(scene, city, [geo,mat], source) {
+  const points = [], m = source.instanceMatrix.array;
+  for(let i=0; i<source.count; i++) {
+    const x = m[16*i+12], z = m[16*i+14];
+    if (x>-125 && x<65 && z>-30 && z<120) points.push([x,z]);
+  }
+  const n = points.length;
+  for (const [x,z] of city.trees) {
+    if (x < -114 || x > 56 || z < -22 || z > 114) continue;
+    if (points.some(([a,b]) => (a-x)**2+(b-z)**2 < 19)) continue;
+    points.push([x,z]);
+  }
+  if (points.length === n) return;
+  const trees = new THREE.InstancedMesh(geo,mat,points.length-n);
+  const matrix = new THREE.Matrix4();
+  for (let i=n; i<points.length; i++) {
+    const [x,z] = points[i], s = 1.05 + .31*Math.sin(i*35.7);
+    trees.setMatrixAt(i-n,matrix.makeRotationY(i*2.4).scale(new THREE.Vector3(s,s,s)).setPosition(x,0,z));
+    trees.setColorAt(i-n,new THREE.Color().setRGB(.84+.24*Math.sin(i),.91+.17*Math.cos(i),.8));
+  }
+  trees.castShadow = trees.receiveShadow = true;
+  scene.add(trees);
+}
+
+// Pelerinin omuz hattı sabit. Rüzgârın fazı hız değişse bile kesintisiz ilerler.
+export function animateCape(h, dt, speed, flight) {
+  const attr = h.capeGeo.attributes.position;
+  const phase = h.windPhase = ((h.windPhase || 0) + dt*(3.2 + Math.min(speed,90)*.114)) % (Math.PI*20);
+  const sway = (.71 + .12*Math.sin(phase*.3))*(1-flight) + .09*flight;
+  const width = h.capeGeo.parameters.widthSegments + 1;
+  for (let row=0; row<=h.capeGeo.parameters.heightSegments; row++) {
+    const r = row / h.capeGeo.parameters.heightSegments;
+    const ripple = Math.sin(phase-r*7), flutter = Math.sin(phase*1.6-r*11);
+    const drift = -sway*r*(.38+.98*r);
+    for (let j=0;j<width;j++) {
+      const i = row*width+j, u = j/(width-1)*2-1;
+      const fold = Math.sin(u*6.4 + ripple*r*1.3 + .8*r);
+      const wave = ripple*.115 + flutter*.037 + fold*(.047-.026*flight);
+      const x = drift + u*(.208 + .19*r) + .05*r*flutter;
+      const y = -.94*r - .55*r*flight + sway*r*(.32*r-.40*u) + r*(.12*ripple + .04*flutter + .023*fold) - .045*Math.abs(u);
+      const z = .035 + .46*r + wave*r*(1.17-.30*flight) + fold*.022 - u*u*.046 + .05*r*flight;
+      attr.setXYZ(i,x,y,z);
+    }
+  }
+  attr.needsUpdate = true;
+  h.capeGeo.computeVertexNormals();
+}
+
+// Kumaş dokusu bütün oyuncular arasında paylaşılır.
+export function cloth() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#d9d0ca'; ctx.fillRect(0,0,256,256);
+  ctx.fillStyle = '#f8ede2';
+  for (let i=0;i<256;i+=3) {
+    ctx.fillRect(0,i,256,1);
+    for(let j=0;j<256;j+=4) ctx.fillRect(j+i%4,i,1,3);
+  }
+  ctx.strokeStyle = '#a29281'; ctx.lineWidth = 2;
+  ctx.strokeRect(3,3,250,250);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Başın yatay kesitleri (mm): yükseklik, yarı genişlik, ön ve arka sınırlar.
+// Burun, kaş kemiği ve çene aynı yüzeyde; saç ve sakal geçişleri köşe renkleri.
+export function portrait() {
+  const profile = [
+    [-109,2,-72,-68],[-104,29,-92,-31],[-92,49,-96,0],[-74,62,-92,20],
+    [-55,69,-96,42],[-35,73,-95,68],[-15,77,-94,90],[6,77,-90,101],
+    [21,77,-96,105],[46,79,-93,104],[65,80,-87,100],[82,76,-79,92],
+    [99,63,-63,77],[112,43,-40,55],[120,20,-17,33],[123,0,6,6],
+  ];
+  const pos = [], colors = [], indices = [];
+  const skin = new THREE.Color(0xbd835f), hair = new THREE.Color(0x241b19);
+  const color = new THREE.Color(), steps = 64;
+  const gaussian = a => Math.exp(-a*a);
+  const fade = THREE.MathUtils.smoothstep;
+  let row = 0;
+  for (let k=1;k<profile.length;k++) for(let j=0;j<4;j++,row++) {
+    const t = k===profile.length-1 ? j/3 : j/4;
+    const [y,w,front,back] = profile[k].map((v,i) => THREE.MathUtils.lerp(profile[k-1][i],v,t));
+    for(let i=0;i<steps;i++) {
+      const angle = i*Math.PI*2/steps, facing = Math.cos(angle);
+      const x = w*Math.sin(angle), ax = Math.abs(x);
+      let z = (back+front)*.5 - (back-front)*.5 * Math.sign(facing)*Math.pow(Math.abs(facing),facing>0?.67:1);
+      const plane = fade(facing, .38,.82);
+      const eye = gaussian((ax-32)/17);
+      const bridge = gaussian(x/11)*(19*gaussian((y+12)/25)+12*gaussian((y+25)/8));
+      z += plane*(eye*(5*gaussian((y-5)/8)-4*gaussian((y-19)/7)) - bridge);
+      const hairline = 9+60*facing + 5*Math.cos(angle*6);
+      const cut = fade(y-hairline,-4,6);
+      const curls = 1+cut*fade(y,35,85)*(.05*Math.sin(77*angle+3*y)+.03*Math.cos(15*angle+y));
+      pos.push(x*curls*.001,(y+cut*(curls-1)*44)*.001,z*curls*.001);
+      const stubble = (1-fade(y+55-.51*ax,-7,6))*fade(facing,-.1,.3);
+      const moustache = gaussian((y+42)/6)*gaussian(x/24)*plane;
+      color.copy(skin).lerp(hair,Math.max(cut,stubble*.88,moustache*.88));
+      if (facing>.73) {
+        const brow = gaussian((y-17-(ax-30)*.15)/4)*gaussian((ax-32)/22);
+        const mouth = gaussian((y+55)/3)*gaussian(x/23);
+        color.lerp(hair,Math.max(brow, mouth, gaussian((y-4)/4)*eye));
+      }
+      colors.push(color.r,color.g,color.b);
+      if (row) {
+        const a = row*steps+i, b = row*steps+(i+1)%steps;
+        indices.push(a-steps,a,b,b,b-steps,a-steps);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices); g.computeVertexNormals();
+  return g;
+}
+
+// Yol ağında hem enine hem boyuna geçen sokakların ortak düğümleri.
+// Yol çizgilerini her kavşakta aynı yükseklikte tek bir yüzeyle ört.
+export function crossings(scene, roads) {
+  const nodes = new Map();
+  for (const road of roads) {
+    if (road.c !== 'major' && road.c !== 'minor') continue;
+    road.pts.forEach(([x,z],i,pts) => {
+      const [a,b] = pts[i+1] || pts[i-1] || [x,z];
+      const dx = Math.abs(x-a), dz = Math.abs(z-b);
+      if (Math.min(dx,dz) > .12*Math.max(dx,dz)) return;
+      const key = Math.round(x)+','+Math.round(z);
+      let n = nodes.get(key);
+      if (!n) nodes.set(key,n = {x,z,w:0,d:0});
+      if (dx>dz) n.d = Math.max(n.d,road.w);
+      else n.w = Math.max(n.w,road.w);
+    });
+  }
+  const list = [...nodes.values()].filter(n=>n.w && n.d);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#37393e'; ctx.fillRect(0,0,256,256);
+  ctx.fillStyle = '#cec9bb';
+  for (let i=0; i<4; i++) {
+    for (let j=0;j<15;j++) ctx.fillRect(33+j*13,4,6,25);
+    ctx.translate(256,0); ctx.rotate(Math.PI/2);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mat = shade(new THREE.MeshStandardMaterial({map,roughness:.94,polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-10}));
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI/2),mat,list.length);
+  const m = new THREE.Matrix4();
+  list.forEach(({x,z,w,d},i)=>mesh.setMatrixAt(i,m.makeScale(w+5,1,d+5).setPosition(x,.055,z)));
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
+// Uzak ana yollar için iki kutuluk taksiler. Yakında sadece fiziğe bağlı araçlar var.
+// Araçların yerini grafik işlemcisi hesaplar, simülasyona nesne eklenmez.
+export function distantCars(scene, roads) {
+  const cars = [];
+  for (const r of roads) {
+    if (r.c !== 'major' || r.w < 14) continue;
+    for (let i=1;i<r.pts.length;i++) {
+      const [x,z] = r.pts[i-1], [ex,ez] = r.pts[i];
+      const dx = ex-x, dz = ez-z, len = Math.hypot(dx,dz);
+      if (len < 44) continue;
+      for (const side of [-1,1]) {
+        const offset = side*r.w*.21;
+        const count = Math.floor(len/19);
+        for (let j=0;j<count;j++) {
+          cars.push([x+dx*.5-dz/len*offset,z+dz*.5+dx/len*offset,
+            Math.atan2(-dz*side,dx*side),len,(j+.5+.27*side)/count]);
+        }
+      }
+    }
+  }
+  const body = new THREE.BoxGeometry(4.4,.77,1.85).translate(0,.6,0);
+  const cabin = new THREE.BoxGeometry(2.45,.6,1.62).translate(-.2,1.22,0);
+  const geo = mergeGeometries([body,cabin]);
+  const trip = new Float32Array(cars.length*2);
+  geo.setAttribute('trip',new THREE.InstancedBufferAttribute(trip,2));
+  const time = {value:0};
+  const material = new THREE.MeshBasicMaterial();
+  material.onBeforeCompile = sh => {
+    sh.uniforms.seconds = time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 trip; uniform float seconds;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        float along = fract(trip.y + seconds*7./trip.x);
+        float offset = (along-.5)*trip.x;
+        float dist = length(instanceMatrix[3].xyz + instanceMatrix[0].xyz*offset - cameraPosition);
+        float scale = smoothstep(108.,165.,dist)*(1.-smoothstep(550.,760.,dist));
+        transformed *= scale * smoothstep(0.,.12,min(along,1.-along));
+        transformed.x += offset;`)
+      .replace('#include <color_vertex>',`#include <color_vertex>
+        if (position.y>1. && normal.y<.8) vColor.rgb *= .18;`);
+  };
+  const mesh = new THREE.InstancedMesh(geo,material,cars.length);
+  const paint = [0xecaa25,0x434953,0xe4dfd6,0x888786,0xffba2c,0x29282c,0x974a36].map(v=>new THREE.Color(v));
+  const m = new THREE.Matrix4();
+  cars.forEach(([x,z,angle,len,phase],i)=>{
+    mesh.setMatrixAt(i,m.makeRotationY(angle).setPosition(x,0,z));
+    mesh.setColorAt(i,paint[i%paint.length]);
+    trip[2*i] = len; trip[2*i+1] = phase;
+  });
+  mesh.onBeforeRender = () => {time.value = performance.now()*.001;};
+  scene.add(mesh);
+  return mesh;
+}

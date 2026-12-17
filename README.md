@@ -40,7 +40,13 @@ Haritayı başlangıç ekranındaki **Ayarlar → Harita** menüsünden ya da ad
 
 ### 🗽 New York: Manhattan (Midtown)
 
-![Midtown Manhattan silueti ve Times Square](docs/manhattan.jpg)
+![Bryant Park ve Midtown Manhattan, gerçekçi görünüm](docs/manhattan-midtown.jpg)
+
+Manhattan ilk açılışta **Gerçekçi** stili kullanır. Daha önce **Stilize** seçtiysen Ayarlar → Görsel stil bölümünden değiştirebilirsin. Bina cepheleri, camlar ve gün batımı ışığı bu haritaya özeldir. Uzak trafikteki araçlar ve ek park ağaçları yalnızca görseldir. Düşük kalite ayarlarında uzak trafik çizilmez.
+
+Yüksek uçuşta her iki stilde de Hudson ve East River kıyıları görünür. New York kıyıları [NYC Department of City Planning, Borough Boundaries](https://data.cityofnewyork.us/d/gthc-hcne) verisinden çizildi. New Jersey kıyısı, park içindeki ayrıntılar ve oyun alanının dışındaki yapılar temsili. Bu alanlar yalnızca manzara için kullanılır.
+
+Gerçekçi stilde camlar, başlangıçta alınan şehir görüntüsünü bakış yönüne göre yansıtır. Camdaki şehir görüntüsü yıkımla birlikte güncellenmez. Uzak gölgeler hasarla birlikte yenilenir. Yüksek uçuşta sağlam binaların iç katları gizlenir, yıkım fiziği aynı kalır.
 
 Times Square, Bryant Park, Grand Central, Empire State ve Chrysler çevresi: OpenStreetMap'teki **gerçek bina yükseklikleriyle** 4.000'den fazla bina.
 
@@ -126,8 +132,8 @@ Lazer, röntgen, yumruk, şok dalgası ve fırlatma **enerji** harcar; enerji ya
 - **Simgesel yapılar:** Capitol Records (yuvarlak kule, plak yığını güneşlikleri, kırmızı ışıklı anten), Chinese Theatre (pagoda çatı, dikilitaşlar), El Capitan, Pantages ve Roosevelt Hotel. Hepsi yıkılabilir.
 - **Süper hız modu:** ses duvarı patlaması, arkada buhar izi ve geçtiğin koridordaki her şeyin savrulması.
 - **Ayrı iş parçacığında fizik:** simülasyon bir Web Worker'da çalışıyor. Ağır yıkım anlarında bile kamera ve kahraman akıcı hareket ediyor.
-- **İki görsel stil:** *Stilize* (varsayılan) ve *Gerçekçi*. Stilize stilde üç bantlı toon ışıklandırma, ressamsı fırça lekeli çimen ve arazi, sıcak bir palet, el yapımı gökyüzü ve çizgi film tarzı dalga köpükleri var. Gerçekçi stilde fiziksel tabanlı (PBR) malzemeler ve gökyüzü yansımaları kullanılıyor. Seçim yalnızca görünümü değiştirir, fizik ve oyun kuralları aynı kalır (Ayarlar → Görsel stil).
-- **Performans ayarları:** görüş alanı dışında kalan şehir parçaları hiç çizilmiyor. Uzak binalar tek kutu olarak çiziliyor, yakındakiler detaylı kuruluyor. FPS'e göre otomatik kalite ve "Görüş mesafesi" ayarı var.
+- **İki görsel stil:** *Stilize* (Hollywood ve İstanbul’da varsayılan) ve *Gerçekçi* (Manhattan’da varsayılan). Stilize stilde üç bantlı toon ışıklandırma, ressamsı fırça lekeli çimen ve arazi, sıcak bir palet, el yapımı gökyüzü ve çizgi film tarzı dalga köpükleri var. Gerçekçi stilde fiziksel tabanlı (PBR) malzemeler ve gökyüzü yansımaları kullanılıyor. Seçim yalnızca görünümü değiştirir, fizik ve oyun kuralları aynı kalır (Ayarlar → Görsel stil).
+- **Performans ayarları:** görüş alanı dışında kalan şehir parçaları hiç çizilmiyor. Uzak binalar basit şekillerle toplu olarak çiziliyor, yakındakiler ayrıntılı kuruluyor. FPS'e göre otomatik kalite ve "Görüş mesafesi" ayarı var.
 - **İsteğe bağlı sivil halk:** kaldırımlarda yürüyen yayalar (ayarlardan açılır).
 
 ---
@@ -159,6 +165,8 @@ terrain.js        arazi ve deniz (iki iş parçacığının ortak kullandığı)
 city.json         Hollywood haritası (OpenStreetMap'ten üretildi)
 istanbul.json     İstanbul / Boğaz haritası (deniz ızgarası, köprü, gemi rotaları dahil)
 manhattan.json    New York / Midtown Manhattan haritası (gerçek bina yükseklikleri)
+midtown.js        Manhattan ışığı, cepheleri ve uzak manzarası
+assets/           Manhattan görsel dokuları ve uzak binaların konumları
 net.js            çok oyunculu ağ katmanı (VPS röle sunucusu, WebSocket)
 net-p2p.js        yedek ağ katmanı (Trystero / WebRTC, sunucusuz)
 server/           çok oyunculu röle sunucusu (Node.js + ws)
