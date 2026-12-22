@@ -5,12 +5,54 @@ const SEABED = -9;
 
 export const MAPS = ['hollywood', 'istanbul', 'manhattan'];
 export function mapFromUrl(url) {
-  const m = new URL(url).searchParams.get('harita');
+  const page = new URL(url);
+  const params = page.protocol === 'file:' && page.hash.startsWith('#mod=')
+    ? new URLSearchParams(page.hash.slice(1)) : page.searchParams;
+  const m = params.get('harita');
   return MAPS.includes(m) ? m : 'hollywood';
 }
 // sürüm etiketi: harita verisi değişince tarayıcı önbelleği eski dosyayı vermesin
-const MAP_VER = 5;
+const MAP_VER = 6;
 export const mapFile = (map) => ({ istanbul: 'istanbul.json', manhattan: 'manhattan.json' }[map] || 'city.json') + '?v=' + MAP_VER;
+
+// İstanbul verisindeki çift yönlü 1. Çevre Yolu'nun iki taşıt yolu arasındaki orta hat.
+// Her iki dizi de köprünün ucundan başlar. Noktalar [x, asfalt üstü, z] biçiminde.
+export function bridgeApproaches(city) {
+  const br = city.bridge;
+  if (!br) return [];
+  const routes = [
+    [br.a, [599, 659], [648, 725], [710, 805], [760, 874], [800, 941], [856, 1039], [913, 1177], [951, 1287], [974, 1350]],
+    [br.b, [-449, -659], [-490, -710], [-556, -791], [-613, -856], [-675, -916], [-763, -989], [-905, -1098], [-1013, -1176], [-1135, -1266]],
+  ];
+  return routes.map((route, side) => {
+    const tangent = (a, b) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+      return [dx / length, dz / length];
+    };
+    const dir = route.map((p, i) => tangent(i ? route[i - 1] : side ? br.a : br.b, i ? route[i + 1] || p : p));
+    const points = [[route[0][0], 0, route[0][1]]];
+    let length = 0;
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const count = Math.round(l / 12);
+      // Teğetleri ortak kübik eğriler, virajlarda korkuluklar kırılmadan ilerler.
+      for (let k = 1; k <= count; k++) {
+        const t = k / count, u = 1 - t, w = t * t * (3 - 2 * t);
+        const coord = j => a[j] + (b[j] - a[j]) * w + l * u * t * (u * dir[i - 1][j] - t * dir[i][j]);
+        const x = coord(0), z = coord(1), prev = points[points.length - 1];
+        length += Math.hypot(x - prev[0], z - prev[2]);
+        points.push([x, length, z]);
+      }
+    }
+    // Orta kısım sabit eğimli. Tabliye ve cadde birleşimlerinde eğim sıfıra iner.
+    for (const p of points) {
+      const t = p[1] / length;
+      const slope = t < 0.1 ? 5 * t * t : t > 0.9 ? 0.9 - 5 * (1 - t) ** 2 : t - 0.05;
+      p[1] = br.deckY + 1.72 - (br.deckY + 1.64) * slope / 0.9;
+    }
+    return points;
+  });
+}
 
 const sm = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 

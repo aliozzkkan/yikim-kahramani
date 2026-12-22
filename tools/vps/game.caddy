@@ -1,0 +1,24 @@
+# Bu site yalnızca /oyun, /oyun/* ve tarayıcının ana sayfa isteği için
+# uyarlanır. Diğer istekler sunucunun mevcut kurallarına bırakılır.
+vps.appnor.io {
+	@entry path / /oyun
+	redir @entry /oyun/ 302
+	handle_path /oyun/ag/* {
+		reverse_proxy 127.0.0.1:8302
+	}
+	handle /oyun/ag {
+		reverse_proxy 127.0.0.1:8302
+	}
+	handle_path /oyun/* {
+		root * /srv/apps/yikim-oyun/current/www
+		encode zstd gzip
+		header {
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "same-origin"
+			?Cache-Control "no-cache"
+		}
+		@assets path /vendor/* /assets/* /docs/* /sounds/*
+		header @assets Cache-Control "public, max-age=86400"
+		file_server
+	}
+}

@@ -4,243 +4,146 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Yıkım Kahramanı</title>
-<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Hollywood, İstanbul ve Manhattan; tek kişilik, yarış ve çok oyunculu." />
+<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Altı kahraman, üç şehir, botlara karşı Arena ve çok oyunculu savaşlar." />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Yıkım Kahramanı — her şey yıkılabilir" />
 <meta property="og:description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen süper kahraman oyunu. Kurulum yok, tarayıcıda oyna." />
-<meta property="og:image" content="https://aliozzkkan.github.io/yikim-kahramani/docs/kapak.jpg" />
+<meta property="og:image" content="https://aliozzkkan.github.io/yikim-kahramani/docs/menu.jpg" />
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<style>
-  :root { --acc: #ff6a3d; --acc2: #ffc23d; --ink: #f3f5fa; --mut: #9aa6bd; --line: rgba(255,255,255,.10); --card: rgba(255,255,255,.055); --bg: rgba(9,12,22,.88); }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070d; color: var(--ink);
-    font-family: "Inter", "SF Pro Display", "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
-  canvas { display: block; }
-  button, input, select { font: inherit; color: inherit; }
-
-  /* ---------- yükleme ---------- */
-  #loading { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-    background: radial-gradient(1200px 700px at 50% 35%, #1b2340 0%, #0a0e1b 55%, #05070d 100%); }
-  #loading .sub { color: var(--mut); font-size: 14px; letter-spacing: .12em; text-transform: uppercase; }
-  #loading .bar { width: 260px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
-  #loading .bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--acc), var(--acc2)); animation: load 1.25s ease-in-out infinite; }
-  @keyframes load { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
-
-  /* ---------- logo ---------- */
-  .logo { font-weight: 900; font-style: italic; line-height: .86; letter-spacing: -.02em; text-transform: uppercase; user-select: none; }
-  .logo span { display: block; }
-  .logo .l1 { font-size: .52em; letter-spacing: .34em; font-style: normal; font-weight: 700; color: var(--acc2); margin: 0 0 .5em .12em; }
-  .logo .l2 { background: linear-gradient(180deg, #fff 20%, #ffd9b8 60%, var(--acc) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 6px 22px rgba(255,106,61,.35)); padding-right: .12em; }
-
-  /* ---------- menü ---------- */
-  #overlay { position: fixed; inset: 0; z-index: 10; display: flex; color: var(--ink);
-    background: linear-gradient(90deg, rgba(6,9,18,.94) 0%, rgba(6,9,18,.86) 34%, rgba(6,9,18,.35) 62%, rgba(6,9,18,.12) 100%), linear-gradient(0deg, rgba(6,9,18,.75), rgba(6,9,18,0) 40%); }
-  #overlay .main { width: min(560px, 100vw); box-sizing: border-box; padding: clamp(18px, 4vh, 44px) clamp(18px, 3.2vw, 46px); display: flex; flex-direction: column; gap: clamp(10px, 1.9vh, 20px); overflow-y: auto; }
-  #overlay .logo { font-size: clamp(40px, 7.4vh, 70px); }
-  .tag { color: var(--mut); font-size: 14px; margin-top: -4px; }
-  .lbl { font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--mut); margin-bottom: 7px; }
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-  #modeCards { grid-template-columns: repeat(4, 1fr); }
-  #modeCards .card { padding: 9px 10px 10px; min-height: 0; }
-  #modeCards .card b { font-size: 13px; } #modeCards .card small { font-size: 10.5px; }
-  .goal .rec { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--acc2); }
-  .seg { display: flex; align-items: stretch; gap: 7px; font-size: 12px; color: var(--mut); }
-  .seg > span { align-self: center; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 11px; margin-right: 4px; }
-  .seg button { flex: 1; padding: 7px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 700; font-size: 13px; }
-  .seg button small { display: block; font-weight: 500; font-size: 10px; color: var(--mut); margin-top: 1px; }
-  .seg button.on { border-color: var(--acc); background: rgba(255,106,61,.18); }
-  #lobbyRow { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: #d7deeb; }
-  #lobbyRow .lobby { flex: 1; min-width: 110px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); white-space: nowrap; }
-  #lobbyRow .lobby.on { border-color: var(--acc); }
-  #lobbyRow .lobby i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 6px #3ddc84; }
-  #lobbyRow .lobby.full i { background: #e8a33d; box-shadow: 0 0 6px #e8a33d; }
-  #lobbyRow .lobby.off { opacity: .7; }
-  .card { position: relative; text-align: left; padding: 11px 12px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; min-height: 78px; }
-  .card:hover { background: rgba(255,255,255,.09); transform: translateY(-1px); }
-  .card.on { border-color: var(--acc); background: linear-gradient(180deg, rgba(255,106,61,.22), rgba(255,106,61,.06)); box-shadow: 0 0 0 1px var(--acc) inset, 0 8px 26px rgba(255,106,61,.18); }
-  .card b { display: block; font-size: 14.5px; margin-bottom: 3px; }
-  .card small { display: block; color: var(--mut); font-size: 11.5px; line-height: 1.35; }
-  .card .ic { font-size: 19px; margin-bottom: 5px; display: block; }
-  .card.map { padding: 0; overflow: hidden; min-height: 96px; display: flex; align-items: flex-end; background-size: cover; background-position: center; }
-  .card.map::before { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(5,8,16,.92) 8%, rgba(5,8,16,.25) 70%); }
-  .card.map > div { position: relative; padding: 9px 11px; }
-  .goal { font-size: 13.5px; line-height: 1.5; color: #d7deeb; padding: 11px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
-  .goal b { color: #fff; }
-  #nameRow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mut); }
-  #nameRow input { flex: 1; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.35); outline: none; }
-  #nameRow input:focus { border-color: var(--acc); }
-  #play { align-self: stretch; padding: 16px 20px; border: 0; border-radius: 14px; cursor: pointer; font-weight: 900; font-size: 22px; letter-spacing: .14em; color: #1a0d05;
-    background: linear-gradient(180deg, #ffd27a 0%, var(--acc2) 35%, var(--acc) 100%); box-shadow: 0 10px 34px rgba(255,106,61,.4), 0 1px 0 rgba(255,255,255,.5) inset; transition: transform .12s, filter .12s; }
-  #play:hover { transform: translateY(-2px); filter: brightness(1.07); }
-  #play:active { transform: translateY(1px); }
-  #play.pulse { animation: pulse 1.3s ease-in-out infinite; }
-  @keyframes pulse { 50% { box-shadow: 0 10px 44px rgba(255,160,61,.85), 0 0 0 6px rgba(255,160,61,.18); } }
-  #play small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; opacity: .7; margin-top: 3px; }
-  .foot { margin-top: auto; color: rgba(255,255,255,.45); font-size: 11.5px; line-height: 1.5; }
-  .foot a { color: inherit; }
-
-  /* sağ panel: kontroller / ayarlar */
-  #side { margin: clamp(14px, 4vh, 44px) clamp(14px, 3vw, 44px) clamp(14px, 4vh, 44px) auto; width: min(400px, 36vw); align-self: flex-start; max-height: calc(100vh - 2 * clamp(14px, 4vh, 44px)); display: flex; flex-direction: column;
-    border-radius: 16px; background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(0,0,0,.45); overflow: hidden; }
-  .tabs { display: flex; border-bottom: 1px solid var(--line); }
-  .tabs button { flex: 1; padding: 13px 0; background: none; border: 0; cursor: pointer; font-weight: 700; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--mut); border-bottom: 2px solid transparent; }
-  .tabs button.on { color: #fff; border-bottom-color: var(--acc); }
-  .pane { padding: 14px 18px 18px; overflow-y: auto; display: none; }
-  .pane.on { display: block; }
-  .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; font-size: 13px; color: #cfd6e4; }
-  .keys .k { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-  kbd { font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 6px 7px; min-width: 12px; text-align: center; border-radius: 6px; color: #fff; background: linear-gradient(180deg, #3a4257, #262c3d); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 2px 0 rgba(0,0,0,.55); white-space: nowrap; }
-  .note { margin-top: 14px; font-size: 12px; color: var(--mut); line-height: 1.5; }
-  #settings { display: grid; gap: 13px; font-size: 13.5px; }
-  #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-  #settings .row > span { color: #cfd6e4; }
-  #settings .row small { display: block; color: var(--mut); font-size: 11px; margin-top: 2px; }
-  #settings select { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: #171c2b; min-width: 150px; outline: none; }
-  #settings select:disabled { opacity: .45; }
-  #settings input[type=range] { width: 150px; accent-color: var(--acc); }
-  .sw { position: relative; width: 42px; height: 24px; flex: none; }
-  .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
-  .sw i { position: absolute; inset: 0; border-radius: 24px; background: #2a3145; transition: background .15s; }
-  .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
-  .sw input:checked + i { background: var(--acc); }
-  .sw input:checked + i::after { transform: translateX(18px); }
-  @media (max-width: 900px) { #side { display: none; } #overlay { background: rgba(6,9,18,.9); } }
-
-  /* ---------- oyun sonu ---------- */
-  #endscreen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: radial-gradient(900px 600px at 50% 45%, rgba(10,14,26,.72), rgba(4,6,12,.92)); z-index: 15; }
-  #endscreen .box { text-align: center; padding: 40px 56px; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.6); backdrop-filter: blur(14px); max-width: 520px; }
-  #endscreen h1 { margin: 0 0 12px; font-size: 56px; font-weight: 900; font-style: italic; letter-spacing: .02em; }
-  #endscreen .why { font-size: 17px; margin-bottom: 10px; color: #e4e9f3; }
-  #endscreen .stats { color: var(--mut); margin-bottom: 26px; font-size: 14px; }
-  #endscreen button { font-weight: 800; font-size: 15px; letter-spacing: .1em; padding: 13px 34px; border: 0; border-radius: 12px; background: linear-gradient(180deg, var(--acc2), var(--acc)); color: #1a0d05; cursor: pointer; }
-
-  /* ---------- oyun içi göstergeler ---------- */
-  #hud { position: fixed; left: 14px; top: 12px; color: #fff; font-size: 13px; line-height: 1.55; text-shadow: 0 1px 3px rgba(0,0,0,.9); pointer-events: none; white-space: pre; font-weight: 500; }
-  #energy { position: fixed; left: 50%; bottom: 28px; width: 340px; height: 12px; margin-left: -170px; border-radius: 8px; background: rgba(6,9,18,.55); border: 1px solid rgba(255,255,255,.22); overflow: hidden; pointer-events: none; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
-  #energy .fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--acc), var(--acc2)); transition: width .1s linear; }
-  #energy.low .fill { background: linear-gradient(90deg, #ff3a3a, #ff7a5a); }
-  #energy span { position: absolute; left: 0; right: 0; top: -17px; text-align: center; font-size: 9.5px; font-weight: 800; letter-spacing: .3em; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
-  #energy { overflow: visible; } #energy .fill { border-radius: 8px; }
-  #xray { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s; background: radial-gradient(circle at 50% 50%, rgba(80,200,255,.06) 20%, rgba(30,120,190,.28) 62%, rgba(5,30,60,.62) 100%); box-shadow: inset 0 0 120px rgba(80,220,255,.35); }
-  #cross { position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; }
-  #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px rgba(0,0,0,.6); }
-  #cross::before { left: 6px; top: 0; width: 2px; height: 14px; }
-  #cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
-  body.menu #hud, body.menu #energy, body.menu #cross, body.menu #osm, body.menu #score { display: none !important; }
-  #score { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); text-align: center; pointer-events: none; display: none; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
-  #score .t { font-size: 10.5px; font-weight: 800; letter-spacing: .28em; color: rgba(255,255,255,.8); }
-  #score .n { font-size: 40px; font-weight: 900; font-style: italic; line-height: 1.05; background: linear-gradient(180deg, #fff 30%, var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 6px rgba(0,0,0,.7)); }
-  #score .c { font-size: 15px; font-weight: 900; letter-spacing: .12em; color: var(--acc); transition: opacity .2s; min-height: 18px; }
-  #score.warn .n { background: linear-gradient(180deg, #fff, #ff5a4a); -webkit-background-clip: text; background-clip: text; }
-  /* dokunmatik kontroller */
-  #touch { position: fixed; inset: 0; z-index: 4; display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-  body.touch:not(.menu) #touch { display: block; }
-  body.touch #cross { display: none; }
-  #tStick { position: absolute; left: 26px; bottom: 34px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.28); }
-  #tStick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255,255,255,.55); }
-  #tBtns { position: absolute; right: 14px; bottom: 26px; width: 250px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-  #tBtns button { height: 58px; border-radius: 14px; border: 1px solid rgba(255,255,255,.3); background: rgba(10,14,26,.5); color: #fff; font-weight: 800; font-size: 11.5px; letter-spacing: .04em; }
-  #tBtns button.on { background: var(--acc); }
-  #tBtns button[data-k=pause] { position: fixed; right: 14px; top: 12px; width: 46px; height: 40px; }
-  body.touch #energy { bottom: 10px; width: 220px; margin-left: -110px; }
-  body.touch #hud, body.touch #osm { display: none; }
-  @media (max-width: 560px) { #tBtns { width: 200px; right: 10px; bottom: 190px; gap: 7px; } #tBtns button { height: 48px; font-size: 10.5px; } #tStick { left: 18px; bottom: 44px; width: 120px; height: 120px; } #score .n { font-size: 30px; } }
-  #osm { position: fixed; right: 8px; bottom: 6px; color: rgba(255,255,255,.6); font-size: 10.5px; text-shadow: 0 1px 2px #000; pointer-events: none; }
-</style>
+<link rel="stylesheet" href="menu.css">
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="city-map.css">
+<link rel="icon" href="assets/mark.svg">
 <script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
+{"imports":{"three":"./vendor/three.module.min.js","three/addons/utils/BufferGeometryUtils.js":"./vendor/BufferGeometryUtils.js","three/addons/objects/Sky.js":"./vendor/Sky.js"}}
 </script>
 </head>
 <body class="menu">
-<div id="loading">
-  <div class="logo" style="font-size:64px;text-align:center"><span class="l1">Her şey yıkılabilir</span><span class="l2">Yıkım</span><span class="l2">Kahramanı</span></div>
-  <div class="bar"><i></i></div>
-  <div class="sub">Şehir kuruluyor…</div>
-</div>
-
 <div id="overlay">
-  <div class="main">
-    <div>
-      <div class="logo"><span class="l1">Her şey yıkılabilir</span><span class="l2">Yıkım</span><span class="l2">Kahramanı</span></div>
+  <div id="art"></div><div class="shade"></div>
+  <header>
+    <img class="mark" src="assets/mark.svg" alt="Yıkım Kahramanı">
+    <nav><button id="home" class="on">Oyna</button><button id="heroes">Kahramanlar</button><button data-dialog="pKeys">Kontroller</button></nav>
+    <div class="tools">
+      <button id="leave" hidden title="Maçtan ayrıl" data-icon="leave"><span>Maçtan ayrıl</span></button>
+      <button id="mute" title="Sesi kapat" aria-label="Sesi kapat" data-icon="volume"></button>
+      <button id="full" title="Tam ekran" aria-label="Tam ekran" data-icon="full"></button>
+      <button id="gear" data-dialog="pSet" title="Ayarlar" aria-label="Ayarlar" data-icon="gear"><span>Ayarlar</span></button>
     </div>
-    <div class="tag">Gerçek şehir haritalarında, her kolonu ve tuğlası kırılabilen bir süper kahraman oyunu.</div>
-
-    <div>
-      <div class="lbl">Oyun modu</div>
-      <div class="cards" id="modeCards">
-        <button class="card" data-mode="gorev"><span class="ic">🎯</span><b>Görev</b><small>Lois'i sesinden bul ve kurtar</small></button>
-        <button class="card" data-mode="serbest"><span class="ic">💥</span><b>Serbest yıkım</b><small>Görev yok, sınır yok</small></button>
-        <button class="card" data-mode="yaris"><span class="ic">⏱️</span><b>Yıkım yarışı</b><small>2 dakikada en çok puan</small></button>
-        <button class="card" data-mode="cok"><span class="ic">🌐</span><b>Çok oyunculu</b><small>Lois'i ilk bulan kazanır</small></button>
+  </header>
+  <main>
+    <section id="setup">
+      <h1>YIKIM<span>KAHRAMANI</span></h1>
+      <div class="choices">
+        <button class="selectrow" id="modeSelect" data-dialog="modes">
+          <i id="modeIcon"></i><span><small>OYUN MODU</small><b id="modeTitle"></b></span><i data-icon="next"></i>
+        </button>
+        <button class="selectrow" id="mapSelect" data-dialog="maps">
+          <i data-icon="map"></i><span><small>HARİTA</small><b id="mapTitle"></b></span><i data-icon="next"></i>
+        </button>
+        <div id="diffRow"><small>ZORLUK</small><button data-d="0">Kolay</button><button data-d="1">Normal</button><button data-d="2">Zor</button></div>
+        <label id="nameRow"><small>OYUNCU ADI</small><input id="setName" maxlength="14" placeholder="Kahraman"></label>
+        <button id="play" class="primary"><i data-icon="play"></i><strong>OYNA</strong><kbd>ENTER</kbd></button>
       </div>
-    </div>
-
-    <div>
-      <div class="lbl">Harita</div>
-      <div class="cards" id="mapCards">
-        <button class="card map" data-map="hollywood" style="background-image:url(docs/hollywood.jpg)"><div><b>Hollywood</b><small>Los Angeles</small></div></button>
-        <button class="card map" data-map="istanbul" style="background-image:url(docs/istanbul.jpg)"><div><b>İstanbul</b><small>Boğaz ve köprü</small></div></button>
-        <button class="card map" data-map="manhattan" style="background-image:url(docs/manhattan-midtown.jpg)"><div><b>Manhattan</b><small>New York, Midtown</small></div></button>
+    </section>
+    <section id="details" hidden>
+      <small id="role"></small>
+      <h2></h2><div id="attributes"></div>
+      <div id="powerInfo"></div>
+      <button id="selectHero" class="primary">SEÇ VE GERİ DÖN <i data-icon="next"></i></button>
+    </section>
+    <section id="lineup">
+      <div id="model" hidden>
+        <canvas id="studio" aria-label="Kahramanın 3B modeli"></canvas>
+        <span>↔ &nbsp; Sürükleyerek döndür</span>
       </div>
-    </div>
-
-    <div class="goal"></div>
-    <div id="diffRow" class="seg"><span>Zorluk</span><button data-d="0">Kolay<small>süre sınırı yok</small></button><button data-d="1">Normal<small>7 dakika</small></button><button data-d="2">Zor<small>4 dk, az enerji</small></button></div>
-    <div id="lobbyRow"></div>
-    <label id="nameRow">Oyuncu adın <input id="setName" maxlength="14" placeholder="Kahraman"></label>
-    <button id="play">OYNA</button>
-    <div class="foot">Fareyi serbest bırakmak ve bu menüye dönmek için <b>Esc</b>. · Açık kaynak (MIT) · Harita verisi © OpenStreetMap katkıcıları</div>
-  </div>
-
-  <div id="side">
-    <div class="tabs"><button data-tab="pKeys" class="on">Kontroller</button><button data-tab="pSet">Ayarlar</button></div>
-    <div class="pane on" id="pKeys">
+      <button id="who" title="Kahraman ayrıntıları"><strong></strong><i data-icon="info"></i></button>
+      <div id="signature"><i data-icon="bolt"></i><span></span></div>
+      <div id="portraits" aria-label="Kahraman seçimi"></div>
+    </section>
+  </main>
+  <footer><div><kbd>←</kbd><kbd>→</kbd> Kahraman değiştir</div><span>© OpenStreetMap katkıcıları</span></footer>
+</div>
+<dialog id="panel">
+  <div class="panelHead"><h2></h2><button aria-label="Kapat" data-icon="close"></button></div>
+  <section id="maps"><div id="mapCards"></div><div id="lobbyRow"></div></section>
+  <section id="modes"><div id="modeCards"></div></section>
+  <section id="pKeys">
       <div class="keys">
         <div class="k"><kbd>Fare</kbd></div><div>Etrafa bak, yön ver</div>
         <div class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Uç</div>
         <div class="k"><kbd>Boşluk</kbd><kbd>C</kbd></div><div>Yüksel / alçal</div>
         <div class="k"><kbd>Shift</kbd></div><div>Hızlı uçuş (kolonları kırar)</div>
         <div class="k"><kbd>Sol tık</kbd></div><div>Süper yumruk</div>
-        <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div>Isı görüşü: basılı tut, her şeyi keser</div>
+        <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div>Lazeri ateşlemek için basılı tut</div>
+        <div class="k"><kbd>B</kbd></div><div>Kahramanın özel gücü</div>
         <div class="k"><kbd>E</kbd></div><div>Şok dalgası</div>
-        <div class="k"><kbd>X</kbd></div><div>Yere çakıl: ne kadar yüksekten dalarsan o kadar geniş alan yıkılır</div>
+        <div class="k"><kbd>X</kbd></div><div>Yere çakıl. Daha yüksekten dalarak etki alanını genişlet.</div>
         <div class="k"><kbd>V</kbd></div><div>Süper hız 1× → 2× → 3× · Dördüncü basışta dur</div>
-        <div class="k"><kbd>Q</kbd></div><div>Röntgen: 70 m içindeki insanları duvar ardından gösterir</div>
+        <div class="k"><kbd>Q</kbd></div><div>70 m içindeki insanları röntgenle gör</div>
         <div class="k"><kbd>G</kbd></div><div>Araba ya da insan tut / fırlat</div>
-        <div class="k"><kbd>T</kbd></div><div>Kamera: normal / uzak / birinci şahıs</div>
-        <div class="k"><kbd>R</kbd></div><div>Şehri yeniden kur</div>
+        <div class="k"><kbd>M</kbd></div><div>Şehir haritasını aç ve hedef işaretle</div>
+        <div class="k"><kbd>T</kbd></div><div>Normal, uzak ve birinci şahıs kameraları</div>
+        <div class="k"><kbd>R</kbd></div><div>Tek oyunculu maçı sıfırla</div>
         <div class="k"><kbd>F3</kbd></div><div>Performans bilgisini göster / gizle</div>
-        <div class="k"><kbd>Esc</kbd></div><div>Duraklat</div>
+        <div class="k"><kbd>Esc</kbd></div><div>Menüye dön. Çevrimiçi maç devam eder.</div>
       </div>
-      <div class="note"><b>Oyun kolu:</b> Start ile başla. Sol çubuk uçuş, sağ çubuk bakış, A/B yüksel-alçal, X yumruk, Y şok dalgası, RT lazer, LT hızlı uçuş, RB süper hız, çubuğa basınca yere çakılma.</div>
-      <div class="note">Lazer, röntgen, yumruk, şok dalgası ve fırlatma <b>enerji</b> harcar; enerji kendiliğinden dolar.</div>
-    </div>
-    <div class="pane" id="pSet">
+      <div class="note"><b>Oyun kolu</b> · Start ile başla. Sol çubuk uçuş, sağ çubuk bakış, A/B yüksel-alçal, X yumruk, Y şok dalgası, RT lazer, LT hızlı uçuş, RB süper hız, yön tuşu sağ özel güç, çubuğa basınca yere çakılma.</div>
+      <div class="note">Saldırılar, süper hız ve röntgen <b>enerji</b> harcar. Kısa bir molayla enerji yenilenir.</div>
+  </section>
+  <section id="pSet">
       <div id="settings">
         <div class="row"><span>Görsel stil</span><select id="setStyle"><option value="toon">Stilize (çizgi film)</option><option value="real">Gerçekçi</option></select></div>
         <div class="row"><span>Otomatik kalite<small>FPS düşerse ayarı kendisi düşürür</small></span><label class="sw"><input type="checkbox" id="setAuto"><i></i></label></div>
         <div class="row"><span>Kalite</span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
         <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
         <div class="row"><span>Sivil halk<small>Kaldırımlarda yayalar</small></span><label class="sw"><input type="checkbox" id="setCiv"><i></i></label></div>
-        <div class="row"><span>Düşman dronlar<small>Enerjini emen saldırgan dronlar</small></span><label class="sw"><input type="checkbox" id="setDrones"><i></i></label></div>
+        <div class="row"><span>Düşman dronlar<small>Havadan devriye gezen üç model</small></span><label class="sw"><input type="checkbox" id="setDrones"><i></i></label></div>
+        <div class="row"><span>Kamera sarsıntısı</span><label class="sw"><input type="checkbox" id="setShake"><i></i></label></div>
+        <div class="row"><span>Fare hassasiyeti</span><input type="range" id="setSens" min="20" max="220"></div>
         <div class="row"><span>Müzik</span><label class="sw"><input type="checkbox" id="setMusic"><i></i></label></div>
         <div class="row"><span>Ses</span><input type="range" id="setVol" min="0" max="100"></div>
       </div>
+  </section>
+</dialog>
+<div id="loading" hidden>
+  <h2></h2><div class="bar"></div><b role="status">Şehir hazırlanıyor…</b>
+  <small id="loadInfo" hidden></small>
+  <div id="loadActions" hidden><button id="retryLoad">Tekrar dene</button><button id="backToMenu">Menüye dön</button></div>
+</div>
+<div id="endscreen"><div class="box"><h1></h1><div class="why"></div><div class="stats"></div><button id="again">TEKRAR OYNA</button><button id="exitGame">ANA MENÜ</button></div></div>
+<dialog id="cityMap" aria-labelledby="cityTitle">
+  <div class="mapContent">
+    <div class="mapHead">
+      <div><small>Şehir haritası</small><h2 id="cityTitle"></h2></div>
+      <span id="onlineMap" hidden>Çevrimiçi maç devam ediyor</span>
+      <button id="mapClose" autofocus aria-label="Oyuna dön"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+    </div>
+    <canvas id="cityPlan" aria-label="Haritada bir hedef işaretle"></canvas>
+    <aside>
+      <h3>Konumlar</h3>
+      <div id="cityStops"></div>
+      <button id="mapRemove" hidden>İşareti kaldır</button>
+    </aside>
+    <footer><b>Hedefini haritadan veya listeden seç.</b><span>Konumun</span><span>Hasarlı yapı</span></footer>
+  </div>
+</dialog>
+<button id="mapOpen" aria-label="Şehir haritası"><svg viewBox="0 0 24 24"><path d="M2 5 9 2 15 5 22 2v17l-7 3-6-3-7 3ZM9 2v17m6 3V5"/></svg><span>Harita</span><kbd>M</kbd></button>
+<div id="destination" hidden><i></i><span></span></div>
+<div id="hud"></div>
+<div id="osm">© OpenStreetMap katkıcıları (ODbL)</div>
+<div id="cockpit">
+  <div id="vitals"><div id="identity"></div>
+    <div id="gauges"><b id="callsign"></b><strong id="hpValue"></strong>
+      <div id="health"><div class="fill"></div></div>
+      <div id="energy"><div class="fill"></div></div>
     </div>
   </div>
+  <div id="readout"><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div></div>
+  <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
-
-<div id="endscreen"><div class="box"><h1></h1><div class="why"></div><div class="stats"></div><button id="again">TEKRAR OYNA</button></div></div>
-<div id="hud"></div>
-<div id="osm">Harita verisi © OpenStreetMap katkıcıları (ODbL)</div>
-<div id="energy"><div class="fill"></div><span>ENERJİ</span></div>
-<div id="xray"></div>
-<div id="cross"></div>
-<script type="module" src="game-mt.js?v=137"></script>
-</body>
-</html>
+<div id="xray"></div><div id="cross"></div>
+<script type="module" src="menu.js?v=153"></script>
+</body></html>

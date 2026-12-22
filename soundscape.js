@@ -1,0 +1,153 @@
+// Ses bütçesi: malzeme sesleri 8, ağır çarpışmalar 14 kanala kadar çıkabilir.
+// Son dört kanal oyuncu darbeleri ve yetenekler için ayrıldı.
+import { createSoundWorker } from './resources.js';
+const LIGHT = 8, HEAVY = 14, PRIORITY = 18;
+const effects = {
+  // kazanç, yinelenme aralığı (sn), kanal sınırı, referans uzaklığı (m)
+  brick:  [.36,.065,LIGHT,12], glass: [.48,.088,LIGHT,18],
+  sizzle: [.27,.085,LIGHT,11], cut: [.39,.092,LIGHT,15],
+  crack:  [.50,.075,LIGHT,19], zap: [.36,.08,LIGHT,20],
+  punch:  [.89,.046,PRIORITY,24], swing: [.34,.071,HEAVY,14],
+  boom:   [.84,.09,HEAVY,44], rumble:[.59,.18,HEAVY,40],
+  slam:   [.83,.14,PRIORITY,29], sonic:[.91,.24,PRIORITY,40],
+  horn:   [.19,3,LIGHT,22], ferry:[.15,8,LIGHT,74], siren:[.13,10,LIGHT,42],
+};
+const power = [.72,.18,PRIORITY,31];
+const ramp = (param,value,t,dt=.1) => param.setTargetAtTime(value,t,dt);
+function move(panner,at) {
+  if(panner.positionX) {
+    panner.positionX.value=at.x; panner.positionY.value=at.y; panner.positionZ.value=at.z;
+  } else panner.setPosition(at.x,at.y,at.z);
+}
+
+export function soundscape(ctx,master,camera,terrain,map) {
+  const bank=new Map(), active=new Set(), last=new Map(), pool=[];
+  const world=ctx.createBiquadFilter();
+  world.type='lowpass'; world.frequency.value=18500; world.Q.value=.5;
+  world.connect(master);
+  const dry=ctx.createGain(), echoes=ctx.createGain();
+  dry.connect(world);
+  dry.connect(echoes);
+  // İki sokak cephesinden farklı gecikmelerle gelen ilk yansımalar.
+  for(const [delay,pan,level,hz] of [[.078,-.65,.17,3280],[.183,.68,.11,2010]]) {
+    const tap=ctx.createDelay(.25), wall=ctx.createBiquadFilter(), g=ctx.createGain(), stereo=ctx.createStereoPanner();
+    tap.delayTime.value=delay; wall.type='lowpass'; wall.frequency.value=hz;
+    g.gain.value=level; stereo.pan.value=pan;
+    echoes.connect(tap); tap.connect(wall); wall.connect(g); g.connect(stereo); stereo.connect(world);
+  }
+  // Arabellek dışındaki düğümler bir kez kurulur. Patlama sırasında yeni bir
+  // süzgeç, yankı zinciri veya konumsal ses düğümü oluşturulmaz.
+  function channel(destination) {
+    const pan=ctx.createPanner(), level=ctx.createGain(), low=ctx.createBiquadFilter();
+    pan.panningModel='equalpower'; pan.distanceModel='inverse'; pan.rolloffFactor=.91;
+    low.type='lowpass'; low.Q.value=.59;
+    level.connect(low); low.connect(pan); pan.connect(destination);
+    return {pan,level,low};
+  }
+  for(let i=0;i<PRIORITY;i++) pool.push(channel(dry));
+  const motor=channel(world);
+  motor.pan.refDistance=12;
+  motor.level.gain.value=0;
+  motor.low.frequency.value=3360;
+  function loop(name,to,offset=0) {
+    const src=ctx.createBufferSource();
+    src.buffer=bank.get(name); src.loop=true;
+    src.connect(to); src.start(0,offset);
+    return src;
+  }
+  const beds=[];
+  let motorLoop, nextUpdate=0, nextStreet=5, duckUntil=0, muted=false;
+  function load({rate,samples}) {
+    for(const [name,pcm] of Object.entries(samples)) {
+      const buffer=ctx.createBuffer(1,pcm.length,rate);
+      buffer.copyToChannel(pcm,0);
+      bank.set(name,buffer);
+    }
+    for(const name of terrain.hasWater ? ['city','coast'] : ['city']) {
+      const gain=ctx.createGain(); gain.gain.value=0; gain.connect(world);
+      for(const side of [-1,1]) {
+        const pan=ctx.createStereoPanner(); pan.pan.value=side*.75;
+        pan.connect(gain);
+        loop(name,pan,side>0?0:2.713);
+      }
+      beds.push({gain:gain.gain,name});
+    }
+    motorLoop=loop('rotor',motor.level);
+  }
+  try {
+    const worker=createSoundWorker();
+    worker.onmessage=e=>load(e.data);
+    worker.onerror=()=>worker.terminate();
+  } catch { /* İşçi desteklenmiyorsa anlık sentez devam eder. */ }
+
+  function play(name,pos,size=1) {
+    if(!bank.has(name)) return false;
+    if(muted||ctx.state!=='running'||document.hidden) return true;
+    const at=pos||camera.position;
+    const d=camera.position.distanceTo(at);
+    if(!Number.isFinite(d)||d>465) return true;
+    const [gain,gap,limit,radius]=effects[name]||power;
+    const now=ctx.currentTime;
+    if(active.size>=limit || now-(last.get(name)??-10)<gap) return true;
+    last.set(name,now);
+    const lane=pool.pop(), source=ctx.createBufferSource();
+    active.add(lane);
+    const strength=Math.max(.55,Math.min(3,size));
+    const delay=Math.max(0,Math.min(.42,(d-17)/343));
+    const rate=(.94+Math.random()*.12)*Math.pow(strength,-.18);
+    move(lane.pan,at);
+    lane.pan.refDistance=radius;
+    lane.low.frequency.value=1100+15800/(1+.019*d);
+    lane.level.gain.value=gain*Math.sqrt(strength);
+    source.buffer=bank.get(name);
+    source.playbackRate.value=rate;
+    source.connect(lane.level);
+    source.onended=()=>{
+      source.disconnect();
+      active.delete(lane);
+      pool.push(lane);
+    };
+    source.start(now+delay);
+    if(limit>LIGHT && d<60) duckUntil=now+.54;
+    return true;
+  }
+
+  function tick(drones,speed) {
+    const t=ctx.currentTime;
+    if(!motorLoop || t<nextUpdate || ctx.state!=='running' || muted) return;
+    nextUpdate=t+.07;
+    const p=camera.position;
+    const h=Math.max(0,p.y-terrain.terrainH(p.x,p.z));
+    const sea=terrain.waterAt(p.x,p.z), underwater=sea>.5&&p.y< -1.2;
+    const above=1/(1+h*.012), duck=t<duckUntil ? .34:1;
+    ramp(world.frequency,underwater?510:18500,t,.058);
+    ramp(echoes.gain,.25+above*.75,t);
+    for(const bed of beds) {
+      const volume=bed.name==='coast'?sea*.13:(1-sea*.66)*(map==='manhattan' ? .087:.062);
+      ramp(bed.gain,volume*duck*above,t,.36);
+    }
+    // Sadece en yakın pervane duyulur. Hız ve uzaklığa bağlı perde ve ses.
+    let nearest=null, range=76*76;
+    for(const obj of drones) {
+      if(!obj.visible) continue;
+      const d=p.distanceToSquared(obj.position);
+      if(d<range) {nearest=obj;range=d;}
+    }
+    if(nearest) {
+      move(motor.pan,nearest.position);
+      ramp(motorLoop.playbackRate,.85+Math.min(speed,90)*.0019+.16*Math.sin(t*1.44),t);
+    }
+    ramp(motor.level.gain,nearest ? .135*duck:0,t,.13);
+    if(t>nextStreet) {
+      nextStreet=t+8+Math.random()*15;
+      const a=Math.random()*Math.PI*2, r=32+Math.random()*52;
+      const pos={x:p.x+r*Math.cos(a),y:p.y-h+3,z:p.z+r*Math.sin(a)};
+      if(h<135) play(sea>.5?'ferry':Math.random()<.37?'siren':'horn',pos);
+    }
+  }
+  return {
+    play,tick,
+    mute(value){ muted=value; },
+    get stats(){return {samples:bank.size, active:active.size, capacity:PRIORITY};},
+  };
+}

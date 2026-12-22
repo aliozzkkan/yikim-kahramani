@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "scripts": { "start": "node server.js", "test": "node --test network.test.js" },
   "dependencies": { "ws": "^8.18.0" }
 }

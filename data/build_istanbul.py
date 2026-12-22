@@ -146,7 +146,9 @@ print('deniz hücresi', sum(water), '/', GW * GH)
 # Binalar (Hollywood betiğiyle aynı mantık); denizdekiler atılır
 # ---------------------------------------------------------------------
 out = []
-for b in sorted(bldg, key=lambda b: -b['area']):
+# Eşit alanlı parselleri kaynak sırasına göre işle. Küçük kayan nokta
+# farklarının kat sayılarını ve ağda kullanılan bina sırasını değiştirmesini önle.
+for b in sorted(bldg, key=lambda b: -round(b['area'], 6)):
     w, dz = b['x1'] - b['x0'], b['z1'] - b['z0']
     if is_water((b['x0'] + b['x1']) / 2, (b['z0'] + b['z1']) / 2): continue
     tx, tz = max(1, math.ceil(w / 44)), max(1, math.ceil(dz / 44))
@@ -246,38 +248,24 @@ roads = [r for r in roads if not (r['br'] and mostly_water(r['pts'])) and not r[
 for r in roads: r.pop('br', None)
 
 # ---------------------------------------------------------------------
-# Gemi rotaları: her satırdaki en geniş deniz aralığının ortası = Boğaz orta hattı
-# ---------------------------------------------------------------------
-mids = []
-for j in range(0, GH, 5):
-    best = None; i = 0
-    while i < GW:
-        if water[j * GW + i]:
-            s = i
-            while i < GW and water[j * GW + i]: i += 1
-            if best is None or i - s > best[1] - best[0]: best = (s, i)
-        i += 1
-    if best and (best[1] - best[0]) * CELL > 250 and best[0] > 0 and best[1] < GW:
-        mids.append((GX0 + (best[0] + best[1]) / 2 * CELL, GZ0 + (j + 0.5) * CELL, (best[1] - best[0]) * CELL))
-sm = []
-for k in range(len(mids)):
-    win = mids[max(0, k - 4):k + 5]
-    sm.append((sum(p[0] for p in win) / len(win), mids[k][1], sum(p[2] for p in win) / len(win)))
-sm = sm[::3]
-def lane(off):
-    P = []
-    for k, (x, z, w) in enumerate(sm):
-        a = sm[max(0, k - 1)]; b = sm[min(len(sm) - 1, k + 1)]
-        tx, tz = b[0] - a[0], b[1] - a[1]; l = math.hypot(tx, tz) or 1
-        P.append([round(x + (-tz / l) * off * w, 1), round(z + (tx / l) * off * w, 1)])
-    for end in (0, -1):                        # uçları görüş mesafesinin dışına uzat
-        a, b = (P[0], P[1]) if end == 0 else (P[-1], P[-2])
-        dx, dz = a[0] - b[0], a[1] - b[1]; l = math.hypot(dx, dz) or 1
-        ext = [round(a[0] + dx / l * 1500, 1), round(a[1] + dz / l * 1500, 1)]
-        if end == 0: P.insert(0, ext)
-        else: P.append(ext)
-    return P
-lanes = [lane(-0.22), lane(0.22)]
+# İki yön için manevra noktaları. Kıyı ızgarasının kenarında rotayı tahmin
+# etmek Ortaköy ve Kuzguncuk önünde tankerleri karaya sürüklüyordu.
+def lane(nodes):
+    points = []
+    for i in range(len(nodes) - 1):
+        a, b, c, d = (nodes[min(len(nodes)-1,max(0,i+k))] for k in (-1,0,1,2))
+        # Catmull-Rom, gövde doğrultusu keskin değişmesin
+        steps = max(6, round(math.dist(b,c)/45))
+        for j in range(steps):
+            t = j/steps
+            points.append([round(q + 0.5*t*((r-p) + t*((2*p-5*q+4*r-s) + t*(3*(q-r)+s-p))),1)
+                           for p,q,r,s in zip(a,b,c,d)])
+    return points + [list(nodes[-1])]
+lanes = [
+    lane([(1240,-3900),(1225,-1820),(1150,-1160),(1065,-720),(960,-395),(705,-96),
+          (318,155),(-322,534),(-715,887),(-1190,1370),(-1700,2050),(-3410,3650)]),
+    lane([(829,-3900),(810,-1820),(713,-1130),(550,-723),(306,-448),(-21,-223),
+          (-491,42),(-987,379),(-1440,816),(-1910,1390),(-3580,3220)])]
 
 # ---------------------------------------------------------------------
 # Deniz ızgarasını satır satır aralık listesi olarak sakla

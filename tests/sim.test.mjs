@@ -1,0 +1,321 @@
+// node --test tests/sim.test.mjs (Node 22.7+)
+// Her senaryoda gerçek sim.js ve Rapier yüklenir. Yalnızca tarayıcı mesajlaşması,
+// harita dosyası erişimi ve adımların zamanlayıcısı Node'a uyarlanır.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { isMainThread, Worker, workerData } from 'node:worker_threads';
+import { HEROES } from '../roster.js';
+import { bridgeApproaches } from '../terrain.js';
+
+if (isMainThread) {
+  function scenario(name, mode, options = {}) {
+    test(name, { timeout: 60000 }, () => new Promise((resolve, reject) => {
+      const worker = new Worker(new URL(import.meta.url), { workerData: { mode, ...options } });
+      worker.once('error', reject);
+      worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
+    }));
+  }
+  for (const h of HEROES) scenario(h.name + ' özel gücü ve bekleme süresi', 'arena', { hero: h.id });
+  scenario('Üç dalga, altı rakip ve zafer', 'arena', { win: true });
+  scenario('Düşmanlar, duraklatma ve yenilgi', 'arena', { defeat: true });
+  scenario('Çok oyunculu yumruk, yıkım, nakavt ve yeniden doğma', 'cok');
+  scenario('Gecikmiş isabet, zırh, kanca ve sersemleme', 'cok', { hero: 'pulse' });
+  scenario('İstanbul görev başlangıcı', 'gorev', { map: 'istanbul' });
+  scenario('Manhattan yarış başlangıcı', 'yaris', { map: 'manhattan' });
+  for (const [map, label, angle] of [['istanbul', 'İstanbul', 210], ['manhattan', 'Manhattan', 300]]) {
+    scenario(label + ' arena çıkışı, ilk isabet ve botun karşı saldırısı', 'arena', { map, duel: true });
+    scenario(label + ' sokaklarında savrulma, çoklu bina yıkımı ve yeniden doğma', 'cok', { map, angle });
+  }
+  scenario('Boğaziçi Köprüsü, vapur hasarı, ağ eşitlemesi ve su altı', 'cok', { map: 'istanbul', bridge: true });
+  scenario('İstanbul iki kıyıda viyadük geçişi, eğim ve ayakların çökmesi', 'cok', { map: 'istanbul', ramps: true });
+  scenario('Empire State kademeli katları, uzaktan yıkım ve enkaz', 'cok', { map: 'manhattan', tower: true });
+  scenario('Aynı anda araç tutma, dalış ve hız tuşları', 'cok', { actions: true });
+  scenario('Serbest yıkım ve üç farklı dron', 'serbest');
+} else {
+  const { mode, hero = 'solar', map = 'hollywood', win, defeat } = workerData;
+  let state, init, snapshot, probe, scheduled, time = 1000, seed = 42;
+  const touched = new Set(), boltColors = new Set();
+  globalThis.self = globalThis;
+  globalThis.fetch = async url => ({ json: async () => JSON.parse(await readFile(url, 'utf8')) });
+  globalThis.postMessage = m => {
+    if (m.t === 'init') init = m;
+    if (m.t === 'snap') snapshot = m.data;
+    if (m.t === 'evalr') { assert.ifError(m.err); probe = m.r; }
+    if (m.t !== 'state') return;
+    state = m;
+    for (const id of m.touched) touched.add(id);
+    for (const effect of m.fx) if (effect[0] === 'bolt') boltColors.add(effect[7]);
+    assert.ok(m.stats.pieces <= 120);
+    assert.ok(m.player.pos.every(Number.isFinite));
+  };
+  Math.random = () => (seed = Math.imul(seed, 16807) >>> 0) / 2 ** 32;
+  performance.now = () => time;
+  globalThis.setTimeout = fn => scheduled = fn;
+  globalThis.clearTimeout = () => { scheduled = null; };
+  const q = new URLSearchParams({ mod: mode, hero, harita: map, z: win ? '0' : '2', dr: mode === 'serbest' ? '1' : '0' });
+  await import('../sim.js?' + q);
+  assert.equal(init.mode, mode);
+  const send = data => self.onmessage({ data });
+  const input = (act = [], opts = {}) => send({
+    t: 'in', locked: true, yaw: init.player.yaw, pitch: init.player.pitch, keys: [], act, ...opts,
+  });
+  async function step(opts, act) {
+    await input(act, opts);
+    time += 1000 / 60;
+    const tick = scheduled;
+    scheduled = null;
+    tick?.();
+  }
+  async function strike(action) {
+    await send({ t: 'mp', k: 'acts', hero: 'titan', from: 'peer1', rtt: 50, list: [action] });
+    await step();
+  }
+  async function damage(index) {
+    await send({ t: 'mp', k: 'snapReq', id: 'observer' });
+    return snapshot.find(s => s.b === index)?.g ?? [];
+  }
+  await send({ t: 'set', buildR: 45, maxFreePieces: 120 });
+  await step({}, ['start']);
+  assert.equal(state.player.hero, hero);
+  assert.equal(state.game.state, mode === 'serbest' ? 'free' : 'play');
+
+  if (workerData.ramps) {
+    const routes = bridgeApproaches(JSON.parse(await readFile(new URL('../istanbul.json', import.meta.url))));
+    const bid = init.bspecs.findIndex(b => b.lm === 'bridge');
+    assert.equal(routes.length, 2);
+    await send({ t: 'set', buildR: 15 });
+    // İki kıyıda test konumu kurmak ve Rapier yüzeylerini sorgulamak için
+    // mevcut simülasyon hata ayıklama arayüzünü kullan. Hareket ve darbeler normal girdilerle.
+    async function inspect(fn, data) {
+      await send({ t: 'eval', src: 'return (' + fn + ')(S, ' + JSON.stringify(data) + ')' });
+      return probe;
+    }
+    for (const path of routes) {
+      assert.ok(Math.abs(path.at(-1)[1]) < 0.1);
+      assert.ok(path[0][1] > 65);
+      const holes = await inspect((sim, route) => {
+        const missing = [];
+        for (let i = 0; i < route.length; i++) {
+          const a = route[i], b = route[Math.min(i + 1, route.length - 1)], prev = route[Math.max(0, i - 1)];
+          const dx = b[0] - prev[0], dz = b[2] - prev[2], len = Math.hypot(dx, dz);
+          if (i % 12 === 0) {
+            sim.player.pos.fromArray(a);
+            sim.streamBuildings();
+            for (let j = 0; j < 18; j++) sim.processActivation();
+            sim.step();
+          }
+          for (const t of [0, 0.5]) for (const side of [-12, 0, 12]) {
+            const x = a[0] + (b[0] - a[0]) * t - side * dz / len;
+            const y = a[1] + (b[1] - a[1]) * t;
+            const z = a[2] + (b[2] - a[2]) * t + side * dx / len;
+            const ray = new sim.RAPIER.Ray({ x, y: y + 1.5, z }, { x: 0, y: -1, z: 0 });
+            const hit = sim.world.castRay(ray, 3, false, 0, undefined, undefined, undefined,
+              col => !!sim.colRef.get(col.handle)?.elem?.B.spec.bridge);
+            if (!hit || Math.abs(hit.timeOfImpact - 1.66) > 0.2) missing.push([i, t, side]);
+          }
+        }
+        return missing;
+      }, path);
+      assert.deepEqual(holes, []);
+      const [x, y, z] = path[22], target = path[13];
+      const yaw = Math.atan2(x - target[0], z - target[2]);
+      await inspect((sim, pos) => { sim.player.vel.set(0, 0, 0); sim.player.pos.fromArray(pos); }, [x, y + 1.3, z]);
+      for (let i = 0; i < 18; i++) await step({ yaw, pitch: 0 });
+      const start = state.player.pos;
+      for (let i = 0; i < 200; i++) await step({ yaw, pitch: 0, keys: ['KeyW'] });
+      const [ex, ey, ez] = state.player.pos;
+      assert.ok(Math.hypot(ex - x, ez - z) > 80);
+      assert.ok(ey - start[1] > 4);
+    }
+    assert.ok(!touched.has(bid));
+    let count = 0;
+    for (const path of routes) {
+      const [a, b] = path.slice(21, 23);
+      const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
+      const foot = side => [(a[0] + b[0]) / 2 - side * dz / len, 4, (a[2] + b[2]) / 2 + side * dx / len];
+      await strike({ k: 'k', a: foot(-16), b: foot(16) });
+      const next = (await damage(bid)).length;
+      assert.ok(next - count >= 10 && next - count < 25);
+      count = next;
+      assert.ok(state.ck?.length > 16);
+    }
+  } else if (workerData.bridge) {
+    // Köprü çapraz uzanıyor. Merkez çizgisine yakın olmayan iki ayrı bölüme
+    // farklı açılardan vur. Sağlam kule, askı ve yaklaşım ayakları yerinde kalmalı.
+    const { bridge } = JSON.parse(await readFile(new URL('../istanbul.json', import.meta.url)));
+    const { a, b, deckY } = bridge, dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz), n = Math.ceil(len / 12), mid = Math.floor(n / 2);
+    const point = (i, h, side) => [
+      a[0] + dx * (i + 0.5) / n - dz * side / len, deckY + h,
+      a[1] + dz * (i + 0.5) / n + dx * side / len,
+    ];
+    const bid = init.bspecs.findIndex(b => b.lm === 'bridge');
+    assert.equal(init.bspecs[bid].name, 'Boğaziçi Köprüsü');
+    await strike({ k: 'k', a: point(mid, 6, 11), b: point(mid, -6, 11) });
+    assert.deepEqual(await damage(bid), [mid]);
+    await strike({ k: 'l', o: point(mid + 5, 30, -13), d0: [0, -1, 0], d1: [0, -1, 0], dt: 1 / 60, e: 100 });
+    assert.deepEqual(await damage(bid), [mid, mid + 5]);
+    const vessels = init.meshProps.filter(m => m.kind === 'ship');
+    assert.equal(vessels.length, 6);
+    const index = vessels.findIndex(m => m.data.type === 'ferry');
+    const [x, y, z] = vessels[index].m.slice(12, 15);
+    const punch = h => strike({ k: 'p', c: [x, y + h, z], f: [1, 0, 0] });
+    await punch(23);
+    assert.equal(state.ships[index][2], 300);
+    await punch(0);
+    assert.equal(state.ships[index][2], 140);
+    await punch(0);
+    assert.deepEqual(state.ships[index].slice(1), [1, 0]);
+    assert.ok(state.sounds.some(s => s[0] === 'boom'));
+    const host = state.ships.map(s => s.slice());
+    host[0][2] = 530;
+    await send({ t: 'mp', k: 'ships', data: host });
+    await step();
+    assert.equal(state.ships[0][2], 530);
+    // Ortaköy'den suya doğru uç. Kapsül deniz tabanının bir metre üzerinde durur.
+    const dive = { yaw: Math.PI, pitch: -0.55 };
+    await step(dive, ['dash']);
+    for (let i = 0; i < 60; i++) await step(dive);
+    assert.equal(state.player.pos[1], -8);
+    await step(dive, ['dash', 'dash', 'dash']);
+    for (let i = 0; i < 45; i++) await step({ keys: ['Space'] });
+    assert.ok(state.player.pos[1] > 0);
+  } else if (workerData.tower) {
+    const bid = init.bspecs.findIndex(b => b.lm === 'empire');
+    const tower = init.bspecs[bid];
+    assert.equal(tower.name, 'Empire State Building');
+    assert.ok(init.bspecs.some(b => b.tsq));
+    const pass = z => strike({ k: 'k', a: [tower.cx - 30, 203, z], b: [tower.cx + 30, 203, z] });
+    // Alt katların üzerinde, daralan tepenin dışında kalan geçiş hasar vermemeli.
+    await pass(tower.cz + 19);
+    assert.ok(!touched.has(bid));
+    await pass(tower.cz);
+    assert.ok(touched.has(bid));
+    assert.ok((await damage(bid)).length > 30);
+    assert.ok(state.ck?.length > 16);
+  } else if (workerData.duel) {
+    const p = state.player, bot = state.bots[0];
+    assert.equal(state.bots.length, 1);
+    const distance = Math.hypot(...bot.pos.map((x, i) => x - p.pos[i]));
+    assert.ok(distance > 15 && distance < 23);
+    await step({}, ['power']);
+    assert.ok(state.bots[0].hp < bot.hp && state.bots[0].knock > 0);
+    for (let i = 0; i < 420 && state.player.hp === p.hp; i++) {
+      await step();
+      assert.ok(state.bots[0].pos.every(Number.isFinite));
+    }
+    assert.ok(state.player.hp < p.hp);
+  } else if (workerData.actions) {
+    // Araç başka bir oyuncunun elindeyken fizik gövdesi yoktur.
+    await send({t:'mp',k:'acts',from:'peer1',hero:'titan',
+      list:Array.from({length:160},(_,i)=>({k:'g',i}))});
+    await step({}, ['grab']);
+    await step({}, ['pound','dash']);
+    assert.ok(state.player.pound);
+    assert.equal(state.player.dash,false);
+    assert.ok(state.mpe.some(e=>e.k==='k'));
+  } else if (win) {
+    // Namluyu her adımda en yakın canlı rakibe çevir. Botlar ve hasar
+    // hesapları üretimdekiyle aynı, test hiçbir oyun değişkenine yazmaz.
+    const waves = new Set();
+    for (let i = 0; i < 1800 && !state.game.end; i++) {
+      waves.add(state.game.wave);
+      const target = state.bots.find(b => b.hp > 0);
+      if (!target) { await step(); continue; }
+      const [dx, dy, dz] = target.pos.map((x, k) => x - state.player.pos[k]);
+      await step({
+        cam: 'pov', heat: true, yaw: Math.atan2(-dx, -dz),
+        pitch: Math.atan2(dy - 0.75, Math.hypot(dx, dz)),
+      });
+    }
+    assert.equal(waves.size, 3);
+    assert.equal(state.game.end?.won, true);
+    assert.equal(state.game.end.kills, 6);
+  } else if (defeat) {
+    for (let i = 0; i < 45; i++) await step();
+    const elapsed = state.game.elapsed;
+    await step({ locked: false });
+    assert.equal(state.game.elapsed, elapsed);
+    assert.equal(scheduled, null);
+    await step();
+    assert.ok(state.game.elapsed > elapsed);
+    for (let i = 0; i < 2700 && !state.game.end; i++) await step();
+    assert.equal(state.game.end?.won, false);
+    assert.equal(state.player.hp, 0);
+  } else if (mode === 'arena') {
+    assert.equal(state.bots.length, 1);
+    const initial = state.bots[0].hp;
+    await step({}, ['power']);
+    assert.ok(state.bots[0].hp < initial);
+    assert.ok(state.fx.some(f => f[0] === 'power' && f[4] === hero));
+    assert.ok(state.player.powerCd > 0);
+    await step({}, ['power']);
+    assert.equal(state.fx.some(f => f[0] === 'power'), false);
+    assert.equal(state.energy.v, 88);
+  } else if (mode === 'cok' && hero === 'pulse') {
+    const remote = (hero, action) => send({ t: 'mp', k: 'acts', hero, from: 'peer1', rtt: 55, list: [action] });
+    for (let i = 0; i < 45; i++) await step({ keys: ['KeyW', 'ShiftLeft'] });
+    const oldPos = state.player.pos;
+    for (let i = 0; i < 6; i++) await step({ keys: ['KeyW', 'ShiftLeft'] });
+    assert.ok(state.player.pos[0] - oldPos[0] > 5);
+    await step({}, ['power']);
+    await remote('titan', { k: 'p', c: oldPos, f: [1, 0, 0] });
+    await step();
+    assert.equal(state.player.hp, state.player.maxHp - 42 / 4);
+    assert.equal(state.player.knock, 0);
+    const hp=state.player.hp;
+    const strike={k:'b',h:'vortex',c:state.player.pos,f:[1,0,0],ends:[]};
+    await remote('vortex',strike);
+    await remote('vortex',strike);
+    await step();
+    assert.equal(state.player.hp,hp-53/4);
+    for (let i = 0; i < 185; i++) await step();
+    const [x, y, z] = state.player.pos;
+    await remote('vega', { k: 'b', h: 'vega', c: [x, y + 55, z], f: [0, -1, 0], ends: [[x, y, z]] });
+    await step();
+    assert.ok(state.player.stun > 0);
+    for (let i = 0; i < 32; i++) await step();
+    assert.ok(state.player.pos[1] > y + 49);
+    for(let i=0;i<24;i++)await step();
+    await step({},['dash']);
+    assert.ok(state.player.dash);
+    await remote('volta', { k: 'b', h: 'volta', c: [x, y + 55, z], f: [0, -1, 0], ends: [state.player.pos] });
+    await step({}, ['punch']);
+    assert.ok(state.player.stun > 1);
+    assert.equal(state.player.dash,false);
+    assert.equal(state.player.punchAnim, 0);
+  } else if (mode === 'cok') {
+    const angle = (workerData.angle || 0) * Math.PI / 180;
+    const f = [Math.sin(angle), 0, Math.cos(angle)];
+    for (let i = 0; i < (workerData.angle ? 130 : 47); i++) await step({ keys: ['KeyC'] });
+    const before = state.player.pos;
+    const punch = () => send({ t: 'mp', k: 'acts', hero: 'titan', from: 'peer1', rtt: 65,
+      list: [{ k: 'p', c: state.player.pos, f }] });
+    await punch();
+    await step();
+    assert.equal(state.player.hp, state.player.maxHp - 42);
+    assert.ok(state.player.knock > 0);
+    assert.ok(state.mpe.some(a => a.k === 'k'));
+    for (let i = 0; i < 100; i++) {
+      await step();
+      assert.ok(state.player.pos[1] >= 1);
+    }
+    assert.ok(f.reduce((d, axis, i) => d + axis * (state.player.pos[i] - before[i]), 0) > 40);
+    assert.ok(touched.size >= 2, `Hasar alan bina sayısı ${touched.size}`);
+    for (let i = 0; i < 3; i++) { await punch(); await step(); }
+    assert.ok(state.mpe.some(m => m.k === 'ko' && m.by === 'peer1'));
+    assert.ok(state.player.respawn > 0);
+    for (let i = 0; i < 185; i++) await step();
+    assert.equal(state.player.hp, state.player.maxHp);
+    assert.equal(state.player.respawn, 0);
+  } else if (mode === 'serbest') {
+    for (let i = 0; i < 1100; i++) await step();
+    assert.deepEqual(boltColors, new Set([0xff4825, 0xffad2f, 0xd475ff]));
+  } else if (mode === 'gorev') {
+    assert.ok(state.lois?.alive);
+    assert.equal(state.game.limit, 240);
+  } else {
+    assert.ok(state.game.left > 119 && state.game.left < 120);
+  }
+}

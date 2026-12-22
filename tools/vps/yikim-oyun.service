@@ -1,0 +1,15 @@
+[Unit]
+Description=Yıkım Kahramanı çevrimiçi oyun rölesi
+
+[Service]
+WorkingDirectory=/srv/apps/yikim-oyun/current/relay
+Environment=PORT=8302 HOST=127.0.0.1 NODE_ENV=production ALLOWED_ORIGINS=https://vps.appnor.io
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target

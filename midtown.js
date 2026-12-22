@@ -1,15 +1,19 @@
-// Manhattan'ın gerçekçi görünümü. Bu modül sadece çizim verileri üretir.
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
+// Şehir ışığı, cepheler ve Manhattan'ın uzak silueti. Yalnızca çizim verileri üretir.
+import { resource } from './resources.js';
+import { mapFromUrl } from './terrain.js?v=7';
+import * as THREE from './vendor/three.module.min.js';
+import {addCityLayer} from './city-visibility.js';
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 const loader = new THREE.TextureLoader();
 function texture(file) {
-  const t = loader.load(new URL('./assets/' + file, import.meta.url).href);
+  const t = loader.load(resource('assets/' + file).href);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
 const sky = texture('midtown-sky.jpg');
+export { sky as skyTexture };
 sky.wrapS = THREE.MirroredRepeatWrapping;
 const atlas = texture('midtown-facades.jpg');
 atlas.anisotropy = 2;
@@ -99,7 +103,7 @@ export function shade(mat, coast = false) {
       .replace('#include <opaque_fragment>',`
         vec2 coord = (cityPt.xz-cityPt.y*slope)/5880.+.5;
         float gap = texture2D(cityDepth,coord).r*520. - cityPt.y;
-        float cover = smoothstep(3.,8.,gap) * smoothstep(76.,146.,length(cityPt-cameraPosition));
+        float cover = smoothstep(2.,6.,gap) * mix(.48,1.,smoothstep(54.,121.,length(cityPt-cameraPosition)));
         cover *= 1.-smoothstep(.42,.5,max(abs(coord.x-.5),abs(coord.y-.5)));
         outgoingLight *= mix(vec3(1.),vec3(.36,.46,.66),cover);
         #include <opaque_fragment>`);
@@ -109,16 +113,21 @@ export function shade(mat, coast = false) {
 
 // Sınırın ötesindeki yüzey, gökyüzü ile aynı çizimde ve ışının zeminle
 // kesiştiği konumda örneklenir. Kameranın kesme düzlemi burada boşluk açamaz.
-const chart = texture('nyc-shore.jpg');
+const cityId = mapFromUrl(location.href);
+const isNY = cityId==='manhattan';
+const localWalls = isNY ? null : texture(cityId==='istanbul' ? 'art/istanbul.webp' : 'art/hollywood.webp');
+if (localWalls) localWalls.anisotropy = 2;
+const chart = isNY ? texture('nyc-shore.jpg') : new THREE.Texture();
 chart.wrapS = chart.wrapT = THREE.MirroredRepeatWrapping;
-const districtData = fetch(new URL('./assets/nyc-blocks.bin', import.meta.url))
+const districtData = isNY && fetch(resource('assets/nyc-blocks.bin'))
   .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
 const haze = new THREE.Color(0xaac3e0);
 const range = new THREE.Vector2();
 
 const wind = {value:0};
-export function afternoon(sun, toon) {
+export function afternoon(sun, toon, waterfront=true) {
   if (toon) haze.set(0xf3e3c6);
+  else if(!waterfront)haze.set(cityId==='istanbul' ? 0xc5cfd6 : 0xd8c7ab);
   // İki farklı ölçekte aynı küçük gürültü dokusunu kaydırarak rüzgâr izi ver.
   const noise = new Uint8Array(128*128);
   for(let i=0;i<noise.length;i++) noise[i] = Math.random()*256;
@@ -129,7 +138,7 @@ export function afternoon(sun, toon) {
   waves.generateMipmaps = true;
   waves.needsUpdate = true;
   const m = new THREE.ShaderMaterial({
-    defines: toon ? { STYLED:1 } : {},
+    defines: toon ? { STYLED:1 } : waterfront ? {} : {INLAND:1},
     uniforms: { wind, waves:{value:waves}, clouds: { value: sky }, sun: { value: sun }, chart: { value: chart },
       mist: { value: haze }, limits: { value: range } },
     side: THREE.BackSide, depthWrite: false,
@@ -148,6 +157,8 @@ export function afternoon(sun, toon) {
       void main() {
         vec3 d = normalize(ray);
         float u = atan(d.x, d.z)/3.14159265+.4;
+        // Boylam dikişinde mip düzeyi birden değişmesin.
+        u = 1.-abs(1.-mod(u,2.));
         float s = max(0.,dot(sun,d));
         vec3 c;
         if (d.y >= 0.) {
@@ -163,6 +174,9 @@ export function afternoon(sun, toon) {
           c += smoothstep(0.,.085,d.y)*vec3(1.,.7,.42)*(.38*pow(s,10.)+1.12*pow(s,290.)+3.*smoothstep(.99987,.99999,s));
           #endif
         } else {
+          #ifdef INLAND
+            c=mist;
+          #else
           float distanceToGround = max(cameraPosition.y,.1)/max(.00001,-d.y);
           vec2 p = cameraPosition.xz + d.xz * distanceToGround;
           float edge = max(abs(p.x),abs(p.y));
@@ -184,6 +198,7 @@ export function afternoon(sun, toon) {
           float fog = max(smoothstep(limits.x,limits.y,depth),smoothstep(7300.,13800.,edge));
           // Three.js sisi ekran renklerinde karıştırır, zemini de aynı aralıkta tut.
           c = pow(mix(sqrt(max(c,vec3(0.))),sqrt(mist),fog),vec3(2.));
+          #endif
         }
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
@@ -332,24 +347,64 @@ const facadeGLSL = `
     return base;
   }`;
 
+// İstanbul ve Hollywood için cephe seçimi. Uzak tepeler ek öznitelik
+// taşımadığından orada cephe türünü konumdan belirle.
+export function blockMaterial(){
+  const mat=facadeMaterial();
+  mat.defaultAttributeValues={style:[4]};
+  return mat;
+}
+let shadowBlocks;
+export function registerBlocks(mesh,buildings){
+  const style=new Float32Array(buildings.length);
+  buildings.forEach(({spec:b},i)=>{
+    style[i]=b.facade==='curtain'?2:b.facade==='brick'?6:4+(i*7%4);
+  });
+  mesh.geometry.setAttribute('style',new THREE.InstancedBufferAttribute(style,1));
+  return i=>{
+    shadowBlocks.array.fill(0,i*16,i*16+16);
+    shadowBlocks.addUpdateRange(i*16,16);
+    shadowBlocks.needsUpdate=true;dirty=true;
+  };
+}
+export function bakeBlocks(mesh){
+  pendingProbe=castDistrict(mesh,true);
+  shadowBlocks=pendingProbe.instanceMatrix;
+}
 function facadeMaterial() {
   const mat = new THREE.MeshLambertMaterial();
+  if (localWalls) mat.defines = { LOCAL_FACADES:1 };
   mat.onBeforeCompile = sh => {
+    if (localWalls) sh.uniforms.localWalls = { value:localWalls };
     sh.uniforms.atlas = { value: atlas };
     sh.uniforms.clouds = { value: sky };
     sh.uniforms.skylineEnv = { value: reflections.texture };
     sh.uniforms.roofs = {value:roofs};
-    const vary = 'varying vec3 vCity; varying vec3 vBay; varying float vStyle;';
+    const vary = 'varying vec3 vCity; varying vec3 vBay; varying float vStyle;' +
+      (localWalls ? 'uniform sampler2D localWalls;' : '');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float style; ' + vary)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCity = (instanceMatrix * vec4(position,1.)).xyz;
-        vec3 size = vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
+        vec3 size = vec3(length(instanceMatrix[0].xz),instanceMatrix[1].y,length(instanceMatrix[2].xz));
         vBay = vec3(uv * vec2(abs(normal.x)>.5 ? size.z : size.x, size.y), normal.y);
         vBay.x += 2.*floor(mod(instanceMatrix[3].x + instanceMatrix[3].z,7.));
         vStyle = style;
-        if(normal.y>.5 && style<3.5) vBay = vec3(uv,1.+${roofID});`);
+        if(normal.y>.5 && ${isNY?'style<3.5':'true'}) vBay = vec3(uv,1.+${roofID});`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + vary + roofGLSL + facadeGLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        #ifdef LOCAL_FACADES
+        if (vStyle >= 3.5) {
+          if (abs(vBay.z)<.5) {
+            float k = floor(vStyle+.5)-4.;
+            vec2 tile = vec2(mod(k,2.),1.-floor(k*.5))*.5;
+            vec2 q = vBay.xy / vec2(16.,12.8);
+            vec3 wall = textureGrad(localWalls,tile+.004+fract(q)*.492,dFdx(q)*.492,dFdy(q)*.492).rgb;
+            diffuseColor.rgb *= wall * mix(.68,1.1,smoothstep(0.,10.,vCity.y));
+          } else {
+            diffuseColor.rgb = roof(vBay.xy,max(0.,vBay.z-1.))*.86;
+          }
+        } else
+        #endif
         if (vStyle < 3.5) {
           if (abs(vBay.z) < .5) {
             vec3 wall = facade(vBay.xy,vStyle,vCity-cameraPosition,vCity.y);
@@ -414,7 +469,8 @@ export function skyline(scene, buildings, pitch, floor) {
   });
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
-  scene.add(mesh);
+  mesh.name='Midtown';
+  addCityLayer(scene,mesh,194);
   pendingProbe = castDistrict(mesh,true);
   const shadow = pendingProbe.instanceMatrix;
   const matrix = mesh.instanceMatrix, saved = matrix.array.slice();
@@ -436,7 +492,7 @@ export function skyline(scene, buildings, pitch, floor) {
 
 // Çöken panellerin üzerinde desen kaymaması için özgün konum ve yerel UV kullanılır.
 // Çatı ekipmanı ve ekranları mevcut parça ölçülerinden ayırt ediyoruz.
-export function finishPanels(materials) {
+export function finishPanels(materials, region) {
   const glass = new THREE.MeshBasicMaterial({transparent:true, opacity:.94});
   glass.onBeforeCompile = sh => {
     sh.uniforms.clouds = { value: sky };
@@ -453,9 +509,13 @@ export function finishPanels(materials) {
         vec2 p = (vec2(floor(pane.z*4.)*2.,floor(pane.z*5.)) + uv) * vec2(4.,3.2);
         vec3 windowColor = facade(p,2.,sight,max(0.,sight.y+cameraPosition.y));
         vec2 edge = min(uv,1.-uv);
-        float frame = smoothstep(.01,.045,min(edge.x,edge.y));
-        diffuseColor.rgb = mix(vec3(.034,.039,.044), windowColor*(.35+pane.z*.48) + .055*diffuseColor.rgb,frame);
-        if (pane.z > .93) diffuseColor.rgb += frame*vec3(.55,.245,.064);`);
+        float frame = smoothstep(.008,.035,min(min(edge.x,edge.y),abs(uv.x-.5)));
+        float slats=1.-smoothstep(.01,.085,fwidth(uv.y));
+        float shade = 1.-smoothstep(.14,.17,1.-uv.y-.46*pane.z);
+        vec3 inside = vec3(.106,.095,.082)*(.72+.33*fract(uv.y*23.));
+        if (pane.z > .93) windowColor += vec3(.51,.222,.063);
+        windowColor = mix(windowColor,inside,shade*slats*.61);
+        diffuseColor.rgb = mix(vec3(.029,.034,.039),windowColor*(.54+pane.z*.45) + .026*diffuseColor.rgb,frame);`);
   };
   materials.glass = glass;
 
@@ -478,12 +538,37 @@ export function finishPanels(materials) {
   };
   slab.customProgramCacheKey = () => 'midtown-roofs';
 
-  const poster = screenTexture();
-  for (const kind of ['metal','deco']) {
+  // Duvar kaplaması ve kiriş kirleri parçalara bağlı kalır. Taneyi panel
+  // boyutuna göre esnetmek yerine özgün dünya koordinatında örnekle.
+  for(const kind of ['brick','stucco','col','beam']) {
+    const m=materials[kind], before=m.onBeforeCompile;
+    const key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>key+'|weather-'+kind;
+    m.onBeforeCompile=(sh,renderer)=>{
+      before.call(m,sh,renderer);
+      const varying='varying vec3 masonry;';
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+varying)
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n masonry=(chunkRestM()*vec4(position,1.)).xyz;');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+varying)
+        .replace('diffuseColor *= texture2D(map, buv);',`
+          float u = masonry.x + masonry.z;
+          vec2 uvw = vec2(u,masonry.y);
+          vec3 grain = texture2D(map,uvw*${kind==='brick'?'vec2(.585,.655)':'vec2(.36,.29)'}).rgb;
+          float height = fract(masonry.y/3.2);
+          float grime = texture2D(map,uvw*vec2(.24,.051)).r;
+          float recess = smoothstep(.0,.14,min(height,abs(height-.86)));
+          float ambient = mix(.68,1.,recess)*mix(.59,1.,smoothstep(.0,6.,masonry.y));
+          diffuseColor.rgb *= grain*ambient*(.82+grime*.31);
+          ${kind==='beam' || kind==='col' ? 'diffuseColor.rgb *= 1.17;' : ''}
+        `);
+    };
+  }
+  const poster = region==='manhattan' ? screenTexture() : null;
+  for (const kind of (poster ? ['metal','deco'] : ['metal'])) {
     const m = materials[kind], screen = kind === 'deco';
     m.customProgramCacheKey = () => 'midtown-' + kind;
     m.onBeforeCompile = sh => {
-      sh.uniforms.posters = { value: poster };
+      if(screen) sh.uniforms.posters = { value: poster };
       const vary = 'varying vec3 vPart; varying vec2 vPanel;';
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n'+vary)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -572,7 +657,8 @@ export function waterTowers(scene, buildings, floor) {
     ids.set(i,ids.size);
   });
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  mesh.name='Su depoları';
+  addCityLayer(scene,mesh,155,725);
   return i => {
     if (!ids.has(i)) return;
     const j = ids.get(i);

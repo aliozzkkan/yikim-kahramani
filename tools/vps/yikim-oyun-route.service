@@ -1,0 +1,11 @@
+[Unit]
+Description=Yıkım Kahramanı HTTPS yönlendirmesini denetle
+After=yikim-oyun.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/apps/yikim-oyun/current
+ExecStart=/usr/bin/python3 route.py
+TimeoutStartSec=20
+NoNewPrivileges=yes
+UMask=0077

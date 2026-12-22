@@ -1,0 +1,241 @@
+import { resource } from './resources.js';
+import { HEROES, heroById } from './roster.js';
+import { mapFromUrl } from './terrain.js?v=7';
+
+const $ = id => document.getElementById(id);
+const panel = $('panel');
+const maps = {
+  hollywood: ['Hollywood', 'Los Angeles · Hollywood Bulvarı', 'capitol-records'],
+  istanbul: ['İstanbul', 'Boğaz · 15 Temmuz Şehitler Köprüsü', 'istanbul-bogaz'],
+  manhattan: ['Manhattan', 'New York · Midtown', 'manhattan-midtown'],
+};
+const modes = {
+  arena: ['Arena', 'Üç dalgada altı rakip kahramanla savaş. Son darbeyi indirip onları binaların içinden savur.'],
+  cok: ['Çok oyunculu', 'Şehirde en fazla 10 oyuncuyla savaş. Lois’i ilk kurtaran 100, rakibini deviren 50 puan alır.'],
+  gorev: ['Kurtarma görevi', 'Lois’i yardım çağrısının yönünden bul. Bulunduğu kat çökerse görev biter. Kulaklık önerilir.'],
+  serbest: ['Serbest yıkım', 'Süre sınırı olmadan uç, sokakları keşfet ve şehrin altını üstüne getir.'],
+  yaris: ['Yıkım yarışı', 'İki dakikada en yüksek puanı topla. Art arda yıktığın binalarla çarpanı 10’a çıkar.'],
+};
+const icons = {
+  arena:'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6m-2 4 4 4M14 8l3-4 4-1-1 4-4 4M11 14l-5 5-2-2 5-5M3 14l7 7m-4-3-4 4',
+  map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6 3V5',
+  next:'M9 5l7 7-7 7', close:'M5 5l14 14M19 5 5 19',play:'M5 2l16 10L5 22z',
+  info:'M12 2a10 10 0 1 0 .01 0M12 11v6M12 7v.4', bolt:'M14 1 4 14h7l-1 9 10-14h-7z',
+  leave:'M10 3H3v18h7m-1-9h12m-5-5 5 5-5 5',
+  full:'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',
+  volume:'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14',
+  mute:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6M22 9l-6 6',
+  gear:'M10 2h4l.6 2.7 2.6 1.5 2.6-.8 2 3.4-2 2v2.4l2 2-2 3.4-2.6-.8-2.6 1.5L14 22h-4l-.6-2.7-2.6-1.5-2.6.8-2-3.4 2-2v-2.4l-2-2 2-3.4 2.6.8 2.6-1.5zM12 8.5a3.5 3.5 0 1 0 .01 0',
+  cok:'M10 4a4 4 0 1 0 .01 0M2 21v-2q0-5 8-5t8 5v2M16 4q6 3 0 8m3 3q3 1 3 6',
+  gorev:'M12 3a9 9 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0M12 1v4m0 14v4M1 12h4m14 0h4',
+  serbest:'M4 21l5-9-7-4 8-1 5-6-1 8 8 2-6 4 2 7-7-5z',
+  yaris:'M12 6a8 8 0 1 0 .01 0M12 2v4m-3-4h6m3 6 2-2m-8 8 3-4',
+};
+const icon = id => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`;
+for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+const read = key => { try {return JSON.parse(localStorage.getItem(key)) || {};} catch {return {};} };
+export const settings = {vstyle:'real',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
+  volume:70,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
+function save() { try {localStorage.setItem('yikim.settings',JSON.stringify(settings));} catch {} }
+const localFile = location.protocol === 'file:';
+const query = new URLSearchParams(localFile && location.hash.startsWith('#mod=') ? location.hash.slice(1) : location.search);
+const mode = query.get('mod');
+export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'arena',map:mapFromUrl(location.href),
+  diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:heroById(query.get('hero') || settings.hero).id};
+let game, loading = false, applied, previousVolume = 70;
+const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,settings.vstyle,settings.drones].join('/');
+const art = id => `url("${resource('assets/art/' + id + '.webp')}")`;
+const city = id => `url("${resource('docs/' + maps[id][2] + '.jpg')}")`;
+const focus = ['69.5% 7%','69.3% 7%','69% 10%','76% 6%','80% 5%','78% 6%'];
+for (const [i,h] of HEROES.entries()) {
+  const b=document.createElement('button');
+  b.className='face'; b.title=h.name; b.setAttribute('aria-label',h.name);
+  b.style.setProperty('--face',art(h.id)); b.style.setProperty('--focus',focus[i]);
+  b.onclick=()=>{sel.hero=h.id;refreshMenu();};
+  $('portraits').append(b);
+}
+function pick(group,id) {
+  if(group==='map') sel.map=id; else sel.mode=id;
+  panel.close();refreshMenu();
+}
+const records=read('yikim.best');
+for (const [group,list] of [['map',maps],['mode',modes]]) {
+  for(const [id,[name,description]] of Object.entries(list)) {
+    const b=document.createElement('button'); b.className='card '+group;b.dataset[group]=id;
+    if(group==='map') b.style.setProperty('--map',city(id));
+    b.innerHTML=`${group==='map'?'':icon(id)}<span><b>${name}</b><small>${description}</small></span>`;
+    b.onclick=()=>pick(group,id);$(group+'Cards').append(b);
+  }
+}
+export function refreshMenu(){
+  const h=heroById(sel.hero);
+  document.documentElement.style.setProperty('--hero','#'+h.color.toString(16).padStart(6,'0'));
+  $('art').style.backgroundImage=art(h.id);
+  if(!$('details').hidden) preview();
+  $('who').firstElementChild.textContent=h.name;
+  $('signature').lastElementChild.textContent=h.power+'  ·  '+h.role;
+  for(const [i,el] of [...$('portraits').children].entries()){
+    const selected=h===HEROES[i];el.classList.toggle('on',selected);el.setAttribute('aria-pressed',selected);
+    if(selected) $('identity').style.cssText=el.style.cssText;
+  }
+  $('role').textContent=h.role.toLocaleUpperCase('tr-TR');
+  $('details').querySelector('h2').textContent=h.name;
+  $('attributes').innerHTML=[['Can',h.hp,200],['Uçuş hızı',h.speed,40,' m/sn'],['Yumruk hasarı',h.damage,45],['Savurma hızı',h.force,180,' m/sn']]
+    .map(([label,value,max,unit=''])=>`<div>${label}<b>${value}${unit}</b><i style="--pct:${100*value/max}%"></i></div>`).join('');
+  $('powerInfo').innerHTML=`<kbd>B</kbd><b>${h.power} · ${h.cooldown} sn</b><p>${h.description}</p>`;
+  $('modeTitle').innerHTML=modes[sel.mode][0]+(sel.mode==='arena'?'<em>Botlara karşı</em>':'');
+  $('modeIcon').innerHTML=icon(sel.mode);
+  $('mapTitle').textContent=maps[sel.map][0];$('mapSelect').style.setProperty('--map',city(sel.map));
+  for (const el of document.querySelectorAll('.card')) el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map);
+  for (const el of document.querySelectorAll('[data-d]')) el.classList.toggle('on',+el.dataset.d===sel.diff);
+  $('diffRow').hidden=!['gorev','arena'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
+  $('lobbyRow').hidden=sel.mode!=='cok';
+  $('leave').hidden=!game;
+  $('play').querySelector('strong').textContent=game ? applied===volatile()?'DEVAM ET':'YENİ OYUN':'OYNA';
+  for(const id of Object.keys(modes)){
+    const desc=document.querySelector(`[data-mode="${id}"] small`);
+    const score=records[id+':'+sel.map+(id==='gorev'?':'+sel.diff:'')];
+    desc.textContent=modes[id][1]+(Number.isFinite(score)?` Rekorun ${score} ${id==='gorev'?'sn':'puan'}.`:'');
+  }
+}
+let viewer;
+async function preview(){
+  if($('details').hidden) return;
+  try {
+    viewer ??= await import('./showcase.js');
+    if($('details').hidden) return;
+    $('model').hidden=false;
+    $('overlay').classList.add('showcase');
+    viewer.show($('studio'),sel.hero);
+  } catch(e) {
+    console.warn('Model önizlemesi kullanılamıyor',e);
+    hidePreview();
+  }
+}
+function hidePreview(){
+  $('model').hidden=true;
+  $('overlay').classList.remove('showcase');
+  viewer?.hide();
+}
+function detailPage(on){
+  $('setup').hidden=on;$('details').hidden=!on;$('home').classList.toggle('on',!on);$('heroes').classList.toggle('on',on);
+  if(on) preview(); else hidePreview();
+}
+$('who').onclick=$('heroes').onclick=()=>detailPage(true);
+$('selectHero').onclick=$('home').onclick=()=>detailPage(false);
+for (const b of document.querySelectorAll('[data-d]')) b.onclick=()=>{sel.diff=+b.dataset.d;refreshMenu();};
+let lobbyTimer;
+async function poll(){
+  if(!panel.open||$('lobbyRow').hidden||$('maps').hidden) return;
+  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=8');
+  const result=await fetchLobbies();
+  $('lobbyRow').textContent=result ? Object.keys(maps).map(id=>`${maps[id][0]} ${result[id]||0}/${MAX_USERS}`).join(' · ') : 'Lobi bilgisi alınamadı';
+  clearTimeout(lobbyTimer);lobbyTimer=setTimeout(poll,5000);
+}
+for(const b of document.querySelectorAll('[data-dialog]')) b.onclick=()=>{
+  const id=b.dataset.dialog;
+  for(const s of panel.querySelectorAll('section'))s.hidden=s.id!==id;
+  panel.querySelector('h2').textContent={maps:'Harita seç',modes:'Oyun modu',pSet:'Ayarlar',pKeys:'Kontroller'}[id];
+  panel.showModal();panel.scrollTop=0;poll();
+};
+panel.querySelector('button').onclick=()=>panel.close();
+panel.onclick=e=>{
+  if(e.target!==panel)return;
+  const r=panel.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
+};
+panel.onclose=()=>clearTimeout(lobbyTimer);
+const controls={Style:'vstyle',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Vol:'volume',Name:'playerName'};
+function syncSettings(){
+  $('setQ').disabled=settings.autoQuality;
+  $('mute').innerHTML=icon(settings.volume?'volume':'mute');
+  $('mute').title=settings.volume?'Sesi kapat':'Sesi aç';$('mute').setAttribute('aria-label',$('mute').title);
+  game?.updateSettings();save();refreshMenu();
+}
+for(const [suffix,key] of Object.entries(controls)){
+  const c=$('set'+suffix),toggle=c.type==='checkbox';
+  if(toggle)c.checked=settings[key];else c.value=settings[key];
+  if(key!=='playerName') c.setAttribute('aria-label',c.closest('.row').querySelector('span').firstChild.textContent);
+  c.oninput=()=>{settings[key]=toggle?c.checked:typeof settings[key]==='number'?Number(c.value):c.value.trim();syncSettings();};
+}
+$('mute').onclick=()=>{if(settings.volume)previousVolume=settings.volume;settings.volume=settings.volume?0:previousVolume;$('setVol').value=settings.volume;syncSettings();};
+$('full').hidden=!document.fullscreenEnabled;
+$('full').onclick=()=> (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});
+syncSettings();
+
+export let audioContext;
+export function loadError(err){
+  loading=true;
+  document.exitPointerLock?.();
+  audioContext?.suspend().catch(()=>{});
+  const files=location.protocol==='file:'
+    ? 'Tek dosyalık oyunu yeniden indir ve tarayıcında aç.'
+    : 'Bağlantını kontrol edip tekrar dene. Sorun sürerse sunucudaki oyun dosyalarını kontrol et.';
+  const messages={
+    webgl:['WebGL 2 başlatılamadı','VPS’ye uzak masaüstüyle bağlıysan oyunu kendi bilgisayarındaki güncel Chrome veya Edge’de aç. Tarayıcı ayarlarında grafik hızlandırmayı açıp tarayıcıyı yeniden başlat.'],
+    renderer:['Görüntü oluşturulamadı','Diğer 3B sekmeleri kapatıp tekrar dene. Sorun sürerse ekran kartı sürücünü güncelle.'],
+    worker:['Fizik motoru çalışmadı','Oyunu güncel bir tarayıcıda aç. Tarayıcının Web Worker ve WebAssembly kullanımına izin verdiğini kontrol et.'],
+    city:['Harita indirilemedi',files],
+    data:['Harita verisi okunamadı',files],
+    module:['Oyun modülü yüklenemedi',files],
+    scene:['Oyun sahnesi kurulamadı','Menüden başka bir şehir veya daha düşük görüntü kalitesi seçip tekrar dene.']
+  };
+  const stage=err?.stage || (game?'scene':'module');
+  const [title,hint]=messages[stage]||messages.scene;
+  // İstisna metinleri tam dosya yolları veya bağlantı bilgileri içerebilir.
+  const detail=Number.isInteger(err?.status)?'HTTP '+err.status:
+    ['TypeError','SyntaxError','SecurityError','NetworkError','CompileError','RangeError'].includes(err?.name)?err.name:'';
+  const screen=$('loading');
+  screen.hidden=false;screen.classList.add('error');
+  screen.querySelector('h2').textContent=title;
+  screen.querySelector('b').textContent=hint;
+  $('loadInfo').textContent=[maps[sel.map][0],detail].filter(Boolean).join(' · ');
+  $('loadInfo').hidden=$('loadActions').hidden=false;
+  $('retryLoad').focus();
+}
+function reloadMatch(){
+  try {sessionStorage.setItem('yikim.go','1');} catch {}
+  location.reload();
+}
+$('leave').onclick=$('backToMenu').onclick=$('exitGame').onclick=()=>location.reload();
+$('again').onclick=$('retryLoad').onclick=reloadMatch;
+export async function play(usingPad=false){
+  if(loading||panel.open||$('endscreen').style.display==='flex')return;
+  detailPage(false);
+  settings.zorluk=sel.diff;settings.hero=sel.hero;save();
+  // Dosya adreslerinde bazı tarayıcılar sorgu değişikliğini engeller.
+  const match = {mod:sel.mode, harita:sel.map, hero:sel.hero};
+  const url = new URL(location.href);
+  if (localFile) url.hash = new URLSearchParams(match).toString();
+  else for (const [key,value] of Object.entries(match)) url.searchParams.set(key,value);
+  history.replaceState(null,'',url);
+  if(game&&applied!==volatile()){reloadMatch();return;}
+  if (!usingPad&&!matchMedia('(pointer: coarse)').matches&&document.body.requestPointerLock) {
+    try { document.body.requestPointerLock()?.catch(()=>{}); } catch {}
+  }
+  if(!audioContext&&window.AudioContext) { try {audioContext=new AudioContext();}catch{} }
+  audioContext?.resume().catch(()=>{});
+  if(game){game.resumeGame(usingPad);return;}
+  loading=true;applied=volatile();
+  $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
+  try{
+    game=await import('./game-mt.js?v=153');
+    await game.ready;
+    loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
+  }catch(e){loadError(e);}
+}
+$('play').onclick=()=>play();
+addEventListener('keydown',e=>{
+  if(loading||!document.body.classList.contains('menu')||panel.open||e.target.tagName==='INPUT'||e.repeat)return;
+  if(e.code==='Escape')detailPage(false);
+  if(e.code==='Enter' && (e.target.tagName!=='BUTTON' || e.target.matches('.face,[data-d]'))){e.preventDefault();if(!$('details').hidden)detailPage(false);else play();}
+  if(['ArrowLeft','ArrowRight'].includes(e.code)){
+    e.preventDefault();const i=HEROES.indexOf(heroById(sel.hero));
+    sel.hero=HEROES[(i+(e.code==='ArrowRight'?1:5))%6].id;refreshMenu();
+  }
+});
+const padTimer=setInterval(()=>{
+  if(game){clearInterval(padTimer);return;}
+  if(!loading&&!document.hidden&&[...(navigator.getGamepads?.()||[])].some(p=>p?.buttons[9]?.pressed))play(true);
+},120);
+try { if(sessionStorage.getItem('yikim.go')){sessionStorage.removeItem('yikim.go');play();} } catch {}

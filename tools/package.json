@@ -1,0 +1,1 @@
+{"name":"yikim-paket","private":true,"scripts":{"build":"node portable-build.mjs"},"devDependencies":{"esbuild":"0.25.12"}}

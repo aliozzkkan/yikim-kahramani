@@ -3,15 +3,16 @@
 // Sunucu yok: tarayıcılar birbirini herkese açık Nostr röleleri üzerinden bulur, sonra tüm oyun verisi
 // doğrudan tarayıcıdan tarayıcıya (WebRTC) akar. Her haritanın tek lobisi var, en fazla 10 kişi.
 // =====================================================================
-import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+import { validEvent, validRound, validSnapshot, validShips } from './server/protocol.js';
+const { joinRoom } = await import('https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm');
 
 const APP_ID = 'aliozzkkan/yikim-kahramani';
 const MAX_USERS = 10;
 
 export class Net {
-  constructor({ map, name, color }) {
+  constructor({ map, name, color, hero }) {
     this.map = map;
-    this.me = { name, color, score: 0, joinedAt: Date.now() };
+    this.me = { name, color, hero, score: 0, joinedAt: Date.now() };
     this.selfId = null;
     this.roomName = '';
     this.status = 'Bağlanıyor…';
@@ -23,8 +24,11 @@ export class Net {
   emit(ev, ...a) { const f = this.handlers[ev]; if (f) f(...a); }
 
   async start() {
-    if (await this.tryRoom('lobi')) return;
-    this.status = 'Lobi dolu, tek başına oynuyorsun';
+    while (!this.room) {
+      if (await this.tryRoom('lobi')) return;
+      this.status = 'Lobi dolu, sıradasın';
+      await new Promise((r) => setTimeout(r, 3000));
+    }
   }
   // Odaya girmeyi dener; birkaç saniye içinde "oda dolu" gelirse çıkıp false döner
   tryRoom(idx) {
@@ -38,21 +42,29 @@ export class Net {
         try { await room.leave(); } catch (e) { /* zaten ayrıldı */ }
         resolve(false);
       });
-      setTimeout(() => { if (!settled) { settled = true; this.attach(room, roomId); resolve(true); } }, 2500);
+      setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        resolve(this.attach(room).then(() => true));
+      }, 1200);
     });
   }
-  async attach(room, roomId) {
-    this.room = room;
+  async attach(room) {
     this.roomName = `${this.map} lobisi`;
     this.selfId = (await room.getSelf()).userId;
-    this.status = 'Bağlandı';
+    this.slot = Object.keys(room.getPeers()).length % MAX_USERS;
+    this.room = room;
+    this.status = 'WebRTC';
     // oyuncu başına kalıcı bilgi (isim, renk, puan): sonradan gelenlere de otomatik ulaşır
     this.profile = room.makeUserState('profile', this.me);
     this.profile.onChange((val, { userId, self, removed }) => {
       if (self) return;
       if (removed) { this.peers.delete(userId); this.emit('leave', userId); return; }
       const p = this.peers.get(userId) || { ping: 0 };
-      Object.assign(p, val);
+      if (!val || !Number.isFinite(val.joinedAt)) return;
+      p.name = String(val.name || 'Kahraman').slice(0, 14);
+      p.score = Number(val.score) || 0;
+      p.hero = val.hero; p.joinedAt = val.joinedAt;
       this.peers.set(userId, p);
       this.emit('profile', userId, p);
     });
@@ -62,15 +74,15 @@ export class Net {
     // anlık veriler
     const [st, act, claim, dead] = ['st', 'act', 'claim', 'dead'].map((n) => room.makeAction(n));
     this.stAct = st; this.actAct = act; this.claimAct = claim; this.deadAct = dead;
-    st.onMessage((d, { userId }) => this.emit('state', userId, d));
-    act.onMessage((d, { userId }) => this.emit('acts', userId, d));
-    claim.onMessage((d, { userId }) => this.emit('claim', userId, d));
-    dead.onMessage((d, { userId }) => this.emit('dead', userId, d));
+    st.onMessage((d, { userId }) => { if (validEvent('st', d)) this.emit('state', userId, d); });
+    act.onMessage((d, { userId }) => { if (validEvent('act', d)) this.emit('acts', userId, d); });
+    claim.onMessage((d, { userId }) => { if (validEvent('claim', d)) this.emit('claim', userId, d); });
+    dead.onMessage((d, { userId }) => { if (validEvent('dead', d)) this.emit('dead', userId, d); });
     // odanın ortak durumu: Lois turu ve gemiler (sonradan gelenlere otomatik eşitlenir)
     this.round = room.makeState('round', { n: 0, spec: null, found: null, dead: null });
-    this.round.onChange((v) => this.emit('round', v));
+    this.round.onChange((v) => { if (validRound(v)) this.emit('round', v); });
     this.ships = room.makeState('ships', null);
-    this.ships.onChange((v) => { if (v && !this.isHost()) this.emit('ships', v); });
+    this.ships.onChange((v) => { if (validShips(v) && !this.isHost()) this.emit('ships', v); });
     // yıkık şehrin anlık görüntüsü (istek-cevap)
     this.snap = room.makeAction('snap', { kind: 'request' });
     this.snap.onRequest(() => new Promise((res) => this.emit('snapRequest', res)));
@@ -78,9 +90,9 @@ export class Net {
     // gecikme ölçümü
     this.pingTimer = setInterval(() => {
       for (const id of this.peers.keys()) room.ping(id).then((ms) => { const p = this.peers.get(id); if (p) p.ping = Math.round(ms); }).catch(() => {});
-    }, 3000);
+    }, 2000);
     // biraz bekleyip ev sahibinden şehrin yıkık hâlini iste
-    setTimeout(() => this.requestSnapshot(), 3500);
+    setTimeout(() => this.requestSnapshot(), 1400);
   }
   // Ev sahibi: odadaki en eski oyuncu (eşitlikte kimliği küçük olan). Herkes aynı sonucu hesaplar.
   hostId() {
@@ -93,7 +105,7 @@ export class Net {
     if (!this.room || this.isHost()) return;
     try {
       const data = await this.snap.request(null, { target: this.hostId(), timeoutMs: 15000 });
-      if (data) this.emit('snapshot', data);
+      if (validSnapshot(data)) this.emit('snapshot', data);
     } catch (e) { /* ev sahibi cevap vermedi: yıkımlar zaten canlı olarak gelecek */ }
   }
   setProfile(patch) {

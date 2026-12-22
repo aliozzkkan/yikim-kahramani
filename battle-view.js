@@ -1,0 +1,108 @@
+import * as THREE from 'three';
+import {heroById} from './roster.js';
+import {makeHero,poseHero} from './fighters.js';
+
+const el=id=>document.getElementById(id);
+const write=(target,message)=>{if(target.textContent!==message) target.textContent=message;};
+const cameraVector = new THREE.Vector3(), predicted = new THREE.Vector3();
+const clamp = THREE.MathUtils.clamp;
+
+// Uzak rakip ekran dışına çıktığında yönünü ve uzaklığını kenarda göster.
+function locate(tag, at, camera, distance) {
+  const p=cameraVector.copy(at);
+  p.y+=1.65+distance*.032;
+  p.applyMatrix4(camera.matrixWorldInverse);
+  const behind=p.z>=-.1;
+  if(behind){p.x=Math.abs(p.x)<.001?1:p.x;p.z=-Math.max(1,Math.abs(p.z));}
+  p.applyMatrix4(camera.projectionMatrix);
+  const outside=behind || Math.abs(p.x)>.86 || Math.abs(p.y)>.79;
+  if(outside){
+    if(behind && Math.abs(p.x)<1) p.x=Math.sign(p.x)||1;
+    const k=Math.max(.01,Math.abs(p.x)/.86,Math.abs(p.y)/.79);
+    p.x/=k;p.y/=k;
+  }
+  const x=clamp((p.x+1)*innerWidth*.5,58,innerWidth-58),y=clamp((1-p.y)*innerHeight*.5,40,innerHeight-70);
+  tag.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-100%)`;
+  tag.classList.toggle('outside',outside);
+  if(outside)tag.style.setProperty('--angle',Math.atan2(-p.y,p.x)+'rad');
+}
+function mount(b,scene){
+  const h=makeHero(b.hero,{lite:true});
+  scene.add(h.group);
+  const tag=document.createElement('div');
+  tag.className='target';
+  tag.innerHTML='<span></span><meter min="0" max="1"></meter><i></i>';
+  el('targets').append(tag);
+  return {h,tag,initial:true,lastHp:b.maxHp};
+}
+export function battleView(scene,camera,heroId,mode){
+  const bots=new Map(), active=mode==='arena'||mode==='cok';
+  const roster=heroById(heroId), hp=el('hpValue'), life=el('health'), damage=el('damage'), msg=el('roundMsg');
+  const [slam,power]=el('readout').children;
+  const touchPower=document.querySelector('[data-k="power"]'), touchSlam=document.querySelector('[data-k="slam"]');
+  el('callsign').textContent=roster.name;
+  power.children[1].textContent=roster.power;
+  hp.hidden=life.hidden=!active;
+  function cooldown(row,t){
+    row.classList.toggle('cool',t>.01);
+    write(row.lastElementChild,t>.01?t.toFixed(1)+' sn':'Hazır');
+  }
+  const marker=el('hitmarker');
+  let markUntil=0;
+  function step(st,dt,now,motionGuard){
+    if(!st)return;
+    const P=st.player, G=st.game;
+    cooldown(slam,P.slamCd);cooldown(power,P.powerCd);
+    if(touchPower) {
+      write(touchPower,P.powerCd>.01?Math.ceil(P.powerCd)+' sn':'ÖZEL');
+      write(touchSlam,P.slamCd>.01?Math.ceil(P.slamCd)+' sn':'ŞOK');
+      touchPower.classList.toggle('cool',P.powerCd>.01);
+      touchSlam.classList.toggle('cool',P.slamCd>.01);
+    }
+    if(!active)return;
+    write(hp,Math.ceil(P.hp)+' / '+P.maxHp);
+    life.firstChild.style.transform=`scaleX(${P.hp/P.maxHp})`;
+    damage.style.opacity=Math.max(P.hit*.82,P.hp<.22*P.maxHp?.32:0);
+    const hint= P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
+      G.waveT>0 ? `Sonraki dalga · ${Math.ceil(G.waveT)}` :
+      P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : '';
+    write(msg,hint);
+    if(mode!=='arena')return;
+    camera.updateMatrixWorld(true);
+    const age=clamp((performance.timeOrigin+performance.now()-st.tw)/1000,0,.075);
+    for(const b of st.bots){
+      if(!bots.has(b.id))bots.set(b.id,mount(b,scene));
+      const actor=bots.get(b.id), {h,tag}=actor;
+      const g=h.group,speed=Math.hypot(...b.vel);
+      // Yüksek hızlı bir darbe veya duvar temasında eski taraftan yeni
+      // konuma doğru yumuşatma karakteri sağlam yüzeyin içine taşıyabilir.
+      if(b.contact)g.position.fromArray(b.pos);
+      else {
+        predicted.fromArray(b.pos).addScaledVector(cameraVector.fromArray(b.vel),age);
+        g.position.lerp(predicted,actor.initial||actor.contact||g.position.distanceToSquared(predicted)>2.25?1:1-Math.exp(-42*dt));
+        motionGuard.limit(g.position,b.pos,b.hero,b.yaw,b.tilt);
+      }
+      actor.contact=b.contact;
+      g.rotation.set(b.tilt,b.yaw,0,'YXZ');
+      if (b.hp<actor.lastHp){
+        markUntil=now+.17;
+        marker.classList.toggle('ko',b.hp<=0);
+      }
+      actor.lastHp=b.hp;
+      actor.initial=false;
+      poseHero(dt,speed,clamp((speed-4)/18,0,1),now+b.id,h,b.punchAnim,b);
+      tag.hidden=b.hp<=0;
+      if(tag.hidden)continue;
+      const distance=camera.position.distanceTo(g.position);
+      locate(tag,g.position,camera,distance);
+      tag.classList.toggle('threat',b.windup>.15);
+      write(tag.firstChild,`${b.windup>.15?'! ':''}${heroById(b.hero).name} · ${Math.round(distance)} m`);
+      tag.children[1].value=b.hp/b.maxHp;
+    }
+    marker.classList.toggle('hit',now<markUntil);
+    for(const [id,o] of bots)if(!st.bots.some(b=>b.id===id)){
+      o.tag.remove();o.h.dispose();bots.delete(id);
+    }
+  }
+  return {step,bots};
+}

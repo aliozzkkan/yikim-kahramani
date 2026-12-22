@@ -1,0 +1,10 @@
+[Unit]
+Description=Caddy yeniden başlarsa Yıkım Kahramanı bağlantısını yenile
+
+[Timer]
+OnStartupSec=20s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
