@@ -121,3 +121,19 @@ body.touch #cross{display:block}
 #hitmarker:after{transform:rotate(90deg)}
 #hitmarker.hit{opacity:1;transition:none}
 #hitmarker.ko{color:#ff5933}
+
+/* Hücumun türünü ve kalan süreyi renk dışında metin ve dolumla da göster. */
+.target small{display:none}
+.target.threat small{display:block;position:absolute;top:100%;left:50%;transform:translateX(-50%);background:#151923eb;font:700 13px Barlow;white-space:nowrap;padding:3px 8px 5px;min-width:74px}
+.target.threat small::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:#ff8460;transform-origin:left;transform:scaleX(var(--windup))}
+.target.imminent small::after{background:#72f5e1}
+#parry.ready kbd,body.touch #tBtns [data-k=parry].ready{color:#081722;background:#72f5e1;box-shadow:0 0 14px #72f5e188}
+#roundMsg.counter{border-color:#72f5e1;color:#a8ffec}
+@media(max-width:770px){
+  #readout{gap:.85rem;padding:.6rem}
+  #readout div{gap:0 .35rem}
+}
+@media(max-width:550px){
+  body:not(.touch) #readout{bottom:calc(4vh + 52px);left:3vw;right:auto;transform-origin:bottom left}
+}
+#endscreen .nextGoal{margin-top:.65rem;color:#ffbe81}

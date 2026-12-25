@@ -9,7 +9,7 @@ import * as THREE from './vendor/three.module.min.js';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=7';
 import { heroById } from './roster.js';
-import { heroSweep, hipCollider, hitsRoof } from './hero-motion.js';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=154';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js';
 
 await RAPIER.init();
@@ -2282,7 +2282,7 @@ const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), y
 // ---------------------------------------------------------------------
 const bots = [];
 let peers = [], spawnSlot = 0, botSerial = 0;
-const arena = { wave: 0, waves: 3, waveT: 0, kills: 0 };
+const arena = { wave: 0, waves: 3, waveT: 0, kills: 0, counters: 0 };
 const history = Array.from({ length: 18 }, () => ({ t: -1, pos: new THREE.Vector3() }));
 let historyCursor = 0;
 function initFighter(a, id, hpScale = 1) {
@@ -2334,11 +2334,39 @@ function bodyDistance(a, p, past) {
   const d = Math.max(0, Math.sqrt(segmentDistanceSq(p, p, c.a, c.b)) - c.radius);
   return past ? Math.min(d, bodyDistance(past, p)) : d;
 }
+// Yalnızca Arena botlarının doğrulanmış isabetleri karşılanabilir.
+// Geri itmeye karşı kısa koruma (guard) ile bu aktif hamle birbirinden bağımsız.
+const parry = { open: 0, cooldown: 0, success: 0 };
+function startParry() {
+  if (!ARENA || game.state !== 'play' || parry.cooldown || held || dash.on || pound.on) return;
+  if (!useEnergy(8)) return;
+  parry.open = .36;
+  parry.cooldown = 1.8;
+}
+function deflect(bot, damage) {
+  if (!parry.open || !canAttack(player) || !bots.includes(bot) || bot.hp <= 0) return false;
+  const toward = bot.pos.clone().sub(player.pos).normalize();
+  if (toward.dot(lookDir()) < .5) return false;
+  parry.open = 0;
+  parry.success = .72;
+  arena.counters++;
+  energy.v = Math.min(energy.max, energy.v + 16);
+  slamCd = 0;
+  const at = player.pos.clone().addScaledVector(toward, 1.15);
+  out.fx.push(['counter', at.x, at.y, at.z, player.spec.color]);
+  bolt(at, bot.pos, player.spec.color);
+  Sfx.punch(at, true);
+  shake = Math.max(shake, .38);
+  hurt(bot, null, THREE.MathUtils.clamp(damage * .7, 12, 34), null, 0, 1);
+  return true;
+}
 function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
   if (a.hp <= 0 || a.invuln || game.state !== 'play') return false;
   const armor = a.hero === 'pulse' && a.powerT > 0;
   const hard = a.hero === 'titan';
   const isBotAttack = ARENA && a === player;
+  if (isBotAttack && deflect(by, damage)) return false;
+  if (isBotAttack) parry.open = 0;
   const scale = isBotAttack ? [0.38, 0.58, 0.82][DIFF] : 1;
   a.hp = Math.max(0, a.hp - damage * scale * (armor ? 0.25 : 1));
   a.recovery = 5;
@@ -2529,12 +2557,12 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
     out.fx.push(['pound', o.x, o.y, o.z, 26]);
   } else if (hero === 'vortex') {
     const end = o.clone().addScaledVector(f, 72);
-    speedHits(victims, by, o, end, 53, 183, 5, past);
     hitDronesRay(o, f, 72, 4);
     if (source) {
       source.charge = 0.36;
       source.vel.copy(f).multiplyScalar(200);
     }
+    speedHits(victims, by, o, end, 53, 183, 5, past);
     Sfx.sonic(o.clone());
     out.fx.push(['sonic', o.x, o.y, o.z, f.x, f.y, f.z]);
   } else if (hero === 'solar') {
@@ -2602,7 +2630,7 @@ function castPower(a, f, aim = null) {
     mpEmit({ k: 'b', c: a.pos.toArray(), f: f.toArray(), h: a.hero, ends: points.map(p => p.toArray()) });
     shake = Math.max(shake, 0.7);
   }
-  applyPower(a, null, a.spec, a.pos, f, points, a === player ? bots : [player]);
+  applyPower(a, a === player ? null : a, a.spec, a.pos, f, points, a === player ? bots : [player]);
 }
 // Boğaz'ın büyük kısmı köprünün sınır kutusu içinde. Köprü için sadece gerçek
 // taşıyıcıları, gökdelenler için bulunduğumuz katın kademeli planını denetle.
@@ -2657,6 +2685,11 @@ function deployPlayer() {
 }
 function updateCombat(dt) {
   fighterTimers(player, dt);
+  if (ARENA) {
+    parry.open = Math.max(0, parry.open - dt);
+    parry.cooldown = Math.max(0, parry.cooldown - dt);
+    parry.success = Math.max(0, parry.success - dt);
+  }
   if (player.respawn > 0) {
     player.respawn = Math.max(0, player.respawn - dt);
     if (!player.respawn) {
@@ -2679,7 +2712,8 @@ function finishArena(won) {
   game.state = won ? 'won' : 'lost';
   if (won) Sfx.win(); else Sfx.lose();
   Sfx.laser(false);
-  game.endInfo = { arena: true, won, wave: arena.wave, kills: arena.kills, drones: game.dronesDown || 0,
+  const stars = won ? 1 + Number(arena.counters>=3) + Number(game.elapsed<=120) : 0;
+  game.endInfo = { arena: true, won, stars, dronesOn:DRONES_ON, wave: arena.wave, kills: arena.kills, counters: arena.counters, drones: game.dronesDown || 0,
     time: game.elapsed, elapsed: game.elapsed, score: Math.round(score.pts) };
 }
 function spawnWave() {
@@ -2798,10 +2832,10 @@ function updateBot(b, dt) {
   if (power) castPower(b, line, aim);
   else if (strike) {
     const center = b.pos.clone().addScaledVector(line, 2.4);
-    if (meleeHits([player], null, b.spec, center, line)) remoteImpact(center, 2.4, 'punch', line, 115);
+    if (meleeHits([player], b, b.spec, center, line)) remoteImpact(center, 2.4, 'punch', line, 115);
   } else {
     bolt(b.pos, aim, b.spec.color);
-    if (shotHit(player, b.pos, line, dist, 0.65)) hurt(player, null, b.spec.beam * 0.49);
+    if (shotHit(player, b.pos, line, dist, 0.65)) hurt(player, b, b.spec.beam * 0.49);
   }
 }
 function updateArena(dt) {
@@ -3238,12 +3272,8 @@ function updateWaves(dt) {
   }
   curActor = act0;
 }
-function turnBody(f, dt) {
-  const speed = player.vel.length();
-  const blend = THREE.MathUtils.clamp((speed - 4) / 18, 0, 1);
-  const hl = Math.hypot(player.vel.x, player.vel.z);
-  const fwdSign = player.vel.x * f.x + player.vel.z * f.z >= 0 ? 1 : -1;
-  const targetTilt = player.knock ? 0.85 : -(Math.PI / 2 - Math.atan2(player.vel.y, hl * fwdSign)) * blend;
+function turnBody(dt) {
+  const targetTilt = player.knock ? .85 : flightPitch(player.vel,player.yaw);
   player.tilt += (targetTilt - player.tilt) * (1 - Math.exp(-8 * dt));
 }
 function steerPlayer(f, dt) {
@@ -3262,7 +3292,7 @@ function steerPlayer(f, dt) {
   else if (dash.on) player.vel.copy(f).multiplyScalar(dash.speed); // süper hız modu: baktığın yöne sabit hız
   else player.vel.lerp(want, 1 - Math.exp(-(boost ? 3 : 5) * dt));
   // Kapsülü bu adımda çizilecek açıyla tara. Sonradan dönen omuzlar duvara girmesin.
-  turnBody(f, dt);
+  turnBody(dt);
   const desired = player.vel.clone().multiplyScalar(dt);
   if (pound.on || dash.on) breakThrough(player, desired.add(player.pos));
   else if (player.vel.lengthSq() > 41 ** 2 || (boost && want.lengthSq())) breakThrough(player, desired.add(player.pos), BOOST_R);
@@ -3273,7 +3303,7 @@ function updatePlayer(dt) {
   const f = lookDir();
   player.prev.copy(player.pos);
   player.contact = false;
-  if (moveKinetic(player, dt)) turnBody(f, dt);
+  if (moveKinetic(player, dt)) turnBody(dt);
   else steerPlayer(f, dt);
   const gy = terrainH(player.pos.x, player.pos.z) + 1.0;
   if (player.pos.y < gy) { player.pos.y = gy; player.contact = true; if (player.vel.y < 0) player.vel.y = 0; }
@@ -4577,8 +4607,9 @@ function postState() {
   postMessage({
     t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), layouts: takeLayouts(), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
     bots: bots.map(b => ({ ...fighterState(b), id: b.id, pos: b.pos.toArray(), vel: b.vel.toArray(),
-      yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup })),
-    player: { ...fighterState(player), pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
+      yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.attack ? (1-b.windup)*b.attack.duration : null,
+      attackType: !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
+    player: { ...fighterState(player), parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { ...arena, leftBots: bots.filter(b => b.hp > 0).length, state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },
@@ -4636,7 +4667,7 @@ function tick() {
   { const _t = performance.now(); processActivation(); sect('processActivation', _t); }
   { const _t = performance.now(); smashThrough(); sect('smashThrough', _t); }
   { const _t = performance.now(); updateCamera(); sect('updateCamera', _t); }
-  const wantLaser = inp.locked && inp.heat && canAttack(player);
+  const wantLaser = inp.locked && inp.heat && !parry.open && canAttack(player);
   { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(COST.laser, dt)); sect('updateHeat', _t); }
   { const _t = performance.now(); processForceQ(); sect('forceQ', _t); }
   curActor = 'env';
@@ -4718,7 +4749,9 @@ self.onmessage = async (e) => {
         continue;
       }
       if (!canAttack(player) || !inp.locked || game.endInfo || hidden) continue;
-      if (a === 'punch') punch();
+      if (a === 'parry') startParry();
+      else if (parry.open) continue;
+      else if (a === 'punch') punch();
       else if (a === 'slam') slam();
       else if (a === 'grab') grabOrThrow();
       else if (a === 'dash') toggleDash();

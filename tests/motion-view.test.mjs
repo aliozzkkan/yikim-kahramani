@@ -66,3 +66,14 @@ test('Ağdaki oyuncu yıkım doğrulanınca iki paket arasında duvarı geçebil
   guard.limit(out.set(45, 3, -26), [39, 3, -26], 'solar', 0, 0);
   assert.equal(out.x, 39);
 });
+
+test('Ses ışınında sağlam duvar, hasarlı cephe, çatı üstü ve yakın kaynak',()=>{
+  const {block,guard}=scene();
+  const through=y=>guard.occlusion(new Vector3(12,y,-26),new Vector3(60,y,-26));
+  assert.equal(through(3),1);
+  assert.equal(through(25),0);
+  block.touched=true;
+  assert.equal(through(3),.35);
+  assert.equal(guard.occlusion(new Vector3(31,3,-26),new Vector3(33,3,-26)),0);
+  assert.equal(guard.occlusion(new Vector3(20,3,-26),new Vector3(32,3,-26)),0);
+});

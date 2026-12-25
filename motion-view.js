@@ -107,5 +107,28 @@ export function createMotionGuard(blocks,city,terrainH,S,H) {
     while(i>0 && f[i].t>t)i--;
     limit(out,f[i].s,hero,s[6],s[8],i<f.length-1);
   }
-  return {limit,peer};
+  // Ses ışını için aynı şehir ızgarası. Yakındaki bir darbenin kendi
+  // yüzeyini engel sayma. Hasarlı binanın açıklıklarını yalnızca yaklaşık bil.
+  function occlusion(from,to) {
+    delta.subVectors(to,from);
+    const len=delta.length();
+    if(len<5)return 0;
+    ray.origin.copy(from);
+    ray.direction.copy(delta).divideScalar(len);
+    const ex=cell(Math.max(from.x,to.x)), ez=cell(Math.max(from.z,to.z));
+    let cover=0;
+    for(let i=cell(Math.min(from.x,to.x));i<=ex;i++){
+      for(let j=cell(Math.min(from.z,to.z));j<=ez;j++){
+        const zones=grid.get(key(i,j));
+        if(!zones)continue;
+        for(const {owner,box} of zones){
+          if(!ray.intersectBox(box,hit) || hit.distanceToSquared(from)>(len-1)**2)continue;
+          if(!owner?.touched)return 1;
+          cover=.35;
+        }
+      }
+    }
+    return cover;
+  }
+  return {limit,peer,occlusion};
 }

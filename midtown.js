@@ -125,9 +125,13 @@ const haze = new THREE.Color(0xaac3e0);
 const range = new THREE.Vector2();
 
 const wind = {value:0};
-export function afternoon(sun, toon, waterfront=true) {
+const dusk = {value:0}, direction={value:new THREE.Vector3()};
+export function afternoon(sun, toon, waterfront=true, sunset=false) {
+  dusk.value=sunset?1:0;
+  direction.value.copy(sun);
   if (toon) haze.set(0xf3e3c6);
   else if(!waterfront)haze.set(cityId==='istanbul' ? 0xc5cfd6 : 0xd8c7ab);
+  if(sunset) haze.set(0xc5928c);
   // İki farklı ölçekte aynı küçük gürültü dokusunu kaydırarak rüzgâr izi ver.
   const noise = new Uint8Array(128*128);
   for(let i=0;i<noise.length;i++) noise[i] = Math.random()*256;
@@ -139,7 +143,7 @@ export function afternoon(sun, toon, waterfront=true) {
   waves.needsUpdate = true;
   const m = new THREE.ShaderMaterial({
     defines: toon ? { STYLED:1 } : waterfront ? {} : {INLAND:1},
-    uniforms: { wind, waves:{value:waves}, clouds: { value: sky }, sun: { value: sun }, chart: { value: chart },
+    uniforms: { wind, dusk, waves:{value:waves}, clouds: { value: sky }, sun: { value: sun }, chart: { value: chart },
       mist: { value: haze }, limits: { value: range } },
     side: THREE.BackSide, depthWrite: false,
     vertexShader: `
@@ -151,7 +155,7 @@ export function afternoon(sun, toon, waterfront=true) {
     fragmentShader: `
       varying vec3 ray;
       uniform sampler2D clouds, chart, waves;
-      uniform float wind;
+      uniform float wind, dusk;
       uniform vec3 sun, mist;
       uniform vec2 limits;
       void main() {
@@ -170,8 +174,19 @@ export function afternoon(sun, toon, waterfront=true) {
           #else
           c = texture2D(clouds, vec2(u, d.y*.95)).rgb;
           c = mix(c,vec3(.035,.125,.39),smoothstep(.68,1.,d.y));
+          if(dusk>.5){
+            // Bulut parlaklığını koru, ufka yakın ışığı daha sıcak dağıt.
+            float luminance=dot(c,vec3(.23,.66,.11));
+            float rim=pow(s,6.);
+            vec3 zenith=mix(vec3(.062,.093,.225),vec3(.016,.038,.135),smoothstep(.18,.75,d.y));
+            vec3 sunset=mix(vec3(.62,.245,.167),vec3(1.32,.44,.108),rim);
+            float horizon=exp(-d.y*4.8);
+            c=mix(zenith,sunset,horizon);
+            c+=vec3(1.,.51,.31)*smoothstep(.22,.88,luminance)*(.22+.65*rim);
+            c+=vec3(1.,.41,.08)*(.53*pow(s,28.)+1.7*pow(s,660.));
+          }
           c = mix(mist,c,smoothstep(0.,.13,d.y));
-          c += smoothstep(0.,.085,d.y)*vec3(1.,.7,.42)*(.38*pow(s,10.)+1.12*pow(s,290.)+3.*smoothstep(.99987,.99999,s));
+          c += smoothstep(0.,.085,d.y)*vec3(1.,.7,.42)*(.38*pow(s,10.)+1.12*pow(s,290.)+3.*smoothstep(.99990,.99996,s));
           #endif
         } else {
           #ifdef INLAND
@@ -314,6 +329,8 @@ function captureCity(renderer, mesh) {
 // Dört cephe kesiti. Pencere dizisinin kesilmediği satırlar seçilir.
 // textureGrad, tekrar sınırlarında yanlış mip seviyesi seçilip çizgi oluşmasını önler.
 const facadeGLSL = `
+  uniform float dusk;
+  uniform vec3 lightDir;
   uniform sampler2D atlas, clouds;
   uniform samplerCube skylineEnv;
   vec3 facade(vec2 p, float kind, vec3 sight, float height) {
@@ -334,7 +351,7 @@ const facadeGLSL = `
       vec3 cloud = texture2D(clouds,vec2(atan(r.x,r.z)/3.14159265+.4,clamp(r.y*.87,.012,.94))).rgb;
       vec4 city = textureCube(skylineEnv,r+vec3(0.,(height-54.)*.004,0.));
       vec3 reflection = cloud*(1.-city.a)+city.rgb*1.46;
-      float flare = pow(max(0.,dot(r,vec3(-.524,.407,-.748))),135.);
+      float flare = pow(max(0.,dot(r,lightDir)),135.);
       // Kat ve ofis düzeyinde farklı panjurlar, yüksekliğe göre açılan yansımalar.
       vec2 cell = floor(p/vec2(2.,3.2));
       float blind = fract(dot(cell,vec2(.1289,.2393)) + .069*floor(cell.y*.5)*cell.x);
@@ -343,12 +360,47 @@ const facadeGLSL = `
       base *= (.41 + reflection*.79) * (.75 + blind*.32);
       base += glass*((.18+.36*fresnel)*reflection*vec3(.66,.85,1.07) + vec3(1.2,.71,.32)*flare);
       if (blind>.97) base += vec3(.31,.14,.025);
+      if (dusk>.5) {
+        base*=vec3(.78,.72,.83);
+        base+=vec3(1.,.54,.23)*glass*smoothstep(.76,.82,blind);
+      }
     }
     return base;
   }`;
 
 // İstanbul ve Hollywood için cephe seçimi. Uzak tepeler ek öznitelik
 // taşımadığından orada cephe türünü konumdan belirle.
+// Göğe bakan asfaltın ıslak kısımları eğik açılarda daha çok ışık yansıtır.
+// Yeni bir sahne geçişi açmadan gök ve şehir yansıması örneklenir.
+export function asphalt(material,sun) {
+  material.roughness=dusk.value ? .48 : .79;
+  material.customProgramCacheKey=()=>'asphalt';
+  material.onBeforeCompile=sh=>{
+    sh.uniforms.asphaltSun={value:sun};
+    sh.uniforms.dusk=dusk;
+    sh.uniforms.skylineEnv={value:reflections.texture};
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      uniform vec3 asphaltSun;
+      uniform float dusk;
+      uniform samplerCube skylineEnv;`)
+      .replace('#include <opaque_fragment>',`
+        vec3 viewRay=normalize(cityPt-cameraPosition);
+        vec3 mirrorRay=reflect(viewRay,vec3(0.,1.,0.));
+        float angle=pow(1.-abs(viewRay.y),4.);
+        float grain=texture2D(map,vMapUv*vec2(1.,3.71)).g;
+        float wetArea=smoothstep(.002,.09,grain);
+        float glint=pow(max(dot(mirrorRay,asphaltSun),0.),125.);
+        vec3 reflected=mix(vec3(.13,.21,.32),vec3(.37,.15,.13),dusk);
+        if(dusk>.5){
+          vec4 city=textureCube(skylineEnv,mirrorRay);
+          reflected=mix(reflected,city.rgb,city.a);
+        }
+        outgoingLight+=angle*(.075+.18*wetArea+.2*dusk)*reflected;
+        outgoingLight+=vec3(1.,.53,.21)*glint*(.03+wetArea*.42)*dusk;
+        #include <opaque_fragment>`);
+  };
+}
+
 export function blockMaterial(){
   const mat=facadeMaterial();
   mat.defaultAttributeValues={style:[4]};
@@ -379,6 +431,8 @@ function facadeMaterial() {
     sh.uniforms.atlas = { value: atlas };
     sh.uniforms.clouds = { value: sky };
     sh.uniforms.skylineEnv = { value: reflections.texture };
+    sh.uniforms.dusk=dusk;
+    sh.uniforms.lightDir=direction;
     sh.uniforms.roofs = {value:roofs};
     const vary = 'varying vec3 vCity; varying vec3 vBay; varying float vStyle;' +
       (localWalls ? 'uniform sampler2D localWalls;' : '');
@@ -400,6 +454,12 @@ function facadeMaterial() {
             vec2 q = vBay.xy / vec2(16.,12.8);
             vec3 wall = textureGrad(localWalls,tile+.004+fract(q)*.492,dFdx(q)*.492,dFdy(q)*.492).rgb;
             diffuseColor.rgb *= wall * mix(.68,1.1,smoothstep(0.,10.,vCity.y));
+            // Doku içindeki karanlık pencere boşluklarını kat bazında aydınlat.
+            float windowMask=1.-smoothstep(.032,.13,dot(wall,vec3(.21,.72,.07)));
+            vec2 cell=floor(vBay.xy/vec2(4.,3.2));
+            float occupied=fract(dot(cell,vec2(.147,.347))+cell.x*cell.y*.093+k*.71);
+            totalEmissiveRadiance+=windowMask*(vec3(.014,.028,.047)+
+              dusk*vec3(.84,.41,.125)*smoothstep(.72,.8,occupied));
           } else {
             diffuseColor.rgb = roof(vBay.xy,max(0.,vBay.z-1.))*.86;
           }
@@ -497,6 +557,8 @@ export function finishPanels(materials, region) {
   glass.onBeforeCompile = sh => {
     sh.uniforms.clouds = { value: sky };
     sh.uniforms.skylineEnv = { value: reflections.texture };
+    sh.uniforms.dusk=dusk;
+    sh.uniforms.lightDir=direction;
     sh.uniforms.atlas = { value: atlas };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>

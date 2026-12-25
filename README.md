@@ -6,6 +6,8 @@ Hollywood, İstanbul ve Manhattan üzerinde uç, binaların taşıyıcılarını
 
 ![Kahraman, harita ve oyun modu seçimi](docs/menu.jpg)
 
+[Geliştirme raporu ve performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
+
 ## Hızlı başlangıç
 
 Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://vps.appnor.io/oyun/), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
@@ -78,6 +80,12 @@ Tablo normal uçuş hızlarını ve hasar azaltımı uygulanmadan önceki yumruk
 
 Botlar mesafe ve görüş hattına göre saldırır. Rakibin adının yanındaki **!** işareti saldırıya hazırlandığını gösterir. Nişanını sabitlediğinde yana kaç veya bir binanın arkasına geç. Görüş alanından çıkan botların yönü ekran kenarında gösterilir.
 
+**Kontra** için rakibe dön. İsim etiketinin altında saldırı türü ve dolan bir çizgi belirir. Çizgi turkuaza dönünce **Z** tuşuna, oyun kolunda **sol yön tuşuna** veya dokunmatik ekranda **KONTRA** düğmesine bas. Önündeki 120 derecelik alandan gelecek ilk bot isabetini 0,36 saniye boyunca karşılayabilirsin. Dron ateşi ve arkadan gelen saldırılar bu savunmayı aşar.
+
+Kontra 8 enerji harcar ve 1,8 saniyede yeniden hazır olur. Başarılı olduğunda 16 enerji kazanırsın, şok dalgan hemen hazır olur ve zırhsız rakip 12–34 hasar alıp bir saniye sersemler. Dalışta, süper hızda veya elin doluyken kontra kullanamazsın. Savunma sırasında diğer saldırılar kullanılamaz.
+
+**Üç yıldız** için maçı kazan, en az üç kez kontra yap ve 120 saniyeyi aşma. Zafer bir yıldız, iki ek hedef de birer yıldız getirir. En hızlı zaferin tarayıcıda şehir, kahraman, zorluk ve dron ayarına göre ayrı kaydedilir.
+
 Dalgalar arasındaki **3,5 saniyede** enerjin tamamen dolar ve azami canının %40'ını geri kazanırsın. Arena ve çok oyunculu modda beş saniye boyunca hasar almazsan canın yavaşça yenilenmeye başlar.
 
 Üç dron modeli farklı davranır. Keşifçi yakından ateş eder, saldırı dronu üçlü seri atış yapar, yüksekten nişan alan dron mor bir çizgiyle hedefini belli eder. İsabet eden atışlar enerji eksiltir. Arena'da ayrıca can kaybedersin. **Ayarlar → Düşman dronlar** seçeneğiyle dronları kapatabilirsin.
@@ -135,6 +143,7 @@ npm start
 | Sağ tık veya F | RT | Basılı tutarak lazer kullan |
 | B | Yön tuşu sağ | Özel gücü kullan |
 | E | Y | Şok dalgası oluştur |
+| Z | Yön tuşu sol | Arena’da zamanlamalı kontra |
 | X | Çubuklardan birine bas | Yere çakıl. Yüksekten dalarsan daha geniş alan etkilenir. |
 | V | RB | Süper hızı 150, 300 ve 450 m/sn olarak artır. Dördüncü basışta dur. |
 | Q | LB | Basılı tutarak bakış yönündeki insanları 70 metreye kadar gör |
@@ -199,12 +208,16 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Görüntü, ses ve performans
 
-İlk açılışta **Gerçekçi** görünüm ve **Otomatik kalite** etkindir. Kaldırımlardaki yayalar varsayılan olarak kapalıdır. **Ayarlar → Sivil halk** ile açabilirsin. Görsel stil, görüş mesafesi, sivil halk, dronlar, kamera sarsıntısı, fare hassasiyeti, müzik ve ses düzeyini **Ayarlar** bölümünden değiştirebilirsin. Oyun stil, harita, kahraman, zorluk, mod veya dron seçimi değiştiğinde yeni oyun başlatır. Menüde düğmenin **Devam et** veya **Yeni oyun** yazmasına dikkat et.
+**Ayarlar → Şehir ışığı** ile Gerçekçi stilde **Gün batımı** (varsayılan) veya **Gündüz** seç. Işık seçimi yeni oyunda uygulanır. Adrese `?isik=day` ya da `?isik=dusk` ekleyerek de aynı seçimi yapabilirsin.
+
+**Çevre sesleri** kaydırıcısı şehir, kıyı, rüzgâr ve dron seslerini ana sesten bağımsız ayarlar. Yardım çağrılarında ortam sesi ve darbeler otomatik olarak kısılır. Ağır darbelerdeki kamera hareketini ve ivmeye bağlı ek görüş açısı değişimini kapatmak için **Kamera sarsıntısı** ayarını kapat.
+
+İlk açılışta **Gerçekçi** görünüm ve **Otomatik kalite** etkindir. Kaldırımlardaki yayalar varsayılan olarak kapalıdır. **Ayarlar → Sivil halk** ile açabilirsin. Görsel stil, görüş mesafesi, sivil halk, dronlar, kamera sarsıntısı, fare hassasiyeti, müzik ve ses düzeyini **Ayarlar** bölümünden değiştirebilirsin. Oyun stil, şehir ışığı, harita, kahraman, zorluk, mod veya dron seçimi değiştiğinde yeni oyun başlatır. Menüde düğmenin **Devam et** veya **Yeni oyun** yazmasına dikkat et.
 
 - **Yıkım ve hareket.** Rapier fizik simülasyonu ayrı bir Web Worker içinde çalışır. Kolon ve kirişler hasar aldığında taşıyıcılarla bağlantısı kopan parçalar bloklar halinde düşer. Savrulan kahramanın geçtiği yol boyunca duvarlar parçalanabilir. Three.js iskelet animasyonları hız, darbe, yumruk, özel güç ve savrulmaya tepki verir.
 - **Şehir ve efektler.** Gerçekçi stilde şehir cepheleri, asfalt yamaları, aşınmış şeritler, mazgallar ve yaya geçitleri bulunur. Patlamalar anlık ışık, basınç dalgası, yükselen duman, toz ve uygun yüzeyde geçici yanık izi üretir. Yıldırım, kanca ve füze izleri ortak çizim tamponu kullanır.
 - **Ses.** Web Audio, ses kaynağının yönüne ve uzaklığına göre konumu, frekansları ve gecikmeyi ayarlar. İrtifa, kıyıya yakınlık ve su altına dalmak ortam sesini değiştirir. Ses efektleri için ayrılan kanal sayısı sınırlıdır. Büyük çöküşlerde darbeler ve özel güçler öncelik alır.
-- **Çizim yükü.** Yakındaki binalar ayrıntılı kurulur. Manhattan ve İstanbul'da kamera dışındaki bina kümeleri elenir. Uzak binalar daha sade modellerle topluca çizilir. Otomatik kalite kare süresine göre çözünürlüğü, gölgeleri, ayrıntı mesafesini ve serbest enkaz sayısını ayarlar. Düşük seviyelerde uzak trafik gizlenir.
+- **Çizim yükü.** Yakındaki binalar ayrıntılı kurulur. Üç şehirde de görüş alanı dışındaki bina kümeleri ve yol kesimleri elenir. Uzak binalar daha sade modellerle topluca çizilir. Otomatik kalite kare süresine göre çözünürlüğü, gölgeleri, ayrıntı mesafesini ve serbest enkaz sayısını ayarlar. Düşük seviyelerde uzak trafik gizlenir.
 
 **Takılma olursa** F3 ile kare hızını, fizik süresini, çizim sayısını ve aktif parçaları kontrol et. Görüş mesafesini **Kısa** yap. Gerekirse otomatik kaliteyi kapatıp **Düşük** veya **Çok düşük** seviyesini dene. Tarayıcıda donanım hızlandırmanın açık olması özellikle geniş şehirlerde önemlidir.
 

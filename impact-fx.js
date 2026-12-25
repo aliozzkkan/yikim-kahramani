@@ -160,3 +160,79 @@ export function impactFX(scene, camera, terrain, software) {
   }
   return {slots,dust,blast,step,wave};
 }
+
+// Darbeden kopan sıcak parçalar. Başlangıç hızı, sürüklenme ve düşüşü tek
+// çizimde çöz. Her şeridin kuyruğu aynı yörüngenin daha erken bir örneği.
+export function sparkTrails(scene,camera,software) {
+  const capacity=software?96:360;
+  const geo=new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2,2));
+  const attribute=()=>new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
+  const start=attribute(), velocity=attribute(), tint=attribute();
+  geo.setAttribute('originTime',start);
+  geo.setAttribute('speedLife',velocity);
+  geo.setAttribute('glow',tint);
+  const clock={value:0};
+  const mesh=new THREE.Mesh(geo,new THREE.ShaderMaterial({
+    uniforms:{clock},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    side:THREE.DoubleSide,forceSinglePass:true,
+    vertexShader:`
+      uniform float clock;
+      attribute vec4 originTime,speedLife,glow;
+      varying vec4 radiance;
+      vec3 path(float t){
+        return originTime.xyz+speedLife.xyz*(1.-exp(-1.7*t))/1.7-vec3(0.,8.4*t*t,0.);
+      }
+      void main(){
+        float age=clock-originTime.w;
+        if(age>speedLife.w||speedLife.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        vec3 head=(modelViewMatrix*vec4(path(age),1.)).xyz;
+        vec3 tail=(modelViewMatrix*vec4(path(max(0.,age-.052)),1.)).xyz;
+        vec2 axis=head.xy-tail.xy;
+        vec2 width=vec2(-axis.y,axis.x)/max(length(axis),.0001);
+        vec3 p=mix(tail,head,uv.y);
+        p.xy+=position.x*width*glow.w*clamp(-p.z*.08,1.,3.);
+        float life=1.-age/speedLife.w;
+        radiance=vec4(glow.rgb,uv.y*life*life*smoothstep(.4,2.,-head.z));
+        gl_Position=projectionMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      varying vec4 radiance;
+      void main(){
+        gl_FragColor=radiance;
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.name='Kıvılcımlar';
+  mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=5;
+  scene.add(mesh);
+  let next=0,until=0,budget=capacity,dirty=false;
+  const color=new THREE.Color();
+  function burst(at,power,hex=0xff9030){
+    if(camera.position.distanceToSquared(at)>180**2)return;
+    const count=Math.min(budget,Math.ceil(power*(software?10:24)));
+    if(!count)return;
+    budget-=count;
+    color.setHex(hex);
+    for(let i=0;i<count;i++){
+      const index=next++%capacity;
+      const angle=Math.random()*Math.PI*2,speed=(7+Math.random()*17)*Math.sqrt(power);
+      const life=.25+Math.random()*.55;
+      start.setXYZW(index,at.x,at.y,at.z,clock.value);
+      velocity.setXYZW(index,speed*Math.sin(angle),speed*(Math.random()-.19),speed*Math.cos(angle),life);
+      tint.setXYZW(index,color.r+.3,color.g+.12,color.b+.04,.012+Math.random()*.019);
+      until=Math.max(until,clock.value+life);
+    }
+    dirty=true;
+  }
+  function step(dt,level){
+    budget=[120,84,56,32][level];
+    clock.value+=Math.min(dt,.07);
+    mesh.visible=clock.value<until;
+    if(dirty){
+      start.needsUpdate=velocity.needsUpdate=tint.needsUpdate=true;
+      geo.instanceCount=Math.min(next,capacity);
+      dirty=false;
+    }
+  }
+  return {burst,step};
+}

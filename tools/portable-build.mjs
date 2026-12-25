@@ -53,7 +53,7 @@ packed.push(`<script type="module">${menu}</script>`);
 const html = read('index.html')
   .replace(/<script type="importmap">[\s\S]*?<\/script>/, '')
   .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_,path) => {
-    const css = read(path).replace(/url\("([^"]+)"\)/g, (_,font) => `url("${data(font)}")`);
+    const css = read(path.split('?')[0]).replace(/url\("([^"]+)"\)/g, (_,font) => `url("${data(font)}")`);
     return '<style>' + css + '</style>';
   })
   .replaceAll('assets/mark.svg', data('assets/mark.svg'))

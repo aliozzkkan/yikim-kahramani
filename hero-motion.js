@@ -4,6 +4,20 @@ import * as THREE from './vendor/three.module.min.js';
 import RAPIER from './vendor/rapier.es.js';
 import {heroDimensions, makeCapsule, setHeroCapsule} from './hero-hitbox.js';
 
+// İleri hız sıfırı geçerken işaret değiştiren bir açı karakteri ters
+// çevirebilir. Yana ve geriye süzülüşü düşey eksene yakın tut.
+export function flightPitch(v,yaw) {
+  const horizontal=Math.hypot(v.x,v.z);
+  const forward=-Math.sin(yaw)*v.x-Math.cos(yaw)*v.z;
+  const speed=Math.hypot(horizontal,v.y);
+  const drive=THREE.MathUtils.clamp((speed-4)/18,0,1);
+  const alignment=forward/Math.max(horizontal,.01);
+  const dive=THREE.MathUtils.smoothstep(-v.y/Math.max(speed,.01),.6,.97);
+  const pitch=Math.atan2(horizontal,v.y);
+  const lean=alignment<0 ? .42*alignment : alignment;
+  return -pitch * (lean+(1-lean)*dive)*drive;
+}
+
 const SKIN=.018, ID=new THREE.Quaternion(), STILL=new THREE.Vector3();
 const vec=()=>new THREE.Vector3();
 

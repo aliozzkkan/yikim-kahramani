@@ -31,14 +31,16 @@ function mount(b,scene){
   scene.add(h.group);
   const tag=document.createElement('div');
   tag.className='target';
-  tag.innerHTML='<span></span><meter min="0" max="1"></meter><i></i>';
+  tag.innerHTML='<span></span><meter min="0" max="1"></meter><i></i><small></small>';
   el('targets').append(tag);
   return {h,tag,initial:true,lastHp:b.maxHp};
 }
 export function battleView(scene,camera,heroId,mode){
   const bots=new Map(), active=mode==='arena'||mode==='cok';
   const roster=heroById(heroId), hp=el('hpValue'), life=el('health'), damage=el('damage'), msg=el('roundMsg');
-  const [slam,power]=el('readout').children;
+  const [slam,power,parry]=el('readout').children;
+  parry.hidden=mode!=='arena';
+  const touchParry=document.querySelector('[data-k=parry]');
   const touchPower=document.querySelector('[data-k="power"]'), touchSlam=document.querySelector('[data-k="slam"]');
   el('callsign').textContent=roster.name;
   power.children[1].textContent=roster.power;
@@ -66,8 +68,17 @@ export function battleView(scene,camera,heroId,mode){
     const hint= P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
       G.waveT>0 ? `Sonraki dalga · ${Math.ceil(G.waveT)}` :
       P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : '';
-    write(msg,hint);
+    write(msg,hint || (P.counter>0?'Kontra · Şok dalgası hazır':P.parry>0?'Savunma':''));
+    msg.classList.toggle('counter',P.counter>0);
     if(mode!=='arena')return;
+    cooldown(parry,P.parryCd);
+    const unavailable=!!(P.held||P.dash||P.pound||P.knock||P.stun||st.energy.lock||st.energy.v<8);
+    if(!P.parryCd && unavailable) write(parry.lastElementChild,st.energy.v<8?'Enerji az':'Bekle');
+    if(touchParry){
+      write(touchParry,P.parryCd?P.parryCd.toFixed(1)+' sn':'KONTRA');
+      touchParry.classList.toggle('cool',P.parryCd>0||unavailable);
+    }
+    let alert=false;
     camera.updateMatrixWorld(true);
     const age=clamp((performance.timeOrigin+performance.now()-st.tw)/1000,0,.075);
     for(const b of st.bots){
@@ -95,10 +106,18 @@ export function battleView(scene,camera,heroId,mode){
       if(tag.hidden)continue;
       const distance=camera.position.distanceTo(g.position);
       locate(tag,g.position,camera,distance);
-      tag.classList.toggle('threat',b.windup>.15);
+      const soon=b.incoming!==null && b.incoming<=.36;
+      alert ||= soon;
+      tag.classList.toggle('threat',b.incoming!==null);
+      tag.classList.toggle('imminent',soon);
+      tag.style.setProperty('--windup',b.windup);
+      write(tag.lastChild,b.attackType);
       write(tag.firstChild,`${b.windup>.15?'! ':''}${heroById(b.hero).name} · ${Math.round(distance)} m`);
       tag.children[1].value=b.hp/b.maxHp;
     }
+    const ready=alert&&!P.parryCd&&!unavailable;
+    parry.classList.toggle('ready',ready);
+    touchParry?.classList.toggle('ready',ready);
     marker.classList.toggle('hit',now<markUntil);
     for(const [id,o] of bots)if(!st.bots.some(b=>b.id===id)){
       o.tag.remove();o.h.dispose();bots.delete(id);

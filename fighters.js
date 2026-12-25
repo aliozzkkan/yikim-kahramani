@@ -88,6 +88,11 @@ function surfaceMaterial() {
       `)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * (max(0.,surface.z) + .075);
+        // Kumaşta yumuşak, cilalı zırh kenarlarında daha keskin gökyüzü yansıması.
+        float rim = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        vec3 worldN = inverseTransformDirection(normal,viewMatrix);
+        vec3 rimTint = mix(vec3(.075,.14,.24),vec3(.78,.39,.14),smoothstep(-.35,.8,-worldN.x+.22*worldN.y));
+        totalEmissiveRadiance += rimTint*rim*rim*(.32+.63*surface.y);
         totalEmissiveRadiance += rock*vec3(5.,.62,.026)*smoothstep(.09,.65,detail.b);
       `);
   };
@@ -697,7 +702,7 @@ export function makeHero(id,{lite=false}={}) {
   return {
     id:def.id, beamColor:def.color, group, mesh, root, torso, head,
     arms:pair('arm'), elbows:pair('elbow'), hands:pair('hand'), legs:pair('leg'), knees:pair('knee'),
-    cloth, jets:id==='pulse'?pair('exhaust'):null, phase:0, drive:0, tumble:0, torqued:false,
+    cloth, jets:id==='pulse'?pair('exhaust'):null, phase:0, drive:0, slip:0, surge:0, brake:0, lastSpeed:0, hand:1, lastPunch:0, tumble:0, torqued:false,
     dispose() {
       group.removeFromParent();
       skeleton.dispose();
@@ -712,14 +717,15 @@ function flyCape(h,dt,speed,fly) {
   const a=h.phase, k=h.drive;
   for (let i=1;i<=rows;i++) {
     const r=i/rows, swing=Math.sin(a-7*r), twist=Math.cos(a*1.6-11*r);
-    const drift=(-.53+.13*Math.cos(a*.47))*(1-k)*r*r;
+    const drift=((- .39+.14*Math.cos(a*.47))*(1-k)-.48*h.slip)*r*r;
+    const sail=(.18*h.brake-.06*h.surge)*r*r;
     for(let j=0;j<3;j++) {
       const u=j-1;
       const bone=h.cloth[i*3+j];
       bone.position.set(
         drift + .08*r*twist + .04*r*u,
-        r*(.12*r*(1-k) + .07*swing + .1*u*(1-k) - .035*k),
-        r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
+        sail+r*(.12*r*(1-k) + .07*swing + .1*u*(1-k) - .035*k),
+        .12*h.brake*r+r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
       );
       bone.rotation.y=.06*r*Math.sin(a+u*2-r*6);
     }
@@ -729,16 +735,31 @@ function flyCape(h,dt,speed,fly) {
 export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const {id,root,torso,head,arms,elbows,hands,legs,knees}=h;
   const heavy=id==='titan', quick=id==='vega', tech=id==='pulse', fin=id==='vortex', royal=id==='volta';
-  const fly=clamp(blend), hover=1-fly, breath=Math.sin(t*1.9);
+  // Yatay hızın omuz eksenine izdüşümü, frenleme ve ivme bütün iskelete yayılır.
+  const yaw=h.group.rotation.y, vel=state.vel;
+  const lateral=vel ? vel[0]*Math.cos(yaw)-vel[2]*Math.sin(yaw) : 0;
+  const acc=h.posed ? (speed-h.lastSpeed)/Math.max(dt,.008) : 0;
+  h.lastSpeed=speed;
+  const response=1-Math.exp(-(heavy?7:11)*dt);
+  h.slip+=(Math.max(-1,Math.min(1,lateral/23))-h.slip)*response;
+  h.surge+=(clamp(acc/75)-h.surge)*response;
+  h.brake+=(clamp(-acc/70)-h.brake)*response;
+  const fly=clamp(blend)*(vel ? clamp(Math.abs(state.tilt||0)/1.18) : 1);
+  const hover=1-fly, breath=Math.sin(t*1.9);
+  const block=state.parry>0 ? 1 : 0;
+  const riposte=clamp((state.counter||0)*4-1.85);
+  if(punch>h.lastPunch+.16)h.hand*=-1;
+  h.lastPunch=punch;
   const hit=clamp(state.hit||0), launched=state.knock>0, stun=clamp((state.stun||0)*4);
   const cast=clamp(state.cast??((state.powerT||0)*3));
   const release=clamp(((state.slamCd||0)-.81)*3);
   const dive=state.pound?1:0;
-  const attack=clamp(Math.sin(clamp(punch)*PI)*1.5);
+  const phase=1-clamp(punch);
+  const attack=THREE.MathUtils.smoothstep(phase,0,.22)*(1-THREE.MathUtils.smoothstep(phase,.31,1));
   const brace=clamp(state.windup||0);
   const aim=state.laser && id!=='solar' && !fin && !heavy;
   const firing=aim?1:tech ? clamp(((state.powerT||0)-2.45)*4) : cast;
-  const strike=Math.max(attack,firing);
+  const strike=Math.max(attack,firing,riposte);
   const k=state.preview || !h.posed ? 1 : 1-Math.exp(-dt*(attack>.2?34:14));
   h.posed=true;
   const rotate=(obj,x,y,z)=>{
@@ -757,10 +778,12 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const limp=launched?1:Math.max(hit*.68,stun*.61);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack;
   root.rotation.x=h.tumble;
-  root.rotation.z=limp*.32;
-  const twist=attack*.6-brace*.52;
-  rotate(torso,(heavy?-.23:quick?-.18:-.055)*hover+hit*.24-.16*attack-.25*stun+.21*release,
-    (quick?-.35:-.14)*hover+twist,-.16*attack-.055*breath*hover);
+  root.rotation.z=limp*.32-.19*h.slip*(1-limp);
+  const crouch=(h.brake*.5+block*.46)*(1-limp);
+  root.position.y-=.08*crouch;
+  const twist=h.hand*attack*.65-brace*.52+.18*h.slip;
+  rotate(torso,(heavy?-.23:quick?-.18:-.055)*hover+hit*.24-.16*attack-.25*stun+.21*release+.24*crouch-.14*h.surge,
+    (quick?-.35:-.14)*hover+twist,-.16*attack*h.hand-.055*breath*hover+.11*h.slip);
   rotate(head,(heavy ? .23:.07)*hover+1.02*fly+.25*hit-.36*stun,
     -twist+.12*hover+(state.preview ? .23:.11*Math.sin(t*.87))*hover,-.12*hit);
   for(let i=0;i<2;i++) {
@@ -770,8 +793,8 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     let bend=(quick ? .91:heavy ? .63:.38)*hover+.1*fly;
     let lift=(heavy ? .36:tech ? .34:.21)*hover+.1*fly;
     let wrist=0;
-    if ((right && strike>0) || (tech && firing>0) || (heavy && cast>0)) {
-      const reach=right?strike:firing;
+    const reach=Math.max(s===h.hand?attack:0,(right||tech||heavy)?firing:0,riposte);
+    if (reach>0) {
       shoulder+=(PI/2+1.43*fly-shoulder)*reach;
       bend*=1-reach;
       lift*=1-reach;
@@ -780,7 +803,8 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
       shoulder-=.78*brace;
       bend+=.92*brace;
       if(royal) wrist=1.04*hover*(1-strike)-1.43*strike;
-    } else {
+    }
+    if(s!==h.hand) {
       shoulder-=.37*attack;
       bend+=.76*attack;
     }
@@ -792,17 +816,21 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     }
     if(dive) { shoulder=3.05; bend=.06; lift=-.18; }
     if(state.held) { shoulder=2.83; bend=.21; lift=.17; }
+    if (!state.held && !dive && !release) {
+      lift+=.36*crouch+.23*Math.max(0,s*h.slip)*(1-strike);
+      if(block){ shoulder=.89+fly*1.25; bend=1.46; lift=.06; }
+    }
     if (launched) { shoulder=.6+.69*s; bend=.5+.2*s; lift=1.17; }
     rotate(arms[i],shoulder,0,s*(lift+limp*.23));
-    rotate(elbows[i],bend,0,-s*.08);
+    rotate(elbows[i],bend,s*block*.64,-s*(.08+block*.34));
     rotate(hands[i],wrist,0,0);
     const lead=!right;
     const knee=(lead?(quick ? .83:.32):-.1)*hover+.022*fly+.047*breath*hover*s;
-    rotate(legs[i],knee+.28*attack*s+limp*(lead ? .88:.25),-.085*s,s*((heavy ? .22:.11)*hover+.095*limp));
-    rotate(knees[i],-(lead?(quick?1.28:.54):.13)*hover-.083*fly-.66*limp,0,0);
+    rotate(legs[i],knee+.28*attack*h.hand*s+.55*crouch-.12*h.surge+limp*(lead ? .88:.25),-.085*s,s*((heavy ? .22:.11)*hover+.095*limp));
+    rotate(knees[i],-(lead?(quick?1.28:.54):.13)*hover-.083*fly-.66*limp-.7*crouch,0,0);
   }
   const em=h.mesh.material.emissive;
-  em.setHex(h.beamColor).multiplyScalar(cast*.31+brace*.22);
+  em.setHex(h.beamColor).multiplyScalar(cast*.31+brace*.22+block*.35+riposte*.58);
   if (hit) { em.r+=hit*.58; em.g+=hit*.055; em.b+=hit*.03; }
   if(h.jets) for(let i=0;i<2;i++) {
     h.jets[i].scale.y=(.34+.93*fly+.31*cast)*(1+.13*Math.sin(t*42+i));

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as THREE from '../vendor/three.module.min.js';
 import {MAPS,makeTerrain,mapFile,bridgeApproaches} from '../terrain.js';
-import {addCityLayer,selectCityLayers,selectFloors} from '../city-visibility.js';
+import {addCityLayer,selectCityLayers,selectFloors,indexRoad} from '../city-visibility.js';
 
 const readCity=async id=>JSON.parse(await readFile(new URL('../'+mapFile(id),import.meta.url)));
 test('Üç şehrin yol, su ve parsel verileri',async()=>{
@@ -92,4 +92,23 @@ test('Sokakta görünmeyen katlar elenir, yukarı bakınca kule tepesi görünü
   block.cellKey='kopru';
   look(3);
   assert.equal(block.high,Infinity);
+});
+
+test('Yol şeritleri kamera dönünce eksiksiz ve aynı sırada geri gelir',()=>{
+  const g=new THREE.BufferGeometry(), xyz=[], indices=[];
+  for(let i=0;i<200;i++){
+    const z=i%2?300:-300, a=4*i;
+    xyz.push(-1,0,z,1,0,z,-1,0,z+1,1,0,z+1);
+    indices.push(a,a+2,a+1,a+1,a+2,a+3);
+  }
+  g.setIndex(indices);
+  g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  indexRoad(g);
+  const cam=new THREE.PerspectiveCamera(65,1,.1,600);
+  for(const side of [0,1,0]){
+    cam.lookAt(0,0,side?1:-1);
+    selectCityLayers(cam);
+    assert.equal(g.drawRange.count,600);
+    assert.deepEqual(Array.from(g.index.array.subarray(0,600)),indices.filter((_,i)=>Math.floor(i/6)%2===side));
+  }
 });

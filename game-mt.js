@@ -3,7 +3,7 @@
 // Fizik ve oyun mantığı sim.js (Web Worker) içinde ayrı iş parçacığında çalışır.
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
-import {addCityLayer,selectCityLayers,selectFloors} from './city-visibility.js';
+import {addCityLayer,selectCityLayers,selectFloors,indexRoad} from './city-visibility.js';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -15,7 +15,7 @@ import { createGameWorker, resource } from './resources.js';
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
 const MAP = mapFromUrl(location.href);
-import { settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=153';
+import { settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=154';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const VSTYLE = settings.vstyle;
 let loaded, failed, simReady=false;
@@ -27,7 +27,8 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=9') : null;
+const DUSK = !TOON && settings.light==='dusk';
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=10') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -55,6 +56,8 @@ const PAINT_GLSL = `
   vec2 pRot(vec2 p){ return vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8); }`;
 // kind: 'grass' çimen / 'ground' kent zemini / 'terrain' arazi (köşe renklerini boyar)
 function paintSurface(mat, kind) {
+  // Yazılım çiziminde asfalt ve çim zaten gürültü dokusu içeriyor.
+  if(software && !TOON && kind!=='terrain')return mat;
   const prev = mat.onBeforeCompile;
   mat.customProgramCacheKey = () => 'paint:' + kind;
   mat.onBeforeCompile = (sh, r) => {
@@ -122,7 +125,8 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2500);
 // Gün batımına yakın sıcak ışık (sahil şehri havası)
-const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 24), THREE.MathUtils.degToRad(215));
+const azimuth=DUSK ? (MAP==='manhattan'?18:72) : 215;
+const SUN_DIR=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(DUSK?81:66),THREE.MathUtils.degToRad(azimuth));
 function makeSky() {
   const sky = new Sky();
   sky.scale.setScalar(5000);
@@ -157,20 +161,21 @@ function makeToonSky() {
   sky.renderOrder = -1;
   return sky;
 }
-scene.add(cityVisuals ? cityVisuals.afternoon(SUN_DIR,TOON,!!outlook) : makeToonSky());
+scene.add(cityVisuals ? cityVisuals.afternoon(SUN_DIR,TOON,!!outlook,DUSK) : makeToonSky());
 if(!software && !TOON){
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.add(makeSky());
   scene.environment = pmrem.fromScene(envScene).texture;
-  scene.environmentIntensity = midtown ? .115 : .185;
+  scene.environmentIntensity = DUSK ? .105 : midtown ? .115 : .185;
   pmrem.dispose();
 }
 scene.fog = new THREE.Fog(TOON ? (MAP === 'manhattan' ? 0xe4dccd : 0xe9dcc4) : MAP === 'istanbul' ? 0xc5cfd6 : MAP === 'manhattan' ? 0xc1d0e4 : 0xd8c7ab, 260, 1500);
+if(DUSK)scene.fog.color.set(0xc5928c);
 const FOG_COLOR = scene.fog.color.clone();
 
 // Stilize: gölgede serin mavi, ışıkta sıcak altın
-scene.add(TOON ? new THREE.HemisphereLight(0xbfd6f2, 0xb59c78, 1.9) : midtown ? new THREE.HemisphereLight(0xc1d8ff, 0xb39789, 1.77) : new THREE.HemisphereLight(0xb8d2ff, 0xc39266, 1.58));
+scene.add(DUSK ? new THREE.HemisphereLight(0x9bbaff,0xb47264,1.13) : TOON ? new THREE.HemisphereLight(0xbfd6f2, 0xb59c78, 1.9) : midtown ? new THREE.HemisphereLight(0xc1d8ff, 0xb39789, 1.77) : new THREE.HemisphereLight(0xb8d2ff, 0xc39266, 1.58));
 const sun = TOON ? new THREE.DirectionalLight(0xffd6a0, 2.6) : new THREE.DirectionalLight(0xffe2b8, 3.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -178,8 +183,8 @@ Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -14
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 if (urban) {
-  sun.color.set(0xffd5a2);
-  sun.intensity = midtown ? 4.15 : 3.95;
+  sun.color.set(DUSK?0xffa264:0xffdbb6);
+  sun.intensity = DUSK ? 3.15 : midtown ? 4.15 : 3.95;
 }
 scene.add(sun, sun.target);
 
@@ -684,7 +689,7 @@ function makeCarGeo() {
     shader.fragmentShader='varying vec4 vSurface;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=vSurface.x;')
       .replace('#include <emissivemap_fragment>',`
-        totalEmissiveRadiance+=vSurface.y*diffuseColor.rgb;
+        totalEmissiveRadiance+=vSurface.y*diffuseColor.rgb*${DUSK?'3.2':'1.'};
         if (vSurface.x < .12 || vSurface.z > .5) {
           vec3 eyeDir=normalize(vViewPosition);
           vec3 r=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
@@ -698,7 +703,33 @@ function makeCarGeo() {
   };
   // Kaportada ve lastiklerde aynı konum, normal, boya ve UV'yi kullanan
   // köşeleri birleştir. Sert kenarlar ve jant dokusu ayrı kalır.
-  return [mergeVertices(geo),mat];
+  // Aynı boya, cam ve far shader'ı uzaktaki otomobillerde de çalışır.
+  // Hareket ve yıkım için her iki ayrıntı düzeyi aynı fizik matrisini izler.
+  const near=mergeVertices(geo);
+  pos.length=uv.length=color.length=finish.length=0;
+  roof(-2.18,.23,.86,2.18,.23,.86,rubber,-2);
+  roof(-2.18,.88,.86,-1.5,.94,.86,paint);
+  roof(-1.5,.94,.86,-.94,1.47,.65,glass);
+  roof(-.94,1.47,.65,.45,1.47,.65,paint);
+  roof(.45,1.47,.65,1.12,.94,.86,glass);
+  roof(1.12,.94,.86,2.18,.88,.86,paint);
+  for(const s of [-1,1]){
+    flank(s,-2.18,.23,.86,2.18,.94,.86,paint);
+    quad([-1.5,.94,.86*s],[1.12,.94,.86*s],[.45,1.47,.65*s],[-.94,1.47,.65*s],glass,s*3);
+    const x=2.18*s;
+    quad([x,.23,-.86],[x,.23,.86],[x,.88,.86],[x,.88,-.86],paint,s);
+    for(const side of [-1,1]){
+      const z=.56*side, a=x+s*.01;
+      quad([a,.58,z-.15],[a,.58,z+.15],[a,.75,z+.15],[a,.75,z-.15],s>0?lamp:tail,s);
+      const wx=1.37*side;
+      flank(s,wx-.31,0,.88,wx+.31,.58,.88,rubber);
+    }
+  }
+  const far=new THREE.BufferGeometry();
+  for(const [key,data,size] of [['position',pos,3],['color',color,3],['uv',uv,2],['finish',finish,3]])
+    far.setAttribute(key,new THREE.Float32BufferAttribute(data,size));
+  far.computeVertexNormals();
+  return [near,mat,mergeVertices(far)];
 }
 function makeLampGeo() {
   const c = new THREE.Color(0.18, 0.19, 0.2);
@@ -850,9 +881,12 @@ function ribbon(list, y, vScale) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return g;
+  return indexRoad(g);
 }
 function groundMat(map, order) {
+  if(software && !TOON)return new THREE.MeshLambertMaterial({
+    map,polygonOffset:true,polygonOffsetFactor:-order,polygonOffsetUnits:-order*2
+  });
   return stdMat({ map, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order * 2 });
 }
 const sm01 = (t) => THREE.MathUtils.smoothstep(t, 0, 1);
@@ -1078,6 +1112,8 @@ function buildGround() {
     base.position.set((CB.minX + CB.maxX) / 2, 0, (CB.minZ + CB.maxZ) / 2);
   }
   cityVisuals?.shade(base.material,!!outlook);
+  // Cadde ve bina derinlikleri belli olduktan sonra kalan zemini çiz.
+  base.renderOrder=4;
   base.receiveShadow = true;
   scene.add(base);
   // parklar ve otoparklar
@@ -1103,7 +1139,7 @@ function buildGround() {
   const walks = [];
   const streets = outlook ? CITY.roads.filter(r => !r.name?.includes('Tunnel')) : CITY.roads;
   for (const r of streets) if (r.c === 'major' || r.c === 'minor') walks.push({ pts: r.pts, w: r.w + 6.4 });
-  const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.userData.roadClass='walk'; wm.receiveShadow = true; scene.add(wm);
+  const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.userData.roadClass='walk'; wm.renderOrder=2; wm.receiveShadow = true; scene.add(wm);
   // yollar (türe göre doku)
   for (const c of ['service', 'minor', 'major', 'foot']) {
     const list = streets.filter((r) => r.c === c);
@@ -1111,8 +1147,11 @@ function buildGround() {
       r.w > 3 && r.pts.every(([x,z]) => x > -115 && x < 57 && z > -23 && z < 115)
         ? { ...r, w: 2.6 } : r) : list;
     const m = new THREE.Mesh(ribbon(paths, c === 'foot' ? 0.035 : 0.05, c === 'major' ? 9 : 6), groundMat(ROAD_TEX[c], c === 'foot' ? 3 : 4));
-    if (urban) urban.shade(m.material);
-    m.userData.roadClass = c; m.receiveShadow = true; scene.add(m);
+    if (urban) {
+      if(c!=='foot')urban.asphalt(m.material,SUN_DIR);
+      urban.shade(m.material);
+    }
+    m.userData.roadClass = c; m.renderOrder=1; m.receiveShadow = true; scene.add(m);
   }
   if (urban) {
     detailStreets(scene,streets,MAP,initialTier);
@@ -1252,10 +1291,14 @@ function updateParticles(dt) {
   }
   pColorDirty=false;
 }
-import {impactFX} from './impact-fx.js';
+import {impactFX,sparkTrails} from './impact-fx.js';
+const sparks=sparkTrails(scene,camera,software);
 const impacts=impactFX(scene,camera,TERR,software);
 const dusts=impacts.slots,spawnDust=impacts.dust;
-const updateDust=dt=>impacts.step(dt,qual.level);
+function updateDust(dt) {
+  impacts.step(dt,qual.level);
+  sparks.step(dt,qual.level);
+}
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
 import { makeTracers } from './ordnance.js';
@@ -1325,7 +1368,7 @@ import { soundscape } from './soundscape.js';
 const Sfx = (() => {
   let ctx = null, master = null, noiseBuf = null, laserG = null, laserHiss = null, windG = null, windF = null;
   let voices = [], thanksBuf = null, roomIR = null;
-  let field, masterLevel=0, lastWind=-1, speedNow=0, nextMusic=0, chord, lastScan=false;
+  let field, masterLevel=0, lastWind=-1, nextMusic=0, chord, lastScan=false;
   let synthCount=0, voiceUntil=0;
   const last = {};
   const ok = (name, gap) => { const t = performance.now(); if (last[name] && t - last[name] < gap) return false; last[name] = t; return true; };
@@ -1342,7 +1385,7 @@ const Sfx = (() => {
     comp.threshold.value = -13; comp.ratio.value = 7;
     comp.attack.value = .003; comp.release.value = .21;
     master = ctx.createGain(); master.gain.value = 0;
-    field = soundscape(ctx,master,camera,TERR,MAP);
+    field = soundscape(ctx,master,camera,TERR,MAP,motionGuard.occlusion);
     // Üst üste gelen darbelerin çok kısa tepeleri kompresörü aşabilir.
     const limiter=ctx.createWaveShaper();
     limiter.curve=Float32Array.from({length:1025},(_,i)=>{
@@ -1380,6 +1423,8 @@ const Sfx = (() => {
     if (!master) return;
     masterLevel = document.hidden ? 0 : Math.max(0,Math.min(1,Number(v)/100||0));
     field.mute(!masterLevel);
+    field.setAmbience(settings.ambience);
+    lastWind=-1;
     master.gain.setTargetAtTime(masterLevel * .74,ctx.currentTime,.018);
   }
   function sample(name,pos,size) {
@@ -1470,11 +1515,10 @@ const Sfx = (() => {
     },
     wind(speed) {
       if (!ctx) return;
-      speedNow=speed;
       if (Math.abs(lastWind-speed)<.45) return;
       lastWind=speed;
       const k = Math.min(1, speed / 90);
-      windG.gain.setTargetAtTime(0.02 + k * k * 0.45, ctx.currentTime, 0.15);
+      windG.gain.setTargetAtTime((0.02 + k * k * 0.45)*settings.ambience/100, ctx.currentTime, 0.15);
       windF.frequency.setTargetAtTime(300 + k * 1400, ctx.currentTime, 0.15);
     },
     beep(strength) { tone({ f0: 660 + strength * 500, dur: 0.09, type: 'sine', gain: 0.08 + strength * 0.12 }); },
@@ -1536,7 +1580,7 @@ const Sfx = (() => {
     listener(cam) {
       if (!ctx || ctx.state!=='running') return;
       if (chord && ctx.currentTime >= nextMusic) chord();
-      field.tick(droneObjs,speedNow);
+      field.tick(droneObjs);
       const L = ctx.listener, p = cam.position;
       const f = _v.set(0, 0, -1).applyQuaternion(cam.quaternion);
       const fx = f.x, fy = f.y, fz = f.z;
@@ -1556,6 +1600,8 @@ const Sfx = (() => {
       const buf = voices[Math.floor(Math.random() * voices.length)];
       const rate = 1.03 + Math.random() * 0.07;               // panik: biraz hızlı ve ince
       const dur = buf.duration / rate;
+      voiceUntil=ctx.currentTime+dur+.12;
+      field.dialogue(dur+.08);
       const t0 = ctx.currentTime + 0.03;
       const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
       // stüdyo zinciri: gövde temizliği + varlık (presence) + kompresör
@@ -1601,6 +1647,7 @@ const Sfx = (() => {
     },
     thanks(pos) {
       if (!ctx || !thanksBuf) return;
+      field.dialogue(thanksBuf.duration);
       const src = ctx.createBufferSource(); src.buffer = thanksBuf; src.playbackRate.value = 1.02;
       const g = ctx.createGain(); g.gain.value = 1.6;
       src.connect(g); g.connect(spatial(pos)); src.start();
@@ -1838,12 +1885,11 @@ function buildImposters() {
     imposters.setColorAt(i,urban ? col.clone().lerp(C(0xffffff),.48).multiplyScalar(.95+(i%9)*.052) : col);
   });
   allB.forEach((B, i) => { if (B.spec.lm) { buildLandmarkFar(i); if (lmFar[i]) setImposter(i, true); } });
+  imposters.renderOrder=-2;
   imposters.castShadow = imposters.receiveShadow = true;
   imposters.frustumCulled = false;
-  if(CITY.water) {
-    addCityLayer(scene,imposters);
-    if(impRoofs)addCityLayer(scene,impRoofs);
-  } else scene.add(imposters);
+  addCityLayer(scene,imposters,CITY.water?235:110);
+  if(impRoofs)addCityLayer(scene,impRoofs);
   if(urban) urban.bakeBlocks(imposters);
 }
 // Simgesel yapıların uzak siluetleri (detaylı model kurulmadığında görünür)
@@ -2212,52 +2258,66 @@ function updateSonic(dt) {
     machCone.material.opacity = 0.12 + 0.06 * Math.sin(nowS() * 30);
   }
 }
-// Uçuş izi: hızlı uçarken arkada solarak kaybolan parlak şerit (süper hızda kalın ve parlak)
-const TRAIL_N = 90;
-const trail = [];
-const trailGeo = new THREE.BufferGeometry();
-trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-{
-  const idx = [];
-  for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  trailGeo.setIndex(idx);
+// İki omuzdan ayrılan hava izleri. Geçmiş konumlar dairesel tamponda,
+// tüm şeritler tek çizimde. Dururken GPU'ya boş tampon gönderilmez.
+const TRAIL_N=90;
+const trace=Array.from({length:TRAIL_N},()=>({p:new THREE.Vector3(),axis:new THREE.Vector3(),t:0}));
+const trailGeo=new THREE.BufferGeometry();
+for(const key of ['position','color']){
+  trailGeo.setAttribute(key,new THREE.BufferAttribute(new Float32Array(TRAIL_N*12),3).setUsage(THREE.DynamicDrawUsage));
 }
-const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-trailMesh.frustumCulled = false;
+const strip=[];
+for(let i=0;i<TRAIL_N-1;i++){
+  for(const j of [0,2]){
+    const a=i*4+j;
+    strip.push(a,a+1,a+4,a+1,a+5,a+4);
+  }
+}
+trailGeo.setIndex(strip);
+const trailMesh=new THREE.Mesh(trailGeo,new THREE.MeshBasicMaterial({
+  vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,
+  side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true,
+}));
+trailMesh.frustumCulled=false;
+trailMesh.visible=false;
 scene.add(trailMesh);
-let trailAcc = 0;
-function updateTrail(dt, speed, dashing) {
-  const now = nowS();
-  trailAcc += dt;
-  if (speed > 12 && trailAcc > 0.016) {
-    trailAcc = 0;
-    // kahramanın sırtından/ayaklarından biraz geride
-    const v = new THREE.Vector3().fromArray(st.player.vel).normalize();
-    trail.unshift({ p: pRender.clone().addScaledVector(v, -0.6), t: now, w: dashing ? 0.55 : 0.16 + Math.min(speed, 90) / 450, c: dashing ? 0.55 : 0.32 });
+const vaporTint=C(hero.beamColor).lerp(C(0xe3f5ff),.32);
+const trailDir=new THREE.Vector3(), trailSide=new THREE.Vector3();
+let newest=0, trailCount=0;
+function updateTrail(speed,dashing) {
+  const now=nowS(), life=dashing?1.24:.74;
+  if(!st || st.player.respawn || now-trace[newest].t>.38)trailCount=0;
+  if(speed>14 && now-trace[newest].t>=.012){
+    newest=(newest+TRAIL_N-1)%TRAIL_N;
+    trailCount=Math.min(TRAIL_N,trailCount+1);
+    const a=trace[newest];
+    a.p.copy(pRender).addScaledVector(frameVelocity,-.46/speed);
+    a.axis.set(1,0,0).applyQuaternion(hero.group.quaternion);
+    a.t=now;
   }
-  const life = dashing ? 2.2 : 1.3;
-  while (trail.length > TRAIL_N || (trail.length && now - trail[trail.length - 1].t > life)) trail.pop();
-  const pos = trailGeo.attributes.position.array, col = trailGeo.attributes.color.array;
-  pos.fill(0); col.fill(0);
-  const camDir = new THREE.Vector3(); camera.getWorldDirection(camDir);
-  for (let i = 0; i < trail.length; i++) {
-    const a = trail[i], b = trail[Math.min(trail.length - 1, i + 1)], prev = trail[Math.max(0, i - 1)];
-    const tan = prev.p.clone().sub(b.p);
-    if (tan.lengthSq() < 1e-6) tan.set(0, 1, 0);
-    const side = tan.cross(camDir).normalize();
-    const age = (now - a.t) / life, fade = Math.max(0, 1 - age);
-    const w = a.w * (0.3 + 0.7 * fade) * (i === 0 ? 0.3 : 1);
-    pos.set([a.p.x + side.x * w, a.p.y + side.y * w, a.p.z + side.z * w, a.p.x - side.x * w, a.p.y - side.y * w, a.p.z - side.z * w], i * 6);
-    // kameraya çok yakın kısım solar (ekranı kaplamasın)
-    const near = THREE.MathUtils.smoothstep(a.p.distanceTo(camera.position), 3, 14);
-    const k = Math.pow(fade, 1.6) * a.c * near;
-    col.set([0.75 * k, 0.88 * k, 1.0 * k, 0.75 * k, 0.88 * k, 1.0 * k], i * 6);
+  while(trailCount && now-trace[(newest+trailCount-1)%TRAIL_N].t>life)trailCount--;
+  trailMesh.visible=trailCount>1;
+  if(!trailMesh.visible)return;
+  const {position,color}=trailGeo.attributes;
+  camera.getWorldDirection(trailDir);
+  for(let i=0;i<trailCount;i++){
+    const a=trace[(newest+i)%TRAIL_N], next=trace[(newest+Math.min(i+1,trailCount-1))%TRAIL_N];
+    const age=(now-a.t)/life, fade=1-age;
+    trailSide.subVectors(a.p,next.p).cross(trailDir);
+    if(trailSide.lengthSq()<.0001)trailSide.copy(a.axis);
+    else trailSide.normalize();
+    if(trailSide.dot(a.axis)<0)trailSide.negate();
+    const width=(dashing?.19:.07)*fade;
+    const alpha=fade*fade*(dashing?.54:.27)*THREE.MathUtils.smoothstep(a.p.distanceTo(camera.position),2,8);
+    for(let j=0;j<4;j++){
+      const extent=(j<2?-1:1)*(.29+age*.88), w=(j%2?1:-1)*width;
+      _v.copy(a.p).addScaledVector(a.axis,extent).addScaledVector(trailSide,w);
+      position.setXYZ(i*4+j,_v.x,_v.y,_v.z);
+      color.setXYZ(i*4+j,vaporTint.r*alpha,vaporTint.g*alpha,vaporTint.b*alpha);
+    }
   }
-  // kullanılmayan noktaları sonuncuya yapıştır (görünmez)
-  if (trail.length) for (let i = trail.length; i < TRAIL_N; i++) { pos.copyWithin(i * 6, (trail.length - 1) * 6, trail.length * 6); }
-  trailGeo.attributes.position.needsUpdate = trailGeo.attributes.color.needsUpdate = true;
-  trailMesh.visible = trail.length > 1;
+  trailGeo.setDrawRange(0,(trailCount-1)*12);
+  position.needsUpdate=color.needsUpdate=true;
 }
 const machCone = new THREE.Mesh(new THREE.ConeGeometry(1.6, 4.5, 32, 1, true).translate(0, -2.25, 0), vaporMat());
 machCone.visible = false;
@@ -2415,42 +2475,57 @@ function removeStaticMesh(id) {
 const propViews = [];
 let propDist = 260;
 const _pc = new THREE.Vector3(), propCam = new THREE.Vector3(1e9, 0, 0);
-function makePropView(d, geo, mat) {
+function makePropView(d, geo, mat, farGeo) {
   const src = makeInstanced(geo, mat, d);
   src.count = d.count;
   const cap = src.instanceMatrix.count;
-  const view = new THREE.InstancedMesh(geo, mat, cap);
-  view.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  view.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-  view.castShadow = view.receiveShadow = true;
-  view.frustumCulled = false;
-  view.count = 0;
-  scene.add(view);
-  const pv = { src, view, dirty: true, radius: d.info.ptype==='car'?4:16 };
-  view.name=d.info.ptype;
+  function batch(geometry, name) {
+    const view = new THREE.InstancedMesh(geometry, mat, cap);
+    view.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    view.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    view.castShadow = view.receiveShadow = true;
+    view.frustumCulled = false;
+    view.count = 0;
+    view.name = name;
+    scene.add(view);
+    return view;
+  }
+  const view=batch(geo,d.info.ptype);
+  const far=farGeo && batch(farGeo,'car-far');
+  const pv = { src, view, far, dirty: true, radius: d.info.ptype==='car'?4:16 };
   src.userData.pv = pv;
   propViews.push(pv);
   return src;
 }
 const propFrustum=new THREE.Frustum(), propVP=new THREE.Matrix4();
 const propRot=new THREE.Quaternion(), propSphere=new THREE.Sphere();
-let propAspect=0;
+let propAspect=0, propFov=0;
+function flushPropView(view) {
+  view.visible=view.count>0;
+  if (!view.visible) return;
+  for(const attr of [view.instanceMatrix,view.instanceColor]){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,view.count*attr.itemSize);
+    attr.needsUpdate=true;
+  }
+}
 function updatePropViews(force) {
   camera.getWorldPosition(_pc);
-  const moved = _pc.distanceToSquared(propCam)>9 || Math.abs(propRot.dot(camera.quaternion))<.9999 || camera.aspect!==propAspect;
+  const moved = _pc.distanceToSquared(propCam)>9 || Math.abs(propRot.dot(camera.quaternion))<.9999 || camera.aspect!==propAspect || Math.abs(camera.fov-propFov)>1;
   if (moved || force) {
     propCam.copy(_pc);
     propRot.copy(camera.quaternion);
-    propAspect=camera.aspect;
+    propAspect=camera.aspect; propFov=camera.fov;
     propFrustum.setFromProjectionMatrix(propVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   }
   const r2 = propDist * propDist;
+  const detail2 = [110,78,52,34][qual.level] ** 2;
   for (const pv of propViews) {
     if (!pv.dirty && !moved && !force) continue;
     pv.dirty = false;
     const sm = pv.src.instanceMatrix.array, sc = pv.src.instanceColor.array;
-    const vm = pv.view.instanceMatrix.array, vc = pv.view.instanceColor.array;
-    let n = 0;
+    pv.view.count=0;
+    if(pv.far)pv.far.count=0;
     for (let i = 0, N = pv.src.count; i < N; i++) {
       const o = i * 16;
       if (sm[o] === 0 && sm[o + 1] === 0 && sm[o + 2] === 0) continue;          // gizli
@@ -2461,14 +2536,13 @@ function updatePropViews(force) {
       propSphere.center.set(sm[o+12],sm[o+13],sm[o+14]);
       propSphere.radius=pv.radius+(renderer.shadowMap.enabled?12:4)+propDist*.032;
       if (!propFrustum.intersectsSphere(propSphere)) continue;
+      const view = pv.far && dist > detail2 ? pv.far : pv.view;
+      const vm=view.instanceMatrix.array, vc=view.instanceColor.array, n=view.count++;
       for (let k = 0; k < 16; k++) vm[n * 16 + k] = sm[o + k];
       vc[n * 3] = sc[i * 3]; vc[n * 3 + 1] = sc[i * 3 + 1]; vc[n * 3 + 2] = sc[i * 3 + 2];
-      n++;
     }
-    pv.view.count = n;
-    pv.view.instanceMatrix.clearUpdateRanges(); pv.view.instanceColor.clearUpdateRanges();
-    pv.view.instanceMatrix.addUpdateRange(0, n * 16); pv.view.instanceColor.addUpdateRange(0, n * 3);
-    pv.view.instanceMatrix.needsUpdate = pv.view.instanceColor.needsUpdate = true;
+    flushPropView(pv.view);
+    if(pv.far)flushPropView(pv.far);
   }
 }
 // Tüm çizim programlarını (gölge varyantları dahil) yükleme ekranındayken derle:
@@ -2646,9 +2720,15 @@ function playEffects(m){
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
   for (const f of m.fx) {
-    if(f[0]==='power'){
+    if(f[0]==='counter') {
+      impacts.wave(f[1],f[2],f[3],6);
+      sparks.burst(_v.set(f[1],f[2],f[3]),1.8,f[4]);
+      spawnParticles(_v.set(f[1],f[2],f[3]),36,C(f[4]),12,.55,4);
+    }
+    else if(f[0]==='power'){
       const origin=new THREE.Vector3(f[1],f[2],f[3]);
       Sfx.power?.(origin,f[4]);
+      sparks.burst(origin,1.25,heroById(f[4]).color);
       impacts.wave(origin.x,origin.y,origin.z,f[4]==='titan'?23:5);
     }
     else if (f[0] === 'ring') spawnRing(new THREE.Vector3(f[1], f[2], f[3]));
@@ -2660,7 +2740,12 @@ function playEffects(m){
   }
   for (const s of m.sounds) {
     const pos=V(s[1]);
-    if(s[0]==='boom')impacts.blast(pos,s[2]);
+    if(s[0]==='boom' && pos){
+      impacts.blast(pos,s[2]);
+      sparks.burst(pos,Math.min(3,1.4*(s[2]||1)));
+    }
+    if(s[0]==='punch' && s[2] && pos)sparks.burst(pos,.85);
+    if(s[0]==='glass' && pos)sparks.burst(pos,.45,0xb6e9ff);
     if(s[0]==='rumble' && pos)spawnDust(pos.x,pos.y,pos.z,3+(s[2]||1)*2);
     if(s[0]==='punch' && s[2] && pos)impacts.wave(pos.x,pos.y,pos.z,3);
     if(playing()) Sfx[s[0]]?.(pos,...s.slice(2).map(V));
@@ -2756,6 +2841,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   keys.add(e.code);
+  if(e.code==='KeyZ' && MODE==='arena' && !e.repeat) actions.push('parry');
   if(e.code==='KeyB' && !e.repeat)actions.push('power');
   if (e.code === 'KeyE') actions.push('slam');
   if (e.code === 'KeyG') actions.push('grab');
@@ -2833,6 +2919,7 @@ function pollPad(dt) {
   set('KeyW', ly < -0.3); set('KeyS', ly > 0.3); set('KeyA', lx < -0.3); set('KeyD', lx > 0.3);
   set('Space', B(0)); set('KeyC', B(1)); set('ShiftLeft', B(6)); set('KeyQ', B(4));
   vHeat = B(7);
+  if (edge(14) && MODE==='arena') actions.push('parry');
   if (edge(15)) actions.push('power');
   if (edge(2)) actions.push('punch');
   if (edge(3)) actions.push('slam');
@@ -2846,7 +2933,7 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches && 'ontouchstart' in wi
 function buildTouch() {
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
-    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['pound', 'ÇAKIL'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power','ÖZEL'],['grab','TUT'],['xray','RÖNTGEN'],['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['pound', 'ÇAKIL'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power','ÖZEL'],['grab','TUT'],['xray','RÖNTGEN'],...(MODE==='arena'?[['parry','KONTRA']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
   document.body.appendChild(root);
   const stick = root.querySelector('#tStick'), knob = stick.firstChild;
   let sid = null, lid = null, lx = 0, ly = 0;
@@ -2889,7 +2976,7 @@ function buildTouch() {
 if (IS_TOUCH) { buildTouch(); document.body.classList.add('touch'); }
 function lookDir() {
   const cp = Math.cos(player.pitch);
-  return new THREE.Vector3(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp);
+  return camForward.set(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp);
 }
 
 const toastEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:rgba(10,14,24,.75);color:#fff;font:600 15px system-ui;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6'; document.body.appendChild(d); return d; })();
@@ -2900,7 +2987,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster } from './roster.js';
+import { HEROES as mpRoster, heroById } from './roster.js';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3187,7 +3274,7 @@ function drawPeer(r, s, dt, now) {
   const yawRate = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3);
   r.roll += (THREE.MathUtils.clamp(-yawRate * 0.22, -0.7, 0.7) * blend - r.roll) * (1 - Math.exp(-6 * dt));
   g.rotation.set(s[8], yaw, r.roll, 'YXZ');
-  const state = { hit: s[14], knock: s[9] & 8 ? 1 : 0, powerT: s[15] * 3, laser, held: !!(s[9] & 4) };
+  const state = { vel:[s[3],s[4],s[5]], tilt:s[8], hit: s[14], knock: s[9] & 8 ? 1 : 0, powerT: s[15] * 3, laser, held: !!(s[9] & 4) };
   poseHero(dt, speed, blend, now / 1000 + r.phase, r.hero, s[10], state);
   const size = THREE.MathUtils.clamp(dist * 0.047, 0.7, 8);
   r.label.scale.set(4 * size, size, 1);
@@ -3286,8 +3373,20 @@ function checkEnd() {
     const h1 = el.querySelector('h1'), why = el.querySelector('.why'), stats = el.querySelector('.stats');
     if(E.arena) {
       h1.textContent=E.won ? 'ZAFER' : 'YENİLGİ';
-      why.textContent=E.won ? 'Tüm rakipleri yendin.' : `${E.wave}. dalgada düştün.`;
-      stats.textContent=`${E.kills} nakavt · ${E.drones} dron · ${fmtTime(E.time)}`;
+      const category=`arena:${MAP}:${HERO_ID}:${DIFF}:${Number(E.dronesOn)}`;
+      const best=E.won ? saveBest(category,Math.round(E.time*100),true) : null;
+      const record=best?.better ? 'Yeni rekor' : best ? 'En iyi '+fmtTime(best.old/100) : '';
+      why.textContent=E.won ? '★'.repeat(E.stars)+'☆'.repeat(3-E.stars)+'  ·  '+record : `${E.wave}. dalgada düştün.`;
+      stats.textContent=`${E.kills} nakavt · ${E.counters} kontra · ${E.drones} dron · ${fmtTime(E.time)}`;
+      if(E.won && E.stars<3){
+        const goal=document.createElement('div');
+        goal.className='nextGoal';
+        const goals=[];
+        if(E.counters<3)goals.push('3 kontra yap');
+        if(E.time>120)goals.push('2 dakika içinde kazan');
+        goal.textContent='Üç yıldız için '+goals.join(' ve ')+'.';
+        stats.append(goal);
+      }
     } else if (E.race) {
       const r = E.score > 0 ? saveBest(`yaris:${MAP}`, E.score, false) : { better: false, old: loadBest()[`yaris:${MAP}`] };
       h1.textContent = 'SÜRE DOLDU'; h1.style.color = '#ffc23d';
@@ -3310,7 +3409,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=152';
+import { battleView } from './battle-view.js?v=154';
 const battle = battleView(scene,camera,HERO_ID,MODE);
 const hud = document.getElementById('hud');
 let hudDebug = false;
@@ -3323,10 +3422,11 @@ function updateHud(dt) {
   const fps = Math.round(frames / hudT);
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   const velocity=`${Math.round(sp)} m/sn${st.player.dash ? ' · Süper hız ×'+st.player.dashLevel : ''}${st.player.held?' · Fırlat [G]':''}`;
-  const title=MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt`:
+  const title=MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt · ${fmtTime(G.elapsed)}`:
     MODE==='cok'?mpHudText(G):MODE==='gorev'?`KURTARMA   /   ${fmtTime(G.elapsed)}\nLois’in sesi ${clarityLabel(G.clarity)}`:
     (MODE==='yaris'?'YIKIM YARIŞI':'SERBEST YIKIM')+`\n${G.destroyed} bina · ${G.drones} dron`;
-  hud.textContent=title+' · '+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
+  const progress=MODE==='arena' ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
+  hud.textContent=title+progress+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
     (hudDebug?`\n${fps} FPS · en uzun kare ${Math.round(worstFrame*1000)} ms · ${QUALITY[qual.level].name}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
   frames = 0; hudT = 0; worstFrame = 0;
 }
@@ -3385,32 +3485,37 @@ function updateEnergyView() {
 // Kamera açıları: T ile değişir (normal -> uzak -> birinci şahıs)
 const CAM_MODES = ['third', 'far', 'pov'];
 const CAM_NAMES = { third: 'Normal', far: 'Uzak takip', pov: 'Birinci şahıs' };
-const followPos = new THREE.Vector3();
+const followPos = new THREE.Vector3(), camForward = new THREE.Vector3();
+const camTarget=new THREE.Vector3(), camKick=new THREE.Vector3(), frameVelocity=new THREE.Vector3();
+function cameraImpulse(dt) {
+  // Aynı sarsıntıyı sonraki karenin takip konumuna taşımadan sönümle.
+  camera.position.sub(camKick);
+  shake=settings.shake?Math.max(0,shake-dt*2.5):0;
+  const t=nowS(), amplitude=shake*shake*(camMode==='pov'?.067:.19);
+  camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
+}
 const CAM = { third: { dist: 7, up: 1.3 }, far: { dist: 22, up: 5 } };
 let camMode = 'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
 function updateCameraView(dt) {
   if (window.__camOverride) { if (typeof window.__camOverride === 'function') window.__camOverride(camera, player); return; }
   const f = lookDir();
-  const vel = st ? new THREE.Vector3().fromArray(st.player.vel) : new THREE.Vector3();
+  const speed=frameVelocity.length();
+  cameraImpulse(dt);
   hero.group.visible = camMode !== 'pov';
   if (camMode === 'pov') {
-    camera.position.copy(pRender).add(new THREE.Vector3(0, 0.75, 0)).addScaledVector(f, 0.25);
-    shake = Math.max(0, shake - dt * 2.5);
-    const s2 = shake * shake * 0.25;
-    camera.position.add(new THREE.Vector3(rnd(s2 / 2), rnd(s2 / 2), rnd(s2 / 2)));
-    camera.lookAt(camera.position.clone().add(f));
-    camera.fov += (80 + Math.min(vel.length() * 0.2, 22) - camera.fov) * (1 - Math.exp(-4 * dt));
+    camera.position.copy(pRender).addScaledVector(UP,.75).addScaledVector(f,.25).add(camKick);
+    camera.lookAt(camTarget.copy(camera.position).add(f));
+    camera.fov += (80 + Math.min(speed * 0.2, 22) - camera.fov) * (1 - Math.exp(-4 * dt));
     camera.updateProjectionMatrix();
     sun.position.copy(pRender).addScaledVector(SUN_DIR, 350); sun.target.position.copy(pRender);
     return;
   }
   camera.position.add(_v.subVectors(pRender,followPos)); followPos.copy(pRender);
   const cm = CAM[camMode];
-  const dist = cm.dist + Math.min(vel.length() * 0.05, 4);
+  const dist = cm.dist + Math.min(speed * 0.05, 4);
   const k = st ? st.camK : 1;
-  const off = f.clone().multiplyScalar(-dist).add(new THREE.Vector3(0, cm.up, 0)).multiplyScalar(k);
-  const target = pRender.clone().add(new THREE.Vector3(0, 0.5, 0)).add(off);
+  const target=camTarget.copy(pRender).addScaledVector(UP,.5+cm.up*k).addScaledVector(f,-dist*k);
   const ty = terrainH(target.x, target.z) + 0.6;
   if (target.y < ty) target.y = ty;
   // Yüksek hızlı savrulmada kamera oyuncunun gerisinde veya içinde kalmasın.
@@ -3418,11 +3523,10 @@ function updateCameraView(dt) {
   if(k<1 || camera.position.distanceToSquared(target)>dist*dist || !frame.cameraReady) camera.position.copy(target);
   else camera.position.lerp(target,1-Math.exp(-(st?.player.knock?34:17)*dt));
   frame.cameraReady=true;
-  shake = Math.max(0, shake - dt * 2.5);
-  const s = shake * shake * 0.6;
-  camera.position.add(new THREE.Vector3(rnd(s / 2), rnd(s / 2), rnd(s / 2)));
-  camera.lookAt(pRender.clone().addScaledVector(f, 12).add(new THREE.Vector3(0, 1.2, 0)));
-  camera.fov += ((camMode === 'third' ? 59 : 70) + Math.min(vel.length() * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
+  camera.position.add(camKick);
+  camera.lookAt(camTarget.copy(pRender).addScaledVector(f,12).addScaledVector(UP,1.2));
+  const inertia=settings.shake ? 3.2*hero.surge-2.2*hero.brake : 0;
+  camera.fov += ((camMode === 'third' ? 59 : 70) + inertia + Math.min(speed * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
   camera.updateProjectionMatrix();
   sun.position.copy(pRender).addScaledVector(SUN_DIR, 350);
   sun.target.position.copy(pRender);
@@ -3467,8 +3571,9 @@ function frame(now) {
       pRender.add(predErr.multiplyScalar(Math.exp(-14*dt)));
       if (motionGuard.limit(pRender,st.player.pos,HERO_ID,player.yaw,st.player.tilt)) predErr.set(0,0,0);
     }
-    const vel = st ? new THREE.Vector3().fromArray(st.player.vel) : new THREE.Vector3();
-    const speed = vel.length();
+    if(st)frameVelocity.fromArray(st.player.vel);
+    else frameVelocity.set(0,0,0);
+    const speed=frameVelocity.length();
     const blend = THREE.MathUtils.clamp((speed - 4) / 18, 0, 1);
     hero.group.position.copy(pRender);
     // dönüşlerde gövde içe yatar, havada süzülürken nefes alır
@@ -3512,7 +3617,7 @@ function frame(now) {
     updateSonic(effectDt);
     walkUniforms.uTime.value = nowS();
     updateWalkAmp();
-    updateTrail(dt, speed, !!(st && st.player.dash));
+    updateTrail(speed, !!(st && st.player.dash));
     Sfx.wind(st && st.player.dash ? 120 : speed);
     Sfx.listener(camera);
     if(playing()) updateQuality(rawMs, Math.min(.25,rawMs/1000));

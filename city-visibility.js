@@ -12,6 +12,7 @@ export function addCityLayer(scene,source,span=235,range=Infinity) {
   if(styles) geometry.attributes.style.setUsage(THREE.DynamicDrawUsage);
   const visible=new THREE.InstancedMesh(geometry,source.material,source.count);
   visible.frustumCulled=false;
+  visible.renderOrder=source.renderOrder;
   visible.name=source.name||'Kent dokusu';
   visible.castShadow=source.castShadow;
   visible.receiveShadow=source.receiveShadow;
@@ -43,10 +44,14 @@ export function addCityLayer(scene,source,span=235,range=Infinity) {
     let changed=version!==m.version;
     for(const c of cells){
       const d=c.bounds.distanceToPoint(camera.position);
+      c.distance=d;
       const show=d<range && ((visible.castShadow && d<120)||pass.intersectsBox(c.bounds));
       if(show!==c.show){changed=true;c.show=show;}
     }
     if(!changed)return;
+    // Saydam katmanların sırasını koru. Katı cephelerde yakın semtler
+    // derinlik tamponunu doldurunca arkadaki pikseller erken elenir.
+    if(!visible.material.transparent)cells.sort((a,b)=>a.distance-b.distance);
     const src=m.array,dst=visible.instanceMatrix.array;
     let n=0;
     for(const c of cells)if(c.show){
@@ -105,4 +110,49 @@ export function selectFloors(b,c,d2,frustum,software,level) {
   if(b.low!==low || b.high!==high || b.hideInner!==hideInner) {
     b.low=low;b.high=high;b.hideInner=hideInner;c.revision++;
   }
+}
+
+// Bir yol şeridinin her altı indisi bir parçadır. Ortası dışarıda kalsa bile
+// uzun bir viyadük görüntüyü kesebilir. Bu yüzden dört köşeyi de kapsa.
+// UV'ler ve örtüşen yolların çizim sırası değişmez.
+export function indexRoad(geometry, span=120) {
+  const index=geometry.index, pos=geometry.attributes.position;
+  if(index.count<900)return geometry;
+  const original=index.array.slice(), segments=[], cells=new Map();
+  const corner=new THREE.Vector3();
+  for(let i=0;i<original.length;i+=6){
+    const a=original[i], b=original[i+5];
+    const x=Math.floor((pos.getX(a)+pos.getX(b))/(2*span));
+    const z=Math.floor((pos.getZ(a)+pos.getZ(b))/(2*span));
+    const key=x+','+z;
+    let cell=cells.get(key);
+    if(!cell){
+      cell={bounds:new THREE.Box3(),visible:null};
+      cells.set(key,cell);
+    }
+    for(let j=0;j<6;j++)cell.bounds.expandByPoint(corner.fromBufferAttribute(pos,original[i+j]));
+    segments.push(cell);
+  }
+  for(const c of cells.values())c.bounds.expandByScalar(2);
+  index.setUsage(THREE.DynamicDrawUsage);
+  layers.push(()=>{
+    let changed=false;
+    for(const c of cells.values()){
+      const visible=pass.intersectsBox(c.bounds);
+      if(c.visible!==visible){c.visible=visible;changed=true;}
+    }
+    if(!changed)return;
+    let count=0;
+    for(let i=0;i<segments.length;i++){
+      if(!segments[i].visible)continue;
+      for(let j=0;j<6;j++)index.array[count++]=original[i*6+j];
+    }
+    geometry.setDrawRange(0,count);
+    if(count){
+      index.clearUpdateRanges();
+      index.addUpdateRange(0,count);
+      index.needsUpdate=true;
+    }
+  });
+  return geometry;
 }

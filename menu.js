@@ -10,7 +10,7 @@ const maps = {
   manhattan: ['Manhattan', 'New York · Midtown', 'manhattan-midtown'],
 };
 const modes = {
-  arena: ['Arena', 'Üç dalgada altı rakip kahramanla savaş. Son darbeyi indirip onları binaların içinden savur.'],
+  arena: ['Arena', 'Üç dalgada altı rakibi yen. Üç yıldız için 3 kontra yap ve 2 dakika içinde kazan.'],
   cok: ['Çok oyunculu', 'Şehirde en fazla 10 oyuncuyla savaş. Lois’i ilk kurtaran 100, rakibini deviren 50 puan alır.'],
   gorev: ['Kurtarma görevi', 'Lois’i yardım çağrısının yönünden bul. Bulunduğu kat çökerse görev biter. Kulaklık önerilir.'],
   serbest: ['Serbest yıkım', 'Süre sınırı olmadan uç, sokakları keşfet ve şehrin altını üstüne getir.'],
@@ -34,16 +34,17 @@ const icons = {
 const icon = id => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`;
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 const read = key => { try {return JSON.parse(localStorage.getItem(key)) || {};} catch {return {};} };
-export const settings = {vstyle:'real',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
-  volume:70,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
+export const settings = {vstyle:'real',light:'dusk',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
+  volume:70,ambience:85,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
 function save() { try {localStorage.setItem('yikim.settings',JSON.stringify(settings));} catch {} }
 const localFile = location.protocol === 'file:';
 const query = new URLSearchParams(localFile && location.hash.startsWith('#mod=') ? location.hash.slice(1) : location.search);
 const mode = query.get('mod');
+if(['day','dusk'].includes(query.get('isik'))) settings.light=query.get('isik');
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'arena',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:heroById(query.get('hero') || settings.hero).id};
 let game, loading = false, applied, previousVolume = 70;
-const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,settings.vstyle,settings.drones].join('/');
+const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,settings.vstyle,settings.light,settings.drones].join('/');
 const art = id => `url("${resource('assets/art/' + id + '.webp')}")`;
 const city = id => `url("${resource('docs/' + maps[id][2] + '.jpg')}")`;
 const focus = ['69.5% 7%','69.3% 7%','69% 10%','76% 6%','80% 5%','78% 6%'];
@@ -145,9 +146,10 @@ panel.onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
 };
 panel.onclose=()=>clearTimeout(lobbyTimer);
-const controls={Style:'vstyle',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Vol:'volume',Name:'playerName'};
+const controls={Style:'vstyle',Light:'light',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
 function syncSettings(){
   $('setQ').disabled=settings.autoQuality;
+  $('setLight').disabled=settings.vstyle==='toon';
   $('mute').innerHTML=icon(settings.volume?'volume':'mute');
   $('mute').title=settings.volume?'Sesi kapat':'Sesi aç';$('mute').setAttribute('aria-label',$('mute').title);
   game?.updateSettings();save();refreshMenu();
@@ -194,6 +196,11 @@ export function loadError(err){
   $('retryLoad').focus();
 }
 function reloadMatch(){
+  if(query.has('isik')&&!localFile) {
+    const url=new URL(location.href);
+    url.searchParams.set('isik',settings.light);
+    history.replaceState(null,'',url);
+  }
   try {sessionStorage.setItem('yikim.go','1');} catch {}
   location.reload();
 }
@@ -205,6 +212,7 @@ export async function play(usingPad=false){
   settings.zorluk=sel.diff;settings.hero=sel.hero;save();
   // Dosya adreslerinde bazı tarayıcılar sorgu değişikliğini engeller.
   const match = {mod:sel.mode, harita:sel.map, hero:sel.hero};
+  if(query.has('isik')) match.isik=settings.light;
   const url = new URL(location.href);
   if (localFile) url.hash = new URLSearchParams(match).toString();
   else for (const [key,value] of Object.entries(match)) url.searchParams.set(key,value);
@@ -219,7 +227,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=153');
+    game=await import('./game-mt.js?v=154');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

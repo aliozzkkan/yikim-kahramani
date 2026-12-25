@@ -13,11 +13,23 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
 <link rel="stylesheet" href="menu.css">
-<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="hud.css?v=154">
 <link rel="stylesheet" href="city-map.css">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
-{"imports":{"three":"./vendor/three.module.min.js","three/addons/utils/BufferGeometryUtils.js":"./vendor/BufferGeometryUtils.js","three/addons/objects/Sky.js":"./vendor/Sky.js"}}
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
+    "three/addons/objects/Sky.js": "./vendor/Sky.js",
+    "./resources.js": "./resources.js?v=154",
+    "./city-visibility.js": "./city-visibility.js?v=154",
+    "./motion-view.js": "./motion-view.js?v=154",
+    "./fighters.js": "./fighters.js?v=154",
+    "./impact-fx.js": "./impact-fx.js?v=154",
+    "./soundscape.js": "./soundscape.js?v=154"
+  }
+}
 </script>
 </head>
 <body class="menu">
@@ -79,6 +91,7 @@
         <div class="k"><kbd>Sol tık</kbd></div><div>Süper yumruk</div>
         <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div>Lazeri ateşlemek için basılı tut</div>
         <div class="k"><kbd>B</kbd></div><div>Kahramanın özel gücü</div>
+        <div class="k"><kbd>Z</kbd></div><div>Arena’da rakibe dön ve son anda kontra yap. Oyun kolunda yön tuşu sol.</div>
         <div class="k"><kbd>E</kbd></div><div>Şok dalgası</div>
         <div class="k"><kbd>X</kbd></div><div>Yere çakıl. Daha yüksekten dalarak etki alanını genişlet.</div>
         <div class="k"><kbd>V</kbd></div><div>Süper hız 1× → 2× → 3× · Dördüncü basışta dur</div>
@@ -96,6 +109,7 @@
   <section id="pSet">
       <div id="settings">
         <div class="row"><span>Görsel stil</span><select id="setStyle"><option value="toon">Stilize (çizgi film)</option><option value="real">Gerçekçi</option></select></div>
+        <div class="row"><span>Şehir ışığı<small>Gerçekçi stilde yeni oyunda uygulanır</small></span><select id="setLight"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option></select></div>
         <div class="row"><span>Otomatik kalite<small>FPS düşerse ayarı kendisi düşürür</small></span><label class="sw"><input type="checkbox" id="setAuto"><i></i></label></div>
         <div class="row"><span>Kalite</span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
         <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
@@ -104,7 +118,8 @@
         <div class="row"><span>Kamera sarsıntısı</span><label class="sw"><input type="checkbox" id="setShake"><i></i></label></div>
         <div class="row"><span>Fare hassasiyeti</span><input type="range" id="setSens" min="20" max="220"></div>
         <div class="row"><span>Müzik</span><label class="sw"><input type="checkbox" id="setMusic"><i></i></label></div>
-        <div class="row"><span>Ses</span><input type="range" id="setVol" min="0" max="100"></div>
+        <div class="row"><span>Çevre sesleri<small>Şehir, kıyı, rüzgâr ve dronlar</small></span><input type="range" id="setAmb" min="0" max="100"></div>
+        <div class="row"><span>Ana ses</span><input type="range" id="setVol" min="0" max="100"></div>
       </div>
   </section>
 </dialog>
@@ -141,9 +156,9 @@
       <div id="energy"><div class="fill"></div></div>
     </div>
   </div>
-  <div id="readout"><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div></div>
+  <div id="readout"><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div><div id="parry" hidden><kbd>Z</kbd><span>Kontra</span><b></b></div></div>
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=153"></script>
+<script type="module" src="menu.js?v=154"></script>
 </body></html>

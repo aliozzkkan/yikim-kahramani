@@ -20,11 +20,22 @@ function move(panner,at) {
   } else panner.setPosition(at.x,at.y,at.z);
 }
 
-export function soundscape(ctx,master,camera,terrain,map) {
+// Sadece aynı dronu ardışık iki kez örneklediğimizde radyal hız güvenilir.
+export function doppler(previous,range,elapsed) {
+  if(elapsed<=0 || elapsed>.35 || !Number.isFinite(previous))return 1;
+  const closing=Math.max(-60,Math.min(60,(previous-range)/elapsed));
+  return 343/(343-closing);
+}
+
+export function soundscape(ctx,master,camera,terrain,map,occlusion) {
   const bank=new Map(), active=new Set(), last=new Map(), pool=[];
   const world=ctx.createBiquadFilter();
   world.type='lowpass'; world.frequency.value=18500; world.Q.value=.5;
   world.connect(master);
+  const ambience=ctx.createGain();
+  ambience.connect(world);
+  let previousDrone, previousRange, previousTime=0, lastCover=0;
+  let dialogueUntil=0;
   const dry=ctx.createGain(), echoes=ctx.createGain();
   dry.connect(world);
   dry.connect(echoes);
@@ -45,7 +56,7 @@ export function soundscape(ctx,master,camera,terrain,map) {
     return {pan,level,low};
   }
   for(let i=0;i<PRIORITY;i++) pool.push(channel(dry));
-  const motor=channel(world);
+  const motor=channel(ambience);
   motor.pan.refDistance=12;
   motor.level.gain.value=0;
   motor.low.frequency.value=3360;
@@ -64,7 +75,7 @@ export function soundscape(ctx,master,camera,terrain,map) {
       bank.set(name,buffer);
     }
     for(const name of terrain.hasWater ? ['city','coast'] : ['city']) {
-      const gain=ctx.createGain(); gain.gain.value=0; gain.connect(world);
+      const gain=ctx.createGain(); gain.gain.value=0; gain.connect(ambience);
       for(const side of [-1,1]) {
         const pan=ctx.createStereoPanner(); pan.pan.value=side*.75;
         pan.connect(gain);
@@ -97,8 +108,11 @@ export function soundscape(ctx,master,camera,terrain,map) {
     const rate=(.94+Math.random()*.12)*Math.pow(strength,-.18);
     move(lane.pan,at);
     lane.pan.refDistance=radius;
-    lane.low.frequency.value=1100+15800/(1+.019*d);
-    lane.level.gain.value=gain*Math.sqrt(strength);
+    const cover=occlusion(camera.position,at);
+    lastCover=cover;
+    lane.low.frequency.value=(1100+15800/(1+.019*d))*(1-.79*cover);
+    const street=name==='siren'||name==='ferry'||name==='horn';
+    lane.level.gain.value=gain*Math.sqrt(strength)*(1-.43*cover)*(street?ambientLevel:1);
     source.buffer=bank.get(name);
     source.playbackRate.value=rate;
     source.connect(lane.level);
@@ -112,7 +126,8 @@ export function soundscape(ctx,master,camera,terrain,map) {
     return true;
   }
 
-  function tick(drones,speed) {
+  let ambientLevel=1;
+  function tick(drones) {
     const t=ctx.currentTime;
     if(!motorLoop || t<nextUpdate || ctx.state!=='running' || muted) return;
     nextUpdate=t+.07;
@@ -120,6 +135,9 @@ export function soundscape(ctx,master,camera,terrain,map) {
     const h=Math.max(0,p.y-terrain.terrainH(p.x,p.z));
     const sea=terrain.waterAt(p.x,p.z), underwater=sea>.5&&p.y< -1.2;
     const above=1/(1+h*.012), duck=t<duckUntil ? .34:1;
+    const speech=t<dialogueUntil;
+    ramp(ambience.gain,ambientLevel*(speech?.26:1),t,speech?.035:.28);
+    ramp(dry.gain,speech?.56:1,t,speech?.04:.22);
     ramp(world.frequency,underwater?510:18500,t,.058);
     ramp(echoes.gain,.25+above*.75,t);
     for(const bed of beds) {
@@ -135,8 +153,14 @@ export function soundscape(ctx,master,camera,terrain,map) {
     }
     if(nearest) {
       move(motor.pan,nearest.position);
-      ramp(motorLoop.playbackRate,.85+Math.min(speed,90)*.0019+.16*Math.sin(t*1.44),t);
+      const d=Math.sqrt(range), cover=occlusion(p,nearest.position);
+      const pitch=nearest===previousDrone?doppler(previousRange,d,t-previousTime):1;
+      ramp(motorLoop.playbackRate,pitch*(.95+.038*Math.sin(t*1.44)),t,.08);
+      ramp(motor.low.frequency,3360-2480*cover,t,.07);
+      previousRange=d;
+      previousTime=t;
     }
+    previousDrone=nearest;
     ramp(motor.level.gain,nearest ? .135*duck:0,t,.13);
     if(t>nextStreet) {
       nextStreet=t+8+Math.random()*15;
@@ -148,6 +172,8 @@ export function soundscape(ctx,master,camera,terrain,map) {
   return {
     play,tick,
     mute(value){ muted=value; },
-    get stats(){return {samples:bank.size, active:active.size, capacity:PRIORITY};},
+    setAmbience(value){ ambientLevel=Math.max(0,Math.min(1,value/100)); },
+    dialogue(duration){ dialogueUntil=Math.max(dialogueUntil,ctx.currentTime+duration); },
+    get stats(){return {samples:bank.size, active:active.size, capacity:PRIORITY,ambientLevel,lastCover};},
   };
 }

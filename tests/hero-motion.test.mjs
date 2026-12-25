@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Euler, Quaternion, Vector3 } from '../vendor/three.module.min.js';
 import RAPIER from '../vendor/rapier.es.js';
-import { heroSweep } from '../hero-motion.js';
+import { heroSweep, flightPitch } from '../hero-motion.js';
 
 await RAPIER.init();
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -110,5 +110,17 @@ test('Köşede düzeltme derinliği ve normal aynı yüzeye aittir', () => {
     const hit = sweep.begin(actor(v(0, 2)), v(-1, 0, -1));
     for (const part of order) sweep.building(building(part));
     contact(hit, deep, v(1), 0, .22);
+  }
+});
+
+test('Yana uçuşta gövde ters dönmez, dalış ve geri uçuş açıları süreklidir',()=>{
+  near(flightPitch(v(0,0,-27),0),-Math.PI/2);
+  near(flightPitch(v(27,0,0),0),0);
+  near(flightPitch(v(0,-60,0),0),-Math.PI);
+  near(flightPitch(v(0,0,0),0),0);
+  assert.ok(Math.abs(flightPitch(v(0,0,27),0))<.75);
+  for(const y of [-45,0,45]){
+    const a=flightPitch(v(30,y,-.001),0), b=flightPitch(v(30,y,.001),0);
+    assert.ok(Math.abs(a-b)<.001);
   }
 });

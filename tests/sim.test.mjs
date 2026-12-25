@@ -17,6 +17,11 @@ if (isMainThread) {
     }));
   }
   for (const h of HEROES) scenario(h.name + ' özel gücü ve bekleme süresi', 'arena', { hero: h.id });
+  for (const timing of ['front','behind','early']) {
+    scenario('Arena kontrada yön ve zamanlama · '+timing,'arena',{timing});
+  }
+  scenario('Kontra için enerji gerekir, dron ateşi karşılanmaz','arena',{noEnergy:true});
+  scenario('Çevrimiçi odada kontra enerji harcamaz','cok',{noParry:true});
   scenario('Üç dalga, altı rakip ve zafer', 'arena', { win: true });
   scenario('Düşmanlar, duraklatma ve yenilgi', 'arena', { defeat: true });
   scenario('Çok oyunculu yumruk, yıkım, nakavt ve yeniden doğma', 'cok');
@@ -80,7 +85,54 @@ if (isMainThread) {
   assert.equal(state.player.hero, hero);
   assert.equal(state.game.state, mode === 'serbest' ? 'free' : 'play');
 
-  if (workerData.ramps) {
+  if (workerData.noParry) {
+    await step({},['parry']);
+    assert.equal(state.player.parryCd,0);
+    assert.equal(state.energy.v,100);
+  } else if (workerData.noEnergy) {
+    await send({t:'eval',src:'S.energy.v=7; S.energy.idle=0'});
+    await step({},['parry']);
+    assert.equal(state.player.parryCd,0);
+    assert.equal(state.energy.v,7);
+    await send({t:'eval',src:'S.energy.v=12'});
+    await step({},['parry']);
+    assert.ok(state.player.parry>0);
+    // Dron hasarı bir yakın dövüş saldırganı taşımaz.
+    await send({t:'eval',src:'S.hurt(S.player,null,9)'});
+    await step();
+    assert.ok(state.player.hp<state.player.maxHp);
+    assert.equal(state.game.counters,0);
+  } else if (workerData.timing) {
+    const timing=workerData.timing;
+    // İlk rakip doğal olarak yaklaşıp hedefini kilitlesin.
+    for(let i=0; i<300 && state.bots[0].incoming==null; i++) await step();
+    const target=state.bots[0];
+    assert.ok(target.incoming>.36);
+    const [x,y,z]=target.pos.map((v,i)=>v-state.player.pos[i]);
+    const opts={yaw:Math.atan2(-x,-z)+(timing==='behind'?Math.PI:0),pitch:Math.atan2(y,Math.hypot(x,z))};
+    if(timing!=='early'){
+      while(state.bots[0].incoming>.16) await step(opts);
+    }
+    await step(opts,['parry','parry','power']);
+    assert.equal(state.energy.v,92);
+    assert.equal(state.player.powerCd,0);
+    assert.ok(state.player.parry>0);
+    const open=state.player.parry;
+    for(let i=0;i<20;i++) await step({locked:false});
+    assert.equal(state.player.parry,open);
+    for(let i=0;i<65 && !state.game.counters && state.player.hp===state.player.maxHp;i++) await step(opts);
+    if(timing==='front'){
+      assert.equal(state.game.counters,1);
+      assert.equal(state.player.hp,state.player.maxHp);
+      assert.equal(state.energy.v,100);
+      assert.ok(state.bots[0].stun>0 && state.bots[0].hp<target.hp);
+      assert.ok(state.fx.some(f=>f[0]==='counter'));
+    } else {
+      assert.equal(state.game.counters,0);
+      assert.ok(state.player.hp<state.player.maxHp);
+    }
+    assert.ok(state.player.parryCd>0 && !state.player.parry);
+  } else if (workerData.ramps) {
     const routes = bridgeApproaches(JSON.parse(await readFile(new URL('../istanbul.json', import.meta.url))));
     const bid = init.bspecs.findIndex(b => b.lm === 'bridge');
     assert.equal(routes.length, 2);
@@ -232,6 +284,9 @@ if (isMainThread) {
     assert.equal(waves.size, 3);
     assert.equal(state.game.end?.won, true);
     assert.equal(state.game.end.kills, 6);
+    assert.equal(state.game.end.counters,0);
+    assert.equal(state.game.end.stars,2);
+    assert.equal(state.game.end.dronesOn,false);
   } else if (defeat) {
     for (let i = 0; i < 45; i++) await step();
     const elapsed = state.game.elapsed;
@@ -242,6 +297,7 @@ if (isMainThread) {
     assert.ok(state.game.elapsed > elapsed);
     for (let i = 0; i < 2700 && !state.game.end; i++) await step();
     assert.equal(state.game.end?.won, false);
+    assert.equal(state.game.end.stars,0);
     assert.equal(state.player.hp, 0);
   } else if (mode === 'arena') {
     assert.equal(state.bots.length, 1);
