@@ -4,7 +4,7 @@
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=157';
+import {cinemaPass} from './cinema.js?v=158';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -16,9 +16,9 @@ import { createGameWorker, resource } from './resources.js';
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
 const MAP = mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=157';
-import { encounters } from './encounter-view.js?v=157';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=157';
+import { chapterFor,chapters } from './campaign.js?v=158';
+import { encounters } from './encounter-view.js?v=158';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=158';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const STORY=MODE==='hikaye', DUEL=MODE==='arena'||STORY;
 const VSTYLE = settings.vstyle;
@@ -31,9 +31,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=157';
+import {skyCycle} from './sky-cycle.js?v=158';
 const DUSK = !TOON && settings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=12') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=158') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -449,12 +449,12 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=157';
-import { expandCity } from './districts.js?v=157';
-import { parkTypes } from './park-props.js?v=157';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=157';
-import { zones, confine, fieldSize } from './flight-zone.js?v=157';
-import { perimeterView } from './perimeter-view.js?v=157';
+import { setupCityMap } from './city-map.js?v=158';
+import { expandCity } from './districts.js?v=158';
+import { parkTypes } from './park-props.js?v=158';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=158';
+import { zones, confine, fieldSize } from './flight-zone.js?v=158';
+import { perimeterView } from './perimeter-view.js?v=158';
 const zone=zones[MAP];
 const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
@@ -1244,7 +1244,7 @@ function buildGround() {
 }
 
 import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
-import {heroLight} from './heroes/light.js?v=157';
+import {heroLight} from './heroes/light.js?v=158';
 const signature=heroLight(scene,software?360:720);
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
 if (DUEL || MODE === 'cok') prepareFighters();
@@ -1289,12 +1289,19 @@ const pGeo = new THREE.BufferGeometry();
 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
 pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
 // yumuşak, yuvarlak parçacık (kare leke yerine)
+pGeo.setAttribute('remaining',new THREE.BufferAttribute(pLife,1).setUsage(THREE.DynamicDrawUsage));
 const softDot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.42, map: softDot, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }));
 // Kameranın hemen önündeki parçacık tüm ekranı kaplamasın.
 pts.material.onBeforeCompile=sh=>{
-  sh.vertexShader=sh.vertexShader.replace('#include <logdepthbuf_vertex>',
-    'gl_PointSize=min(gl_PointSize,14.);\n#include <logdepthbuf_vertex>');
+  // Beton tozu genişleyerek seyrelir, parlak kıvılcım kendi rengini korur.
+  sh.vertexShader='attribute float remaining; varying float fade;\n'+sh.vertexShader.replace('#include <logdepthbuf_vertex>',`
+    float dust=float(color.r>color.g && color.g>color.b && color.b>.23 && color.r<.65);
+    fade=smoothstep(0.,.39,remaining)*mix(1.,.245,dust);
+    gl_PointSize=min(gl_PointSize*(1.+dust*.56),mix(14.,21.,dust));
+    #include <logdepthbuf_vertex>`);
+  sh.fragmentShader='varying float fade;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',
+    'diffuseColor.a*=fade;\n#include <opaque_fragment>');
 };
 pts.frustumCulled = false;
 scene.add(pts);
@@ -1327,6 +1334,8 @@ function updateParticles(dt) {
   }
   pGeo.setDrawRange(0,pCount);
   if(!pCount)return;
+  const remaining=pGeo.attributes.remaining;
+  remaining.clearUpdateRanges();remaining.addUpdateRange(0,pCount);remaining.needsUpdate=true;
   for(const a of [pGeo.attributes.position,pColorDirty&&pGeo.attributes.color]){
     if(!a)continue;
     a.clearUpdateRanges();a.addUpdateRange(0,pCount*3);a.needsUpdate=true;
@@ -1335,8 +1344,8 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=157';
-import { fractures } from './fracture-fx.js?v=157';
+import { roadLights } from './street-light.js?v=158';
+import { fractures } from './fracture-fx.js?v=158';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
@@ -1348,7 +1357,7 @@ function updateDust(dt) {
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=157';
+import { makeTracers } from './ordnance.js?v=158';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1866,7 +1875,7 @@ const QUALITY = [
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=157';
+import {frameBudget} from './frame-budget.js?v=158';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -1943,12 +1952,13 @@ let imposters = null;
 const impScale = [];
 let showMidtownBlock, removeTank;
 function buildImposters() {
+  const distantLight=software&&urban?{hemi,sun}:null;
   if (midtown) {
-    showMidtownBlock = midtown.skyline(scene, allB, S, H);
+    showMidtownBlock = midtown.skyline(scene, allB, S, H, distantLight);
     removeTank = midtown.waterTowers(scene, allB, H);
     return;
   }
-  const mat = urban ? urban.blockMaterial() : stdMat({ color: 0xffffff, roughness: 0.85 });
+  const mat = urban ? urban.blockMaterial(distantLight) : stdMat({ color: 0xffffff, roughness: 0.85 });
   if(!urban) mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);');
@@ -1990,9 +2000,9 @@ function buildImposters() {
   });
   allB.forEach((B, i) => { if (B.spec.lm) { buildLandmarkFar(i); if (lmFar[i]) setImposter(i, true); } });
   imposters.renderOrder=-2;
-  imposters.castShadow = imposters.receiveShadow = true;
+  imposters.castShadow = imposters.receiveShadow = !software;
   imposters.frustumCulled = false;
-  addCityLayer(scene,imposters,CITY.water?235:110);
+  addCityLayer(scene,imposters,software?58:CITY.water?235:110);
   if(impRoofs)addCityLayer(scene,impRoofs);
   if(urban) urban.bakeBlocks(imposters);
 }
@@ -2859,6 +2869,11 @@ function playEffects(m){
     }
     else if (f[0] === 'ring') spawnRing(new THREE.Vector3(f[1], f[2], f[3]));
     else if (f[0] === 'sonic') spawnSonic(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]));
+    else if(f[0]==='strain'){
+      const [,x,y,z,force]=f;
+      spawnDust(x,y+.84,z,1.3+force*.45);
+      debris.impact(x,y+.85,z,.85,force*.46);
+    }
     else if(f[0]==='collapse') {
       const [,x,y,z,size,force]=f;
       spawnDust(x,y,z,size);
@@ -3575,7 +3590,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=157';
+import { battleView } from './battle-view.js?v=158';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');

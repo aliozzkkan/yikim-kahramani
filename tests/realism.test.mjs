@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Vector3,Matrix4,Quaternion} from '../vendor/three.module.min.js';
+import {makeHero,poseHero} from '../fighters.js';
+import {HEROES} from '../roster.js';
+import {massOf,floorProperties,pointVelocity,bearingRisk,firstContact,outerHalf} from '../structural.js';
+import {glassShard} from '../fracture-fx.js';
+
+for(const {id,name} of HEROES)test(name+' · taban teması, gövde ağırlıkları ve kavrama',()=>{
+  for(const lite of [false,true]){
+    const h=makeHero(id,{lite});
+    const pose=state=>{
+      poseHero(.016,0,0,.85,h,0,{preview:true,ground:true,...state});
+      h.group.updateMatrixWorld();
+    };
+    pose({});
+    const weights=h.mesh.geometry.attributes.skinWeight.array;
+    let mixed=0;
+    for(let j=0;j<weights.length;j+=4){
+      assert.ok(Math.abs(weights[j]+weights[j+1]+weights[j+2]+weights[j+3]-1)<1e-6);
+      if(weights[j+1]>0&&weights[j+1]<1)mixed++;
+    }
+    assert.ok(mixed>25);
+    for(const l of h.body.limbs){
+      for(const p of [l.ankle.localToWorld(new Vector3(0,-.087,0)),l.toe.localToWorld(new Vector3(0,-.035,-.04))]){
+        assert.ok(Math.abs(p.y+1)<.015,p.y);
+      }
+      assert.equal(l.fingers.length,4);
+      assert.ok(l.fingers.every(f=>f.length===(lite?1:3)));
+    }
+    const relaxed=h.body.curl[0];
+    if(id==='volta')assert.ok(h.body.curl[1]>.9);
+    pose({grip:true});assert.ok(h.body.curl[0]>relaxed);
+    pose({laser:true,ground:false});
+    if(id==='pulse')assert.ok(h.body.curl[0]<.1);
+    assert.equal(h.body.stand,0);
+    h.dispose();
+  }
+});
+
+const member=(x,type='col')=>({type,hp:220,pos:new Vector3(x,0,0),half:new Vector3(.5,.5,.5),quat:new Quaternion(),state:'static'});
+test('Kütle, duvardan kopan parçalar, ağırlık merkezi ve açısal hız',()=>{
+  const a=member(0),b=member(5,'slab');
+  b.half.x=2;
+  const g=floorProperties([a,b]);
+  assert.equal(g.mass,11.4);
+  assert.ok(Math.abs(g.center.x-45/11.4)<1e-6);
+  assert.ok(g.inertia.z>g.inertia.x*10);
+  b.quat.setFromAxisAngle(new Vector3(0,1,0),Math.PI/4);
+  assert.ok(Math.abs(outerHalf(b,new Vector3()).z-2.5/Math.sqrt(2))<1e-6);
+  const glass={size:new Vector3(2,2,.06),alive:true};
+  const wall={type:'panel',glass,items:[{size:new Vector3(1,2,.25),m:'brick',alive:true}]};
+  const before=massOf(wall);glass.alive=false;
+  assert.ok(Math.abs(before-massOf(wall)-.6)<1e-6);
+  assert.equal(massOf(wall,true),before);
+  assert.deepEqual(pointVelocity(b.pos,a.pos,new Vector3(4,1,0),new Vector3(0,2,0)).toArray(),[4,1,-10]);
+});
+
+test('Sağlam kat, eksantrik yük, boşaltılan üst kat ve özel yapılar',()=>{
+  const floor=Array.from({length:8},(_,id)=>({...member(id*4),id}));
+  const slab=member(14,'slab');slab.half.x=30;
+  const B={byStory:[floor,[slab]],spec:{}},support=new Uint8Array(8).fill(1);
+  assert.equal(bearingRisk(B,support,220),null);
+  for(let i=2;i<8;i++)floor[i].state='gone';
+  const risk=bearingRisk(B,support,220);
+  assert.equal(risk.e,floor[1]);
+  assert.ok(risk.delay>0&&risk.delay<1.31);
+  for(const spec of [{bridge:true},{round:{}}])assert.equal(bearingRisk({...B,spec},support,220),null);
+  slab.state='gone';
+  assert.equal(bearingRisk(B,support,220),null);
+});
+
+test('Yatay katın ortası, eğimli kenar ve ters dönen kulenin tepesi önce temas eder',()=>{
+  const floor={x0:-4,x1:4,y0:0,y1:3,z0:-5,z1:5};
+  const stories=new Map([[1,{...floor,y0:3,y1:6}],[0,floor]]);
+  const W=new Matrix4();
+  assert.deepEqual(firstContact(stories,W).point.toArray(),[0,0,0]);
+  const tilted=firstContact(stories,W.makeRotationZ(Math.PI/6));
+  assert.equal(tilted.index,0);
+  assert.ok(Math.abs(tilted.point.y+2)<1e-6 && tilted.point.x<-3.4);
+  const flipped=firstContact(stories,W.makeRotationZ(Math.PI));
+  assert.equal(flipped.index,1);
+  assert.ok(Math.abs(flipped.point.y+6)<1e-6);
+});
+
+test('Cam kırığı ince, kenarları pahlanmış ve yüzey normalleri geçerli',()=>{
+  const shard=glassShard();
+  shard.computeBoundingBox();
+  assert.ok(shard.boundingBox.getSize(new Vector3()).y<.11);
+  assert.ok(shard.attributes.normal.array.every(Number.isFinite));
+  shard.dispose();
+});
+
+test('Çatıya iniş yüksekliği ve yavaş yürüyüşte karşılıklı adım',()=>{
+  const h=makeHero('vega');
+  const feet=vel=>{
+    poseHero(1/60,Math.hypot(...vel),0,.5,h,0,{preview:true,vel,ground:true,soleDrop:.91});
+    h.group.updateMatrixWorld();
+    return h.body.limbs.map(l=>l.ankle.localToWorld(new Vector3(0,-.087,0)).y);
+  };
+  const stop=feet([0,0,0]);
+  assert.ok(stop.every(y=>Math.abs(y+.91)<.012));
+  const steps=[];
+  for(let i=0;i<90;i++){
+    const [a,b]=feet([0,0,-2.3]);
+    steps.push(a-b);
+  }
+  assert.ok(Math.min(...steps)<-.09&&Math.max(...steps)>.09);
+  h.dispose();
+});

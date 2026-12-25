@@ -1,0 +1,113 @@
+// Hacim m³, kütle ton. Kaplamalarda boşluklu duvarın etkin yoğunluğu kullanılır.
+import {Vector3, Matrix4} from './vendor/three.module.min.js';
+
+const density={col:2.4,beam:2.4,slab:2.25,metal:.54,brick:1.75,stucco:1.38,glass:2.5};
+function wallMass(size,kind){
+  return size.x*size.y*size.z*(density[kind]||1.4);
+}
+export function massOf(e,original=false){
+  const h=e.half;
+  if(e.type!=='panel')return 8*h.x*h.y*h.z*density[e.type];
+  let mass=0;
+  for(const part of e.items)if(original||part.alive)mass+=wallMass(part.size,part.m);
+  if(e.glass&&(original||e.glass.alive))mass+=wallMass(e.glass.size,'glass');
+  return mass;
+}
+
+const rotation=new Matrix4();
+export function outerHalf(e,out){
+  const r=rotation.makeRotationFromQuaternion(e.quat).elements,h=e.half;
+  return out.set(
+    Math.abs(r[0])*h.x+Math.abs(r[4])*h.y+Math.abs(r[8])*h.z,
+    Math.abs(r[1])*h.x+Math.abs(r[5])*h.y+Math.abs(r[9])*h.z,
+    Math.abs(r[2])*h.x+Math.abs(r[6])*h.y+Math.abs(r[10])*h.z);
+}
+
+// Bir katın çarpışması için tek kutu yeterli. Ataletini ise kutudaki
+// boş hacimden değil elemanların dağılımından hesapla (paralel eksen).
+const extent=new Vector3();
+export function floorProperties(list){
+  const center=new Vector3(),inertia=new Vector3();
+  let mass=0;
+  for(const e of list){
+    const m=Math.max(.005,massOf(e));
+    center.addScaledVector(e.pos,m);
+    mass+=m;
+  }
+  center.divideScalar(mass);
+  for(const e of list){
+    const m=Math.max(.005,massOf(e)),p=e.pos,h=outerHalf(e,extent);
+    const x=(p.x-center.x)**2+h.x*h.x/3;
+    const y=(p.y-center.y)**2+h.y*h.y/3;
+    const z=(p.z-center.z)**2+h.z*h.z/3;
+    inertia.x+=m*(y+z);
+    inertia.y+=m*(x+z);
+    inertia.z+=m*(x+y);
+  }
+  return {mass,center,inertia};
+}
+
+export function pointVelocity(point,center,velocity,omega){
+  const x=point.x-center.x,y=point.y-center.y,z=point.z-center.z;
+  return new Vector3(velocity.x+omega.y*z-omega.z*y,velocity.y+omega.z*x-omega.x*z,velocity.z+omega.x*y-omega.y*x);
+}
+
+// Yük üstten aşağı aktarılır. Kayıp ve zayıflayan kolonların yükü
+// kalanlara dağılır. Eğilme payı yük merkezi yönündeki kolonlara biner.
+// Buradaki eşik ve süreler oyun için ayarlanmıştır.
+export function bearingRisk(B,support,fullHealth){
+  if(B.spec.bridge||B.spec.round)return null;
+  let load=0,design=0,mx=0,mz=0,worst=null;
+  for(let level=B.byStory.length-1;level>=0;level--){
+    const floor=B.byStory[level];
+    let count=0,capacity=0,cx=0,cz=0;
+    for(const e of floor){
+      design+=massOf(e,true);
+      if(e.type==='col')count++;
+      if(e.state!=='static')continue;
+      const m=massOf(e);
+      load+=m;mx+=m*e.pos.x;mz+=m*e.pos.z;
+      if(e.type!=='col')continue;
+      const k=strength(e,support,fullHealth);
+      capacity+=k;cx+=k*e.pos.x;cz+=k*e.pos.z;
+    }
+    if(!capacity||!load||capacity>=count-.001)continue;
+    cx/=capacity;cz/=capacity;
+    const dx=mx/load-cx,dz=mz/load-cz;
+    let spread=0;
+    for(const e of floor)if(e.state==='static'&&e.type==='col'){
+      spread+=strength(e,support,fullHealth)*((e.pos.x-cx)**2+(e.pos.z-cz)**2);
+    }
+    const span=Math.max(4,spread/capacity);
+    const pressure=(load/design)*(count/capacity);
+    for(const e of floor)if(e.state==='static'&&e.type==='col'){
+      const k=strength(e,support,fullHealth);
+      if(!k)continue;
+      const bending=Math.min(.72,Math.max(0,((e.pos.x-cx)*dx+(e.pos.z-cz)*dz)/span));
+      const ratio=pressure*(1+bending)/Math.sqrt(k);
+      if(ratio>2.08&&(!worst||ratio>worst.ratio)){
+        worst={e,ratio,delay:Math.max(.24,1.3/(1+1.5*(ratio-2.08)))};
+      }
+    }
+  }
+  return worst;
+}
+function strength(e,support,hp){
+  const link=support[e.id];
+  return link?(link===1?1:.58)*(.28+.72*Math.max(0,e.hp/hp)):0;
+}
+
+// Bir kat döndüğünde ilk temas kenarı, hatta tepe katı olabilir.
+// Yatay yüzlerde köşeye kaymayı engellemek için küçük eğimleri yumuşat.
+export function firstContact(stories,W){
+  const m=W.elements;
+  let height=Infinity,floor,index;
+  for(const [key,g] of stories){
+    const y=m[1]*(m[1]>0?g.x0:g.x1)+m[5]*(m[5]>0?g.y0:g.y1)+m[9]*(m[9]>0?g.z0:g.z1)+m[13];
+    if(y<height){height=y;floor=g;index=key;}
+  }
+  const edge=(a,b,s)=>(a+b-(b-a)*Math.max(-1,Math.min(1,s*16)))*.5;
+  const point=new Vector3(edge(floor.x0,floor.x1,m[1]),edge(floor.y0,floor.y1,m[5]),edge(floor.z0,floor.z1,m[9])).applyMatrix4(W);
+  point.y=height;
+  return {floor,index,point};
+}

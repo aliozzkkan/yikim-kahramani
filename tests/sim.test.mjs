@@ -42,6 +42,7 @@ if (isMainThread) {
   }
   scenario('Boğaziçi Köprüsü, vapur hasarı, ağ eşitlemesi ve su altı', 'cok', { map: 'istanbul', bridge: true });
   scenario('İstanbul iki kıyıda viyadük geçişi, eğim ve ayakların çökmesi', 'cok', { map: 'istanbul', ramps: true });
+  scenario('Taşıyıcı kaybıyla gecikmeli göçme ve Rapier kütlesi','serbest',{structure:true});
   scenario('Empire State kademeli katları, uzaktan yıkım ve enkaz', 'cok', { map: 'manhattan', tower: true });
   scenario('Aynı anda araç tutma, dalış ve hız tuşları', 'cok', { actions: true });
   scenario('Serbest yıkım ve üç farklı dron', 'serbest');
@@ -334,6 +335,43 @@ if (isMainThread) {
     await step(dive, ['dash', 'dash', 'dash']);
     for (let i = 0; i < 45; i++) await step({ keys: ['Space'] });
     assert.ok(state.player.pos[1] > 0);
+  } else if(workerData.structure){
+    await send({t:'eval',src:`
+      const B=S.buildings.find(b=>!b.spec.bridge&&!b.spec.round&&b.spec.ny>=4&&b.spec.ny<=9&&b.spec.nx>=2&&b.spec.nz>=2);
+      S.constructBuilding(B);
+      S.updateSupport(B);
+      const intact=!S.stressed.has(B)&&!S.chunks.size;
+      const cols=B.byStory[0].filter(e=>e.type==='col');
+      // Birbirine komşu olmayan, az sayıdaki taşıyıcıya yük bindir.
+      for(let i=0;i<cols.length;i++)if(i%4!==1)S.breakElem(cols[i],null,0,'stress');
+      B.supportDirty=false;
+      S.updateSupport(B);
+      const risk=S.stressed.get(B);
+      if(!risk)return {intact,count:cols.length};
+      const delay=risk.delay;
+      S.tickStress(delay-.01);
+      const held=risk.e.state==='static';
+      S.tickStress(.02);
+      const failed=risk.e.state==='gone'&&B.supportDirty;
+      for(const e of cols)if(e.state==='static')S.breakElem(e,null,0,'stress');
+      S.updateSupport(B);
+      const c=[...S.chunks].filter(c=>c.B===B&&c.body).sort((a,b)=>b.elems.size-a.elems.size)[0];
+      const mass=[...c.st.values()].reduce((n,g)=>n+g.mass,0);
+      const massError=Math.abs(c.body.mass()-mass)/mass;
+      const centerError=c.O.distanceTo(c.body.worldCom());
+      c.body.setAngvel({x:0,y:1,z:0},true);
+      const e=[...c.elems][0], v=S.elemWorld(e).v;
+      const spinError=Math.abs(v.x-(e.pos.z-c.O.z))+Math.abs(v.z+(e.pos.x-c.O.x));
+      S.breakChunk(c,9);
+      const ghost=[...S.chunks].find(g=>g.frozen);
+      const queue=ghost?.queue.length;
+      S.step(180);
+      return {intact,held,failed,delay,massError,centerError,spinError,queue,
+        finite:[...S.chunks].every(g=>!g.body||Number.isFinite(g.body.translation().y))};
+    `});
+    assert.ok(probe.intact&&probe.held&&probe.failed&&probe.delay>0,JSON.stringify(probe));
+    assert.ok(probe.massError<1e-5 && probe.centerError<.001 && probe.spinError<.001,JSON.stringify(probe));
+    assert.ok(probe.queue>0 && probe.finite);
   } else if (workerData.tower) {
     const bid = init.bspecs.findIndex(b => b.lm === 'empire');
     const tower = init.bspecs[bid];

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=157';
+import {chapterFor} from './campaign.js?v=158';
 import {heroById} from './roster.js';
 import {makeHero,poseHero} from './fighters.js';
 

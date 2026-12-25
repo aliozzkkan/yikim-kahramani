@@ -114,7 +114,7 @@ test('Arazi seçimi görüşe dönerken kenardaki yarım hücreleri de geri geti
   assert.deepEqual(surface.index.array.slice().sort(),initial);
 });
 
-test('HDR yüksek kalitede dört geçiş ekler ve alt kademede hedefleri serbest bırakır',()=>{
+test('HDR ve temas gölgesi yüksek kalitede beş geçiş ekler ve alt kademede hedefleri serbest bırakır',()=>{
   const fake={extensions:{has:()=>true},domElement:{width:975,height:529},
     info:{autoReset:true,reset(){}},setRenderTarget(target){this.rt=target;},
     render(){this.targets.push(this.rt);},targets:[]};
@@ -125,7 +125,9 @@ test('HDR yüksek kalitede dört geçiş ekler ve alt kademede hedefleri serbest
   const main=fake.targets[1];
   assert.equal(main.width,975);
   assert.equal(fake.targets[2].width,244);
-  assert.equal(fake.targets.length,6);
+  assert.equal(fake.targets[5].width,488);
+  assert.ok(main.depthTexture.isDepthTexture);
+  assert.equal(fake.targets.length,7);
   assert.equal(fake.rt,null);
   assert.equal(fake.info.autoReset,true);
   let released=false;

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {blasts,detonation} from './detonation.js?v=157';
+import {blasts,detonation} from './detonation.js?v=158';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -25,8 +25,10 @@ attribute vec4 centerSize;
 attribute vec4 life;
 varying vec2 st;
 varying vec4 state;
+varying float aboveGround;
 void main(){
   state=life;
+  aboveGround=(centerSize.y+dot(viewMatrix[1].xy,position.xy)*centerSize.w)/clamp(centerSize.w*.13,.38,1.6);
   vec4 c=modelViewMatrix*vec4(centerSize.xyz,1.);
   vec2 v=position.xy;
   st=position.xy;
@@ -45,6 +47,7 @@ const fragment=`
 uniform sampler2D cloud;
 varying vec2 st;
 varying vec4 state;
+varying float aboveGround;
 void main(){
   float r=length(st);
   if(r>1.)discard;
@@ -62,11 +65,13 @@ void main(){
   float f=texture2D(cloud,st*1.33+vec2(t*.24,seed)+noise*.13).r;
   float n=(noise*.74+f*.26)-.5;
   float density=1.-smoothstep(.16,.95,r+n*.86);
-  float a=state.w*density;
+  float a=state.w*density*(1.-smoothstep(.84,1.,r));
   vec3 c;
   if(state.y<.5){
     float shade=texture2D(cloud,st*.56+vec2(seed+.042,t*.17+.063)).r;
-    float scatter=clamp(.48+n*1.51+(noise-shade)*1.22,0.,1.);
+    // Zeminin bulut düzlemini kestiği yerde sert çizgi bırakma.
+    a*=smoothstep(0.,1.,aboveGround+.26*n);
+    float scatter=clamp(.41+n*1.51+(noise-shade)*1.22,0.,1.);
     c=mix(vec3(.097,.083,.078),vec3(.84,.793,.69),scatter);
   }else if(state.y<1.5){
     // Isı kayboldukça akkor çekirdek önce kızarır, sonra is bulutuna dönüşür.
@@ -142,7 +147,7 @@ export function impactFX(scene, camera, terrain, software) {
     }
     if(y<4*s&&terrain.waterAt(x,z)<.15&&Math.abs(terrain.terrainH(x,z))<.1)
       puff(3,x,.088,z,0,0,0,5*s,28,.92);
-    const count=tier===3?2:tier===2?3:6;
+    const count=tier===3?(camera.position.distanceToSquared(p)>65**2?1:2):tier===2?3:6;
     for(let i=0;i<count;i++){
       const a=i*2.4,r=s*(2+Math.random()*5);
       puff(spec.heat===1?1:0,x+rnd(.92*s),y+rnd(.54*s),z+rnd(.92*s),

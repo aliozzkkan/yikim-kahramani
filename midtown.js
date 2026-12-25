@@ -1,3 +1,4 @@
+import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=158';
 // Şehir ışığı, cepheler ve Manhattan'ın uzak silueti. Yalnızca çizim verileri üretir.
 import { resource } from './resources.js';
 import { mapFromUrl } from './terrain.js?v=7';
@@ -440,6 +441,16 @@ export function asphalt(material,sun) {
           float ripple=texture2D(map,cityPt.xz*.062+vec2(clock*.003,0.)).r;
           mirrorRay.xz+=wet*vec2(ripple-.12,grain-.06)*.34;
           mirrorRay=normalize(mirrorRay);
+          // Su birikintisinde tek damlanın giderek zayıflayan halkası.
+          vec2 groundUV=cityPt.xz*1.42;
+          vec2 cell=floor(groundUV);
+          float phase=fract(sin(dot(cell,vec2(9.12,61.3)))*1738.);
+          float age=fract(clock*(.97+phase*.36)+phase);
+          vec2 center=fract(groundUV)-vec2(.36+.28*phase,.36+.28*fract(phase*7.));
+          float rr=length(center);
+          float ring=sin(113.*(rr-age*.32))*exp(-32.*abs(rr-age*.32))*(1.-age);
+          mirrorRay.xz+=center*ring*.82*wet*(1.-smoothstep(9.,24.,distance(cameraPosition,cityPt)));
+          mirrorRay=normalize(mirrorRay);
           wetArea=mix(wetArea,1.,wet*.6);
         }
         float glint=pow(max(dot(mirrorRay,asphaltSun),0.),125.);
@@ -456,8 +467,8 @@ export function asphalt(material,sun) {
   };
 }
 
-export function blockMaterial(){
-  const mat=facadeMaterial();
+export function blockMaterial(baked){
+  const mat=facadeMaterial(baked);
   mat.defaultAttributeValues={style:[4]};
   return mat;
 }
@@ -478,10 +489,29 @@ export function bakeBlocks(mesh){
   pendingProbe=castDistrict(mesh,true);
   shadowBlocks=pendingProbe.instanceMatrix;
 }
-function facadeMaterial() {
-  const mat = new THREE.MeshLambertMaterial();
+// Yazılımsal çizimde uzak, düz bina yüzeylerinin Lambert aydınlatması
+// köşelerde aynı sonucu verir. Yerel patlama ışıkları yakın modellerde kalır.
+function facadeMaterial(baked) {
+  const mat = baked?new THREE.MeshBasicMaterial():new THREE.MeshLambertMaterial();
   if (localWalls) mat.defines = { LOCAL_FACADES:1 };
   mat.onBeforeCompile = sh => {
+    if(baked){
+      const {sun,hemi}=baked;
+      Object.assign(sh.uniforms,{
+        daylight:direction,sunTint:{value:sun.color},topTint:{value:hemi.color},bottomTint:{value:hemi.groundColor},
+        directPower:{get value(){return sun.intensity;}},skyPower:{get value(){return hemi.intensity;}}
+      });
+      sh.vertexShader=`varying vec3 irradiance;
+        uniform vec3 daylight,sunTint,topTint,bottomTint;
+        uniform float directPower,skyPower;
+        `+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+          vec3 axis=normalize(mat3(instanceMatrix)*normal);
+          irradiance=(mix(bottomTint,topTint,axis.y*.5+.5)*skyPower+
+            max(0.,dot(axis,daylight))*sunTint*directPower)*.31831;`);
+      sh.fragmentShader='varying vec3 irradiance;\n'+sh.fragmentShader
+        .replace('#include <color_fragment>','vec3 totalEmissiveRadiance=vec3(0.);\n#include <color_fragment>')
+        .replace('#include <opaque_fragment>','outgoingLight=outgoingLight*irradiance+totalEmissiveRadiance;\n#include <opaque_fragment>');
+    }
     if (localWalls) sh.uniforms.localWalls = { value:localWalls };
     sh.uniforms.atlas = { value: atlas };
     sh.uniforms.clouds = { value: sky };
@@ -534,7 +564,7 @@ function facadeMaterial() {
 }
 
 // Kat planı sadece değiştiği yükseklikte bölünür. Tüm şehir, antenler dahil tek çizim.
-export function skyline(scene, buildings, pitch, floor) {
+export function skyline(scene, buildings, pitch, floor, baked) {
   const boxes = [], first = [];
   const stone = new THREE.Color(0xccc2ae), silver = new THREE.Color(0xb9c0c9), grey = new THREE.Color(0x797978);
   buildings.forEach(({spec:b, colors}, i) => {
@@ -573,7 +603,7 @@ export function skyline(scene, buildings, pitch, floor) {
   });
   first.push(boxes.length);
   const geo = new THREE.BoxGeometry().translate(0,.5,0);
-  const mesh = new THREE.InstancedMesh(geo, facadeMaterial(), boxes.length);
+  const mesh = new THREE.InstancedMesh(geo, facadeMaterial(baked), boxes.length);
   const styles = new Float32Array(boxes.length);
   geo.setAttribute('style',new THREE.InstancedBufferAttribute(styles,1));
   const mat = new THREE.Matrix4();
@@ -608,19 +638,24 @@ export function skyline(scene, buildings, pitch, floor) {
 // Çöken panellerin üzerinde desen kaymaması için özgün konum ve yerel UV kullanılır.
 // Çatı ekipmanı ve ekranları mevcut parça ölçülerinden ayırt ediyoruz.
 export function finishPanels(materials, region) {
+  const signs=shopAtlas(region);
   const glass = new THREE.MeshBasicMaterial({transparent:true, opacity:.94});
   glass.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms,{night,wet,clock});
     sh.uniforms.clouds = { value: sky };
     sh.uniforms.skylineEnv = { value: reflections.texture };
     sh.uniforms.dusk=dusk;
     sh.uniforms.lightDir=direction;
     sh.uniforms.atlas = { value: atlas };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight, roomRay;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 c = chunkRestM()[3].xyz;
         pane = vec3(position.xy + .5, fract(dot(floor(c),vec3(.31,.57,.17))));
-        sight = (instanceMatrix * vec4(position,1.)).xyz - cameraPosition;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;'+facadeGLSL)
+        sight = (instanceMatrix * vec4(position,1.)).xyz - cameraPosition;
+        vec3 ax=instanceMatrix[0].xyz,ay=instanceMatrix[1].xyz,az=instanceMatrix[2].xyz;
+        roomRay=vec3(dot(sight,ax)/max(.0001,dot(ax,ax)),
+          dot(sight,ay)/max(.0001,dot(ay,ay)),dot(sight,az)/max(.0001,length(az)*2.9));`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;'+facadeGLSL+roomShader)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 uv = pane.xy;
         vec2 p = (vec2(floor(pane.z*4.)*2.,floor(pane.z*5.)) + uv) * vec2(4.,3.2);
@@ -631,6 +666,8 @@ export function finishPanels(materials, region) {
         float shade = 1.-smoothstep(.14,.17,1.-uv.y-.46*pane.z);
         vec3 inside = vec3(.106,.095,.082)*(.72+.33*fract(uv.y*23.));
         if (pane.z > .93) windowColor += vec3(.51,.222,.063);
+        float dist=length(sight);
+        if(dist<61.)windowColor=behindGlass(uv,roomRay,pane.z,windowColor,dist);
         windowColor = mix(windowColor,inside,shade*slats*.61);
         diffuseColor.rgb = mix(vec3(.029,.034,.039),windowColor*(.54+pane.z*.45) + .026*diffuseColor.rgb,frame);`);
   };
@@ -681,33 +718,43 @@ export function finishPanels(materials, region) {
     };
   }
   const poster = region==='manhattan' ? screenTexture() : null;
-  for (const kind of (poster ? ['metal','deco'] : ['metal'])) {
+  for (const kind of ['metal','deco']) {
     const m = materials[kind], screen = kind === 'deco';
     m.customProgramCacheKey = () => 'midtown-' + kind;
     m.onBeforeCompile = sh => {
-      if(screen) sh.uniforms.posters = { value: poster };
+      if(screen) sh.uniforms.posters = { value: poster || signs };
+      else Object.assign(sh.uniforms,{shops:{value:signs},night,clock});
       const vary = 'varying vec3 vPart; varying vec2 vPanel;';
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n'+vary)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           mat4 rest = chunkRestM();
           float w = length(rest[0].xyz), h = length(rest[1].xyz), d = length(rest[2].xyz);
           vPart = position+.5;
-          vPanel = vec2(${screen ? 'w > 4. && h > 3. && d < .2' : 'w > 1.39 && w < 2.41 && h > .89 && h < 1.51 && d > 1.09 && d < 1.71'} ? 1. : 0.,rest[3].y + position.y*h);`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n'+vary+' uniform sampler2D posters;')
+          vPanel = vec2(${screen ? (poster?'w > 4. && h > 3. && d < .2':'false') : 'w > 1.39 && w < 2.41 && h > .89 && h < 1.51 && d > 1.09 && d < 1.71'} ? 1. : 0.,rest[3].y + position.y*h);
+          ${screen?'if(abs(h-.06)<.001 && abs(d-1.5)<.001 && w>2.5)vPanel.x=2.0;':`
+          if(abs(h-.508)<.001 && abs(d-.116)<.001){
+            float seed=fract(dot(floor(rest[3].xz),vec2(.2967,.6765)));
+            vPanel=vec2(2.,seed);
+          }
+          if(abs(h-.062)<.001 && abs(w-2.72)<.001)vPanel.x=3.;
+          if(abs(h-.95)<.001){
+            if(abs(d-.05)<.001&&w>2.7)vPanel.x=4.;
+            if(abs(w-.05)<.001&&abs(d-1.25)<.001)vPanel.x=5.;
+          }`}`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n'+vary+(screen?' uniform sampler2D posters;':' uniform sampler2D shops; uniform float clock,night;'))
         .replace('#include <color_fragment>', '#include <color_fragment>\n'+ (screen ? `
-          if(vPanel.x>.5) {
+          if(vPanel.x>1.5) {
+            float fold=fract(vPart.x*13.);
+            float stripe=step(.5,fold);
+            float edge=1.-smoothstep(.018,.035,min(vPart.z,1.-vPart.z));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.73,.62,.42),max(stripe*.79,edge));
+            diffuseColor.rgb*=.93+.07*cos(6.283*fold);
+          }else if(vPanel.x>.5) {
             float id = floor(fract(dot(diffuseColor.rgb,vec3(1.38,2.41,4.39)))*6.);
             vec2 uv = vec2(vPart.z < .5 ? 1.-vPart.x : vPart.x,(vPanel.y-3.2)/9.6);
             totalEmissiveRadiance = texture2D(posters,vec2((id+clamp(uv.x,.01,.99))/6.,uv.y)).rgb*1.5;
             diffuseColor.rgb = vec3(.015);
-          }` : `
-          if(vPanel.x>.5) {
-            vec2 r = vPart.xz-.5;
-            r.x = abs(r.x)-.235;
-            float fan = 1.-smoothstep(.175,.207,length(r*vec2(1.,.72)));
-            float vent = .52 + .21*smoothstep(.2,.55,fract(vPart.y*7.));
-            diffuseColor.rgb *= vPart.y > .999 ? 1.07-.83*fan : vent;
-          }`));
+          }` : equipmentShader));
     };
   }
 }

@@ -1,6 +1,6 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
-import {heroLight} from './heroes/light.js?v=157';
+import {heroLight} from './heroes/light.js?v=158';
 import { makeHero, poseHero } from './fighters.js';
 
 let preview;
@@ -23,6 +23,17 @@ function createPreview(canvas,listenToMove) {
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
   camera.position.z = 4;
   const lights=heroLight(scene,320);
+  // Yumuşak temas gölgesi, yalnız ayakların zemine bastığı pozlarda.
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(2.1,.24),new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 v;void main(){
+      float r=dot(v,v);
+      float a=.58*exp(-r*5.)+.38*exp(-dot(v*vec2(1.,3.),v*vec2(1.,3.))*10.);
+      gl_FragColor=vec4(.002,.004,.011,a);
+    }`
+  }));
+  shadow.position.set(0,-.995,-.52);scene.add(shadow);
   const moves=Array.from(document.querySelectorAll('#moves button'));
   let mode=moves.find(b=>b.getAttribute('aria-pressed')==='true')?.dataset.move||'idle';
   let age=0;
@@ -37,6 +48,14 @@ function createPreview(canvas,listenToMove) {
   light(0xffc07d, 2.4, -2, 0, -1);
 
   const events = new AbortController();
+  const zoom=document.getElementById('closeup');
+  let close=zoom.getAttribute('aria-pressed')==='true';
+  zoom.addEventListener('click',()=>{
+    close=!close;
+    zoom.setAttribute('aria-pressed',String(close));
+    zoom.querySelector('b').textContent=close?'Tam boy':'Yakın plan';
+    dirty=true;
+  },{signal:events.signal});
   for(const button of moves)button.addEventListener('click',()=>{
     for(const b of moves)b.setAttribute('aria-pressed',String(b===button));
     mode=button.dataset.move;
@@ -78,7 +97,8 @@ function createPreview(canvas,listenToMove) {
       if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
       const aspect = w/h, titan = actor.id === 'titan';
       const action=mode==='idle'?1:1.18;
-      const half = Math.max(titan ? 1.28 : 1.12, (actor.cloth ? 1.04 : .9) / aspect)*action;
+      const half = close ? Math.max(titan?.52:.404,(titan?.67:.43)/aspect)
+        : Math.max(titan ? 1.2 : 1.11,(actor.cloth ? 1.04 : .9) / aspect)*action;
       camera.position.y = mode==='power' && actor.id==='solar' ? .15 : titan ? .10 : -.022;
       Object.assign(camera, { left: -half*aspect, right: half*aspect, top: half, bottom: -half });
       camera.updateProjectionMatrix();
@@ -98,10 +118,16 @@ function createPreview(canvas,listenToMove) {
     const powerT=power?Math.max(0,(actor.id==='pulse'?3:.55)-phase*.58):0;
     const speed=fly*(32+turn*9);
     poseHero(dt,speed,fly,time,actor,punch,{
-      preview:true,powerT,tilt:-1.32*fly,
+      preview:true,planted:mode==='idle'||(mode==='strike'&&at<.74),powerT,tilt:-1.32*fly,
       vel:[-Math.sin(yaw)*speed,0,-Math.cos(yaw)*speed],
       strike:at>.44?'uppercut':'jab',kick:at>.74?1.2-at:0,
     });
+    shadow.visible=!close && mode==='idle';
+    if(close){
+      actor.head.getWorldPosition(camera.position);
+      camera.position.y-=actor.id==='titan'?.18:.135;
+      camera.position.x*=.62;camera.position.z=4;
+    }else camera.position.x=0;
     lights.begin();lights.draw(actor);lights.finish();
     renderer.render(scene, camera);
   }
@@ -141,7 +167,7 @@ function createPreview(canvas,listenToMove) {
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();
-      events.abort();lights.dispose();
+      events.abort();lights.dispose();shadow.geometry.dispose();shadow.material.dispose();
       if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
       Object.assign(canvas.style, style);
       release();

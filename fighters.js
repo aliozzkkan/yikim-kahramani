@@ -1,8 +1,9 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {styles} from './heroes/index.js?v=157';
-import {makeMotion} from './heroes/motion.js?v=157';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=158';
+import {styles} from './heroes/index.js?v=158';
+import {makeMotion} from './heroes/motion.js?v=158';
 import { heroById, HEROES } from './roster.js';
 
 const PI = Math.PI;
@@ -13,7 +14,7 @@ const tint = (hex, rough = .55, metal = .08, glow = 0) => {
 };
 const rubber = tint(0x141827, .72), coal = tint(0x282f41, .47, .32);
 const steel = tint(0x8391a4, .33, .57), chrome = tint(0xe3ecff, .26, .57);
-const brass = tint(0xffbb49, .3, .52), skin = tint(0xbf7950, .65, 0);
+const brass = tint(0xffbb49, .3, .52), skin = tint(0xbb7453,.6,0,-.05);
 const hair = tint(0x291918, .73, 0), dark = tint(0x090c17, .29, .22);
 const palettes = {
   solar:  [tint(0x203768), tint(0x34538a, .37), brass],
@@ -80,6 +81,8 @@ function surfaceMaterial() {
                     + w.y*texture2D(armorDetail,tile.xz)
                     + w.z*texture2D(armorDetail,tile.xy);
         float grain = mix(detail.r,detail.a,step(.25,surface.y))-.5;
+        float skinMask=1.-smoothstep(.01,.042,abs(surface.z+.05));
+        grain=mix(grain,(detail.a-.5)*.19,skinMask);
         float chips = detail.g-.5;
         float scuff=smoothstep(.19,.46,abs(chips)) * wear * smoothstep(.06,.33,surface.y);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.28,.24),scuff);
@@ -98,6 +101,7 @@ function surfaceMaterial() {
         totalEmissiveRadiance += diffuseColor.rgb * (max(0.,surface.z)*visorGlow + .075);
         // Kumaşta yumuşak, cilalı zırh kenarlarında daha keskin gökyüzü yansıması.
         float rim = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        totalEmissiveRadiance+=vec3(.15,.028,.014)*skinMask*rim*rim;
         vec3 worldN = inverseTransformDirection(normal,viewMatrix);
         vec3 rimTint = mix(vec3(.075,.14,.24),vec3(.78,.39,.14),smoothstep(-.35,.8,-worldN.x+.22*worldN.y));
         totalEmissiveRadiance += rimTint*rim*rim*(.32+.63*surface.y);
@@ -261,6 +265,8 @@ const mirror = (s, points) => points.map(([x,y,z]) => [s*x,y,z]);
 // Solar'ın yüzeyinde kaş kemiği, göz çukurları, burun ve çene tek ağda.
 function portrait(m) {
   const skull=m.bone;
+  const iris=tint(0x425563,.21,.08),lip=tint(0x864039),rim=tint(0x884e3c);
+  const pupil=tint(0x100d10,.18);
   const curve = [
     [-109,17,19,-72],[-100,41,36,-58],[-84,57,50,-47],[-69,64,65,-30],
     [-54,69,72,-24],[-38,71,80,-15],[-23,76,91,-4],[-8,78,96,2],
@@ -291,26 +297,35 @@ function portrait(m) {
     m.oval(hair,s*74,37,6,10,42,51);
     m.oval(dark,x,2,-83,16,5,6);
     m.oval(tint(0xf8ddc9),x,2,-85,12,3.4,5);
-    m.oval(hair,x,2,-90,4,4,2);
-    m.oval(tint(0xc1e6ff,.22,.05,.64),x+1,3.4,-92.4,1.2,1.2,.7,8);
+    m.joint('eye'+s,skull,x,2,-90);
+    m.oval(iris,0,0,0,4.5,4.1,2.2,10);
+    m.oval(pupil,0,0,-1.6,2.6,2.9,1.2,9);
+    m.oval(tint(0xc1e6ff,.22,.05,.64),1,1.4,-3.1,1.15,1.15,.7,8);
+    m.at(skull);
+    if(!m.lite){
+      m.line(rim,1.15,...mirror(s,[[17,1,-91],[28,-2,-91],[38,-2,-89],[49,3,-82]]));
+      m.oval(rim,s*80,-8,-8,6,17,6,9);
+      m.oval(skin,s*77,-23,-6,8,10,9,10);
+      m.oval(rim,s*8,-29,-105,4,2,2,8);
+    }
     m.joint('lid'+s,skull,x,6,-91);
     m.oval(skin,0,0,0,14,1.5,3.2,12);
-    m.joint('brow'+s,skull,s*31,16,-90);
+    m.joint('brow'+s,skull,s*31,16,-95);
     m.line(hair,3.8,...mirror(s,[[-19,-2,-7],[3,3,0],[21,0,11]]));
     m.at(skull);
     m.oval(skin,s*9,-26,-101,7,5,6,8);
   }
   m.oval(tint(0x522925),0,-55,-95,23,1.7,2);
+  for(const s of sides)m.line(lip,2.1,...mirror(s,[[0,-53,-97],[6,-51,-97],[14,-53,-96],[22,-55,-94]]));
   m.joint('jaw',skull,0,-55,-93);
   m.oval(tint(0xb25e4a),0,-3,-1,17,3,3);
   m.oval(tint(0x8a4c3b,.72),0,-17,4,21,10,6);
   m.at(skull);
-  const tuft = tint(0x422721,.56);
-  for (let i = -3; i <= 3; i++) {
-    m.part(i*18,93-Math.abs(i)*6,-48,.25,.24,.25,() => {
-      m.oval(i%2?hair:tuft,0,0,0,23,34,64,10);
-    });
-  }
+  // Saçı şakaktan geriye doğru taranan katmanlar halinde daralt.
+  m.loft(hair,[[62,77,96,-4],[91,81,104,-9],[118,71,96,-8,-5],
+    [143,48,72,-4,-16],[147,28,51,0,-22]],m.lite?22:48,.92,(x,y,z,f,a,c)=>
+    [x,y+f*(.115*x+5*Math.cos(a*4)),z,c,.79+.15*Math.cos(a*13+y*.03)]);
+
 }
 
 // Çatlak damarlar ve düzensiz bazalt parçalar.
@@ -427,7 +442,13 @@ function trunk(m,id,base,shell,trim,light) {
     const front = (c,p,b=16) => m.plate(c,p.map(([x,y,z])=>[s*x*w,y,z*d]),b);
     // Engellenen bölgelere ışık vurmayan dış kabuk, esneyen karın ve bel katmanları.
     m.part(92*w*s,470,-97*d,0,-s*.21,.08*s,()=>{
-      m.oval(slim?base:shell,0,0,0,115*w,100,63*d,16,.83);
+      const chest=slim?base:shell;
+      m.loft(chest,[[-90,68,41,-3,-s*7],[-74,94,51,-6,-s*2],
+        [-34,108,65,-4],[18,108,61,-1],[66,105,47,4],[97,86,31,11],[111,46,17,17]]
+        .map(([y,x,z,cz,cx=0])=>[y,x*w,z*d,cz,cx]),20,.8,
+        (x,y,z,f,a,c)=>[x,y+8*x*s/110,z+Math.max(0,x*s-50)*.24,c,.91+.09*f]);
+      if(!m.lite)m.line(trim,2.6,[s*12,-78,-49],[s*62,-67,-41],[s*100,-41,-16]);
+
     });
     for(let i=0;i<3;i++) {
       const y = 170+73*i, z = -114-i*10;
@@ -509,9 +530,10 @@ function trunk(m,id,base,shell,trim,light) {
 
 function arm(m,id,torso,s,base,shell,trim,light) {
   const heavy=id==='titan', tech=id==='pulse', slim=id==='vega', fin=id==='vortex', royal=id==='volta';
-  const w = heavy ? 1.7 : slim ? .87 : tech ? 1.16 : 1;
-  const at = heavy ? 344 : slim ? 214 : tech ? 277 : 248;
-  const humerus = m.joint('arm'+s,torso,s*at,530,0);
+  const {arm:w,shoulder:at}=anatomy[id];
+  const clavicle=m.joint('clavicle'+s,torso,s*69,552,-8);
+  m.bar(heavy?base:shell,[0,0,0],[s*(at-69),-22,8],heavy?72:44,10);
+  const humerus=m.joint('arm'+s,clavicle,s*(at-69),-22,8);
   m.loft(base,[[-330,37,42,5],[-303,51,53,8],[-232,58,64],[-157,75,80,-5],
     [-97,69,67],[-33,80,80],[26,75,71],[61,45,52]].map(([y,x,z,a])=>[y,x*w,z*w,a]),16);
   if (heavy) {
@@ -574,14 +596,7 @@ function arm(m,id,torso,s,base,shell,trim,light) {
   // Bilek ve parmak eklemleri.
   const hand = m.joint('hand'+s,elbow,0,-255,0);
   const glove = heavy?shell:rubber;
-  if (heavy) rock(m,base,0,-31,0,117,122,103);
-  else m.oval(glove,0,-26,0,47*w,66,47*w,12,.73);
-  const k=heavy?2.24:w;
-  for(let j=0;j<4;j++) {
-    const z=(j-1.5)*22*k;
-    m.oval(heavy?shell:tech?trim:coal,-s*13*k,(-58+j*2)*k,z,31*k,27*k,13*k,8,.76);
-  }
-  m.oval(glove,-s*29*k,-25*k,-34*k,22*k,36*k,20*k,10);
+  buildHand(m,id,s,hand,{glove,trim,base,shell,light});
   if (royal && s===1) {
     // İki uçlu odak asası el kemiğine bağlı.
     m.part(-5,-25,0,PI/2,0,0,()=>{
@@ -591,12 +606,12 @@ function arm(m,id,torso,s,base,shell,trim,light) {
       for (const side of sides) m.plate(trim,mirror(side,[[4,-243,-19],[95,-351,-17],[93,-508,-17],[56,-403,-18],[18,-375,-17]]),37);
     });
   }
-  if (tech) m.band(light,0,-76,0,28,12,29);
+
 }
 
 function leg(m,id,root,s,base,shell,trim,light) {
   const heavy=id==='titan', tech=id==='pulse', slim=id==='vega';
-  const w = heavy?1.27:slim ? .9:1, at=heavy?128:slim?79:93;
+  const {leg:w,hip:at}=anatomy[id];
   const leg=m.joint('leg'+s,root,s*at,12,0);
   m.loft(base,[[-449,53,57],[-390,66,70],[-282,77,83,-4],[-165,95,99,-3],
     [-68,101,110,3],[21,93,93],[56,61,73]].map(([y,x,z,a])=>[y,x*w,z*w,a]),16);
@@ -620,7 +635,7 @@ function leg(m,id,root,s,base,shell,trim,light) {
   if (heavy) {
     rock(m,shell,0,-11,-34,86,76,72);
     rock(m,shell,0,-151,20,87,111,97);
-    rock(m,coal,0,-427,-60,96,79,146);
+
     m.line(light,5,[s*56,-197,103],[s*25,-153,122],[s*36,-100,109]);
   } else {
     m.oval(shell,0,-18,-55*w,65*w,76,34*w,10,.73);
@@ -629,10 +644,8 @@ function leg(m,id,root,s,base,shell,trim,light) {
     m.band(trim,0,-105,9,74*w,19,82*w);
     m.band(tech?light:trim,0,-368,3,55*w,14,60*w);
     m.plate(tech?steel:base,[[0,-138,-79],[46,-163,-62],[18,-318,-57],[0,-367,-60],[-28,-289,-54],[-43,-163,-62]],21);
-    m.oval(tech?shell:rubber,0,-426,-54,61*w,61,126,14,.64);
-    m.band(rubber,0,-473,-62,63*w,28,127,12,.55);
-    if (tech||id==='vortex') m.band(light,0,-487,5,39,9,46,10);
   }
+  buildBoot(m,id,s,knee,{shell,trim,rubber,light,base});
 }
 
 // Etek ucu ve kıvrımlar için 3 × 6 noktalı kumaş kafesi. Her köşe dört
@@ -677,9 +690,12 @@ function buildHero(def, lite) {
   if (cache.has(key)) return cache.get(key);
   const m = new Model(lite), colors = [...palettes[id],tint(def.color,.3,.14,2.8)];
   const root=m.joint('root',null,0,0,0);
-  const torso=m.joint('torso',root,0,-54,0);
+  const waist=m.joint('waist',root,0,135,0);
+  const torso=m.joint('torso',waist,0,-189,0);
   trunk(m,id,...colors);
-  m.joint('head',torso,0,id==='titan'?751:806,id==='titan'?-66:-6);
+  const neck=m.joint('neck',torso,0,652,0);
+  skinCore(m,root,waist,torso,neck);
+  m.joint('head',neck,0,id==='titan'?99:154,id==='titan'?-66:-6);
   head(m,id,...colors);
   for(const s of sides) {
     arm(m,id,torso,s,...colors);
@@ -739,9 +755,9 @@ export function makeHero(id,{lite=false}={}) {
   const cloth=byName.cloth00 ? rig.slice(-3*(rows+1)) : null;
   return {
     id:def.id, beamColor:def.color, group, mesh, root, torso, head, byName,
-    motion:makeMotion(def.id),kit:pair('kit'),
+    motion:makeMotion(def.id),kit:pair('kit'),body:bindAnatomy({id:def.id,byName}),
     arms:pair('arm'), elbows:pair('elbow'), hands:pair('hand'), legs:pair('leg'), knees:pair('knee'),
-    lids:pair('lid'), brows:pair('brow'),jaw:byName.jaw,flex:pair('biceps'),
+    eyes:pair('eye'),lids:pair('lid'), brows:pair('brow'),jaw:byName.jaw,flex:pair('biceps'),
     cloth, jets:id==='pulse'?pair('exhaust'):null, phase:0, drive:0, slip:0, surge:0, brake:0, lastSpeed:0, hand:1, lastPunch:0, tumble:0, torqued:false,
     dispose() {
       group.removeFromParent();
@@ -830,11 +846,13 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   root.rotation.y=.57*coil;
   root.position.y+=kick*.09;
   if(h.jaw){
-    const blink=Math.pow(Math.max(0,Math.cos(t*1.69+.5*Math.sin(t*1.3))),220);
+    const blink=state.preview && !dt?0:Math.pow(Math.max(0,Math.cos(t*1.69+.5*Math.sin(t*1.3))),220);
     const tense=clamp(attack+kick+.67*cast+.5*grip+hit);
     h.jaw.position.y=-.055-.008*tense-.0017*(1+breath);
     for(let i=0;i<2;i++){
       const close=Math.max(blink,hit*.87,stun*.6);
+      h.eyes[i].position.x=.032*sides[i]+.0024*h.motion.turn+.00065*Math.sin(t*2.7)*hover;
+      h.eyes[i].visible=close<.69;
       h.lids[i].position.y=.006-close*.004;
       h.lids[i].scale.y=1+close*3.1;
       h.brows[i].rotation.z=sides[i]*(.22*tense+.035*breath);
@@ -903,6 +921,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     rotate(legs[i],chamber+knee+.28*attack*h.hand*s+.55*crouch-.12*h.surge+limp*(lead ? .88:.25),-.085*s,s*((heavy ? .22:.11)*hover+.095*limp));
     rotate(knees[i],(lead?-.95*coil+1.34*kick:-.69*coil)-(lead?(quick?1.28:.54):.13)*hover-.083*fly-.66*limp-.7*crouch,0,0);
   }
+  bodyPose(h,state,dt,k,fly,limp,kick);
   const fx=h.mesh.material.userData;
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;
   fx.glow.value=.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;

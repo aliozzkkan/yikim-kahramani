@@ -1,7 +1,7 @@
-import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=157';
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=158';
 import { resource } from './resources.js';
 import { HEROES, heroById } from './roster.js';
-import {zones,areaLabel} from './flight-zone.js?v=157';
+import {zones,areaLabel} from './flight-zone.js?v=158';
 import { mapFromUrl } from './terrain.js?v=7';
 
 const $ = id => document.getElementById(id);
@@ -162,7 +162,7 @@ let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js?v=157');
+    viewer ??= await import('./showcase.js?v=158');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
@@ -249,7 +249,7 @@ async function listenToMove(id,mode){
   const ctx=openAudio(),request=previewRequest;
   if(!ctx)return;
   try{
-    const {effectsFor}=await import('./effect-library.js?v=157');
+    const {effectsFor}=await import('./effect-library.js?v=158');
     const samples=await effectsFor(ctx);
     if(request!==previewRequest || document.hidden || sel.hero!==id || !settings.volume)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -326,7 +326,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=157');
+    game=await import('./game-mt.js?v=158');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

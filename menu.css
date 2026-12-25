@@ -224,3 +224,12 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
   #moves button{min-height:29px;padding:1px;font-size:13px}
   #model span{display:none}
 }
+
+#closeup{position:absolute;top:7px;right:6px;display:flex;gap:.45em;align-items:center;padding:.52em .68em;border:1px solid #ffffff35;background:#0a101bc9;color:#e4e9ee;font-size:.78rem}
+#closeup svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#closeup[aria-pressed=true]{color:var(--hero);border-color:currentColor}
+#closeup[aria-pressed=true] path{d:path("M15 15l6 6M7 10h6")}
+@media(max-width:900px),(max-height:570px){
+  #closeup{top:2px;right:1px;padding:7px}
+  #closeup b{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}

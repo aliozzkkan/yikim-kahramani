@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {sides,warningLevel} from './flight-zone.js?v=157';
+import {sides,warningLevel} from './flight-zone.js?v=158';
 
 // Yakında beliren çizgiler dünya koordinatlarına sabitlenir. Kaplama yalnız
 // kahramanın yakın çevresinde görünür, kentin geri kalanını örtmez.
