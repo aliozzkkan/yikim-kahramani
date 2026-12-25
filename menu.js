@@ -1,3 +1,4 @@
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=155';
 import { resource } from './resources.js';
 import { HEROES, heroById } from './roster.js';
 import { mapFromUrl } from './terrain.js?v=7';
@@ -10,6 +11,7 @@ const maps = {
   manhattan: ['Manhattan', 'New York · Midtown', 'manhattan-midtown'],
 };
 const modes = {
+  hikaye:['Kırılma Hattı','Hikâye · Üç şehri karanlıktan kurtar. Bölüm sonu rakiplerini yen, kahramanını güçlendir.'],
   arena: ['Arena', 'Üç dalgada altı rakibi yen. Üç yıldız için 3 kontra yap ve 2 dakika içinde kazan.'],
   cok: ['Çok oyunculu', 'Şehirde en fazla 10 oyuncuyla savaş. Lois’i ilk kurtaran 100, rakibini deviren 50 puan alır.'],
   gorev: ['Kurtarma görevi', 'Lois’i yardım çağrısının yönünden bul. Bulunduğu kat çökerse görev biter. Kulaklık önerilir.'],
@@ -17,6 +19,7 @@ const modes = {
   yaris: ['Yıkım yarışı', 'İki dakikada en yüksek puanı topla. Art arda yıktığın binalarla çarpanı 10’a çıkar.'],
 };
 const icons = {
+  hikaye:'M3 7l9-5 9 5v6l-9 9-9-9zM6 9l6-3 6 3-6 8z',
   arena:'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6m-2 4 4 4M14 8l3-4 4-1-1 4-4 4M11 14l-5 5-2-2 5-5M3 14l7 7m-4-3-4 4',
   map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6 3V5',
   next:'M9 5l7 7-7 7', close:'M5 5l14 14M19 5 5 19',play:'M5 2l16 10L5 22z',
@@ -34,17 +37,50 @@ const icons = {
 const icon = id => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`;
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 const read = key => { try {return JSON.parse(localStorage.getItem(key)) || {};} catch {return {};} };
-export const settings = {vstyle:'real',light:'dusk',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
+export const settings = {vstyle:'real',light:'cycle',weather:'auto',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
   volume:70,ambience:85,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
 function save() { try {localStorage.setItem('yikim.settings',JSON.stringify(settings));} catch {} }
 const localFile = location.protocol === 'file:';
 const query = new URLSearchParams(localFile && location.hash.startsWith('#mod=') ? location.hash.slice(1) : location.search);
 const mode = query.get('mod');
-if(['day','dusk'].includes(query.get('isik'))) settings.light=query.get('isik');
-export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'arena',map:mapFromUrl(location.href),
+if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather=query.get('hava');
+if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
+export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'hikaye',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:heroById(query.get('hero') || settings.hero).id};
+const profile=()=>readProgress(read(campaignKey),sel.hero);
+export function career(){return profile();}
+function selectChapter(){
+  const available=profile().open;
+  if(sel.mode==='hikaye' && chapters.indexOf(chapterFor(sel.map))>=available)
+    sel.map=chapters[available-1].map;
+}
+function chooseHero(id){
+  sel.hero=id;
+  if(sel.mode==='hikaye')sel.map=chapters[profile().open-1].map;
+  refreshMenu();
+}
+if(sel.mode==='hikaye' && !query.has('harita'))sel.map=chapters[profile().open-1].map;
+selectChapter();
+export function finishChapter(result){
+  const raw=read(campaignKey), progress=profile(), chapter=chapterFor(sel.map);
+  const next=reward(progress,chapter,result);
+  let saved=true;
+  try {localStorage.setItem(campaignKey,JSON.stringify({...raw,[sel.hero]:next}));} catch {saved=false;}
+  const more=result.won && chapters[chapters.indexOf(chapter)+1];
+  if(more && saved){
+    $('again').textContent='SONRAKİ BÖLÜM';
+    $('again').onclick=()=>{
+      const url=new URL(location.href);
+      const params=new URLSearchParams(localFile?url.hash.slice(1):url.search);
+      params.set('harita',more.map);
+      if(localFile)url.hash=params;else url.search=params;
+      history.replaceState(null,'',url); reloadMatch();
+    };
+  }
+  return saved ? ('Sv. '+next.level+(next.xp>progress.xp?'   +'+(next.xp-progress.xp)+' TP':'')+'   ·   '+perks[next.level]) : 'Tarayıcı kayda izin vermedi';
+}
 let game, loading = false, applied, previousVolume = 70;
-const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,settings.vstyle,settings.light,settings.drones].join('/');
+const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,settings.vstyle,settings.light,settings.weather,settings.drones].join('/');
 const art = id => `url("${resource('assets/art/' + id + '.webp')}")`;
 const city = id => `url("${resource('docs/' + maps[id][2] + '.jpg')}")`;
 const focus = ['69.5% 7%','69.3% 7%','69% 10%','76% 6%','80% 5%','78% 6%'];
@@ -52,11 +88,11 @@ for (const [i,h] of HEROES.entries()) {
   const b=document.createElement('button');
   b.className='face'; b.title=h.name; b.setAttribute('aria-label',h.name);
   b.style.setProperty('--face',art(h.id)); b.style.setProperty('--focus',focus[i]);
-  b.onclick=()=>{sel.hero=h.id;refreshMenu();};
+  b.onclick=()=>chooseHero(h.id);
   $('portraits').append(b);
 }
 function pick(group,id) {
-  if(group==='map') sel.map=id; else sel.mode=id;
+  if(group==='map') sel.map=id; else {sel.mode=id; if(id==='hikaye')sel.map=chapters[profile().open-1].map;}
   panel.close();refreshMenu();
 }
 const records=read('yikim.best');
@@ -86,10 +122,32 @@ export function refreshMenu(){
   $('powerInfo').innerHTML=`<kbd>B</kbd><b>${h.power} · ${h.cooldown} sn</b><p>${h.description}</p>`;
   $('modeTitle').innerHTML=modes[sel.mode][0]+(sel.mode==='arena'?'<em>Botlara karşı</em>':'');
   $('modeIcon').innerHTML=icon(sel.mode);
-  $('mapTitle').textContent=maps[sel.map][0];$('mapSelect').style.setProperty('--map',city(sel.map));
+  const story=sel.mode==='hikaye', progress=profile(), chapter=chapterFor(sel.map);
+  $('mapCaption').textContent=story?'BÖLÜM 0'+(chapters.indexOf(chapter)+1)+'  /  '+chapter.city.toLocaleUpperCase('tr-TR'):'HARİTA';
+  $('mastery').hidden=!story;
+  $('mastery').querySelector('span').textContent='Seviye '+progress.level+'   ·   '+perks[progress.level]+'   ·   '+progress.xp+' TP';
+  $('mastery').style.setProperty('--xp',progress.level===4?1:(progress.xp%100)/100);
+  for(const [i,c] of chapters.entries()){
+    const el=document.querySelector('[data-map="'+c.map+'"]');
+    el.disabled=story&&i>=progress.open;
+    const mastered=story && !!(progress.badges & (1<<i));
+    el.classList.toggle('mastered',mastered);
+    const title='0'+(i+1)+'  /  '+c.city+' · '+c.title;
+    el.querySelector('b').textContent=story ? (mastered?'★ ':'')+title : c.city;
+    let detail=maps[c.map][1];
+    if(story){
+      detail=c.brief+'   ·   ☆ '+c.challenge;
+      if(el.disabled)detail='Önce '+chapters[i-1].title+' bölümünü tamamla.';
+      else if(mastered)detail='Ustalık yıldızı kazanıldı';
+      else if(progress.cleared & (1<<i))detail='✓ Tamamlandı   ·   ☆ '+c.challenge;
+    }
+    el.querySelector('small').textContent=detail;
+  }
+  const badge=progress.badges & (1<<chapters.indexOf(chapter));
+  $('mapTitle').textContent=story?(badge?'★ ':'')+chapter.title:maps[sel.map][0];$('mapSelect').style.setProperty('--map',city(sel.map));
   for (const el of document.querySelectorAll('.card')) el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map);
   for (const el of document.querySelectorAll('[data-d]')) el.classList.toggle('on',+el.dataset.d===sel.diff);
-  $('diffRow').hidden=!['gorev','arena'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
+  $('diffRow').hidden=!['gorev','arena','hikaye'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
   $('lobbyRow').hidden=sel.mode!=='cok';
   $('leave').hidden=!game;
   $('play').querySelector('strong').textContent=game ? applied===volatile()?'DEVAM ET':'YENİ OYUN':'OYNA';
@@ -136,7 +194,7 @@ async function poll(){
 for(const b of document.querySelectorAll('[data-dialog]')) b.onclick=()=>{
   const id=b.dataset.dialog;
   for(const s of panel.querySelectorAll('section'))s.hidden=s.id!==id;
-  panel.querySelector('h2').textContent={maps:'Harita seç',modes:'Oyun modu',pSet:'Ayarlar',pKeys:'Kontroller'}[id];
+  panel.querySelector('h2').textContent={maps:sel.mode==='hikaye'?'Bölüm seç':'Harita seç',modes:'Oyun modu',pSet:'Ayarlar',pKeys:'Kontroller'}[id];
   panel.showModal();panel.scrollTop=0;poll();
 };
 panel.querySelector('button').onclick=()=>panel.close();
@@ -146,9 +204,10 @@ panel.onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
 };
 panel.onclose=()=>clearTimeout(lobbyTimer);
-const controls={Style:'vstyle',Light:'light',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
+const controls={Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
 function syncSettings(){
   $('setQ').disabled=settings.autoQuality;
+  $('setWeather').disabled=settings.vstyle==='toon';
   $('setLight').disabled=settings.vstyle==='toon';
   $('mute').innerHTML=icon(settings.volume?'volume':'mute');
   $('mute').title=settings.volume?'Sesi kapat':'Sesi aç';$('mute').setAttribute('aria-label',$('mute').title);
@@ -213,6 +272,7 @@ export async function play(usingPad=false){
   // Dosya adreslerinde bazı tarayıcılar sorgu değişikliğini engeller.
   const match = {mod:sel.mode, harita:sel.map, hero:sel.hero};
   if(query.has('isik')) match.isik=settings.light;
+  if(query.has('hava'))match.hava=settings.weather;
   const url = new URL(location.href);
   if (localFile) url.hash = new URLSearchParams(match).toString();
   else for (const [key,value] of Object.entries(match)) url.searchParams.set(key,value);
@@ -227,7 +287,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=154');
+    game=await import('./game-mt.js?v=155');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}
@@ -239,7 +299,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Enter' && (e.target.tagName!=='BUTTON' || e.target.matches('.face,[data-d]'))){e.preventDefault();if(!$('details').hidden)detailPage(false);else play();}
   if(['ArrowLeft','ArrowRight'].includes(e.code)){
     e.preventDefault();const i=HEROES.indexOf(heroById(sel.hero));
-    sel.hero=HEROES[(i+(e.code==='ArrowRight'?1:5))%6].id;refreshMenu();
+    chooseHero(HEROES[(i+(e.code==='ArrowRight'?1:5))%6].id);
   }
 });
 const padTimer=setInterval(()=>{

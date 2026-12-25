@@ -15,8 +15,11 @@ import { createGameWorker, resource } from './resources.js';
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
 const MAP = mapFromUrl(location.href);
-import { settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=154';
+import { chapterFor,chapters } from './campaign.js?v=155';
+import { encounters } from './encounter-view.js?v=155';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=155';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
+const STORY=MODE==='hikaye', DUEL=MODE==='arena'||STORY;
 const VSTYLE = settings.vstyle;
 let loaded, failed, simReady=false;
 export const ready = new Promise((resolve,reject) => {loaded = resolve; failed = reject;});
@@ -27,8 +30,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-const DUSK = !TOON && settings.light==='dusk';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=10') : null;
+import {skyCycle} from './sky-cycle.js?v=155';
+const DUSK = !TOON && settings.light!=='day';
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=11') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -100,7 +104,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ harita: MAP, mod: MODE, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID });
+  worker = createGameWorker({ harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -171,11 +175,13 @@ if(!software && !TOON){
   pmrem.dispose();
 }
 scene.fog = new THREE.Fog(TOON ? (MAP === 'manhattan' ? 0xe4dccd : 0xe9dcc4) : MAP === 'istanbul' ? 0xc5cfd6 : MAP === 'manhattan' ? 0xc1d0e4 : 0xd8c7ab, 260, 1500);
+const dayFog=scene.fog.color.clone();
 if(DUSK)scene.fog.color.set(0xc5928c);
 const FOG_COLOR = scene.fog.color.clone();
 
 // Stilize: gölgede serin mavi, ışıkta sıcak altın
-scene.add(DUSK ? new THREE.HemisphereLight(0x9bbaff,0xb47264,1.13) : TOON ? new THREE.HemisphereLight(0xbfd6f2, 0xb59c78, 1.9) : midtown ? new THREE.HemisphereLight(0xc1d8ff, 0xb39789, 1.77) : new THREE.HemisphereLight(0xb8d2ff, 0xc39266, 1.58));
+const hemi=DUSK ? new THREE.HemisphereLight(0x9bbaff,0xb47264,1.13) : TOON ? new THREE.HemisphereLight(0xbfd6f2, 0xb59c78, 1.9) : midtown ? new THREE.HemisphereLight(0xc1d8ff, 0xb39789, 1.77) : new THREE.HemisphereLight(0xb8d2ff, 0xc39266, 1.58);
+scene.add(hemi);
 const sun = TOON ? new THREE.DirectionalLight(0xffd6a0, 2.6) : new THREE.DirectionalLight(0xffe2b8, 3.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -187,6 +193,8 @@ if (urban) {
   sun.intensity = DUSK ? 3.15 : midtown ? 4.15 : 3.95;
 }
 scene.add(sun, sun.target);
+const skyUpdate=urban && skyCycle(scene,camera,hemi,sun,SUN_DIR,azimuth,urban,settings,software,dayFog,STORY?chapterFor(MAP).startTime:0);
+let climate={rain:0,wet:0,dusk:0,night:0};
 
 // =====================================================================
 // Ölçüler
@@ -1046,8 +1054,9 @@ function buildSea() {
     if (urban) {
       sh.uniforms.seaSky={value:urban.skyTexture};
       sh.uniforms.seaSun={value:SUN_DIR};
+      sh.uniforms.moonLight=urban.night;
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>',
-        '#include <common>\n uniform sampler2D seaSky; uniform vec3 seaSun;')
+        '#include <common>\n uniform sampler2D seaSky; uniform vec3 seaSun; uniform float moonLight;')
         .replace('#include <opaque_fragment>',`
           vec3 eyeDir=normalize(vSP-cameraPosition);
           vec3 waveNormal=inverseTransformDirection(normal,viewMatrix);
@@ -1056,7 +1065,8 @@ function buildSea() {
           vec3 reflectedSky=texture2D(seaSky,skyUv).rgb;
           float grazing=pow(1.-clamp(dot(waveNormal,-eyeDir),0.,1.),3.);
           outgoingLight=mix(outgoingLight,reflectedSky,.08+.56*grazing);
-          outgoingLight+=vec3(1.,.73,.38)*pow(max(dot(refl,seaSun),0.),240.)*2.3;
+          outgoingLight*=mix(vec3(1.),vec3(.04,.10,.23),moonLight);
+          outgoingLight+=mix(vec3(1.,.73,.38),vec3(.21,.49,.97),moonLight)*pow(max(dot(refl,seaSun),0.),240.)*2.3;
           #include <opaque_fragment>`);
     }
   };
@@ -1205,7 +1215,7 @@ function buildGround() {
 
 import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
-if (MODE === 'arena' || MODE === 'cok') prepareFighters();
+if (DUEL || MODE === 'cok') prepareFighters();
 scene.add(hero.group);
 // Kas profiliyle şekillendirilmiş pürüzsüz uzuv/gövde: rx, rz = [[t, yarıçap], ...] (t=0 eklem, t=1 uç)
 function profAt(keys, t) {
@@ -1293,10 +1303,15 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
+import { roadLights } from './street-light.js?v=155';
+import { fractures } from './fracture-fx.js?v=155';
+const illuminate=urban && roadLights(scene,camera);
+const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
 const dusts=impacts.slots,spawnDust=impacts.dust;
 function updateDust(dt) {
   impacts.step(dt,qual.level);
+  debris.step(dt,qual.level);
   sparks.step(dt,qual.level);
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
@@ -1368,6 +1383,7 @@ import { soundscape } from './soundscape.js';
 const Sfx = (() => {
   let ctx = null, master = null, noiseBuf = null, laserG = null, laserHiss = null, windG = null, windF = null;
   let voices = [], thanksBuf = null, roomIR = null;
+  let rainGain;
   let field, masterLevel=0, lastWind=-1, nextMusic=0, chord, lastScan=false;
   let synthCount=0, voiceUntil=0;
   const last = {};
@@ -1397,6 +1413,10 @@ const Sfx = (() => {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // sürekli sesler: rüzgâr + lazer
+    const rainFilter=ctx.createBiquadFilter();
+    rainFilter.type='highpass';rainFilter.frequency.value=1600;
+    rainGain=ctx.createGain();rainGain.gain.value=0;
+    loopNoise().connect(rainFilter).connect(rainGain).connect(master);
     const wn = loopNoise();
     windF = ctx.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 500; windF.Q.value = 0.7;
     windG = ctx.createGain(); windG.gain.value = 0;
@@ -1494,6 +1514,18 @@ const Sfx = (() => {
       tone({ f0:210, f1:720, type:'triangle', dur:.32, gain:.24, pos });
       noise({ dur:.51, freq:2200, sweep:420, gain:.46, pos });
     },
+    // Ana darbe örneğinin üstünde hareketin yönünü ve ağırlığını duyur.
+    strike(pos,kind) {
+      if(kind==='jab')return;
+      const heavy=kind==='kick'||kind==='spike';
+      const lift=kind==='uppercut';
+      noise({type:'bandpass',freq:lift?480:1600,sweep:lift?2700:210,q:.8,attack:.022,
+        dur:heavy ? .23:.18,gain:heavy ? .27:.17,pos});
+      if(heavy){
+        tone({f0:96,f1:33,dur:.34,gain:.37,delay:.026,pos});
+        noise({freq:330,sweep:90,dur:.38,attack:.03,gain:.21,delay:.04,pos});
+      }
+    },
     punch(pos, hit) {
       if (sample(hit ? 'punch' : 'swing',pos)) return;
       if (hit) { tone({ f0: 150, f1: 45, dur: 0.25, gain: 0.9, pos }); noise({ dur: 0.18, freq: 900, gain: 0.6, pos }); }
@@ -1512,6 +1544,9 @@ const Sfx = (() => {
       const t = ctx.currentTime;
       laserG.gain.setTargetAtTime(on ? 0.16 : 0, t, 0.03);
       laserHiss.gain.setTargetAtTime(on ? 0.05 * intensity : 0, t, 0.03);
+    },
+    rain(amount) {
+      if(rainGain) rainGain.gain.setTargetAtTime(amount*.082*settings.ambience/100,ctx.currentTime,.16);
     },
     wind(speed) {
       if (!ctx) return;
@@ -1783,7 +1818,9 @@ const QUALITY = [
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-const qual = { level: -1, view: -1, ema: 16, slowT: 0, fastT: 0, cool: 0, shEvery: 1 };
+import {frameBudget} from './frame-budget.js?v=155';
+const budget=frameBudget();
+const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
   fitViewport();
   camera.aspect = innerWidth / innerHeight;
@@ -1793,7 +1830,7 @@ addEventListener('resize', () => {
 
 function fitViewport(){
   const tier = Math.max(0,qual.level);
-  const pr = Math.min(QUALITY[tier].pr,Math.sqrt([4200000,2250000,1420000,950000][tier]/(innerWidth*innerHeight)));
+  const pr = qual.scale*Math.min(QUALITY[tier].pr,Math.sqrt([4200000,2250000,1420000,950000][tier]/(innerWidth*innerHeight)));
   if(renderer.getPixelRatio()!==pr) renderer.setPixelRatio(pr);
 }
 function applyQuality(level) {
@@ -1811,6 +1848,7 @@ function applyQuality(level) {
   Object.assign(sun.shadow.camera, { left: -q.shR, right: q.shR, top: q.shR, bottom: -q.shR });
   sun.shadow.camera.updateProjectionMatrix();
   qual.shEvery = q.shEvery;
+  qual.shadowReady=false;
   const near=MAP==='istanbul' ? 345*k : q.fog[0]*k;
   const far=MAP==='istanbul' ? [4250,3730,3220,2830][level]*k : q.fog[1]*k;
   if (frame.under) frame.fogNF=[near,far];
@@ -1820,15 +1858,20 @@ function applyQuality(level) {
   updatePropViews(true);
   worker.postMessage({ t: 'set', maxFreePieces: q.pieces, buildR: Math.max(95, Math.round(q.buildR * k)) });
 }
-function updateQuality(rawMs, dt) {
+function updateQuality(rawMs) {
   if (document.hidden) return;
-  qual.ema = qual.ema * 0.93 + Math.min(rawMs, 100) * 0.07;
-  qual.cool = Math.max(0, qual.cool - dt);
-  if (!settings.autoQuality) { applyQuality(settings.quality); return; }
-  if (qual.ema > 21) { qual.slowT += dt; qual.fastT = 0; } else if (qual.ema < 17.35) { qual.fastT += dt; qual.slowT = 0; } else { qual.slowT = 0; qual.fastT = 0; }
-  if (qual.cool > 0) return;
-  if (qual.slowT > (qual.ema > 36 ? .38 : 1.25) && qual.level < QUALITY.length - 1) { applyQuality(qual.level + 1); qual.cool = qual.ema > 36 ? .6 : 3; qual.slowT = 0; }
-  else if (qual.fastT > 6 && qual.level > (compactScreen ? 1 : 0)) { applyQuality(qual.level - 1); qual.cool = 4; qual.fastT = 0; }
+  if(!settings.autoQuality){
+    if(qual.scale!==1){qual.scale=1;fitViewport();}
+    budget.reset();
+    applyQuality(settings.quality);
+    return;
+  }
+  const change=budget.observe(rawMs,qual.level,compactScreen?1:0,software);
+  qual.ema=budget.ema;
+  if(!change)return;
+  qual.scale=change.scale;
+  if(change.tier!==qual.level)applyQuality(change.tier);
+  else fitViewport();
 }
 
 // =====================================================================
@@ -2720,7 +2763,13 @@ function playEffects(m){
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
   for (const f of m.fx) {
-    if(f[0]==='counter') {
+    if(f[0]==='strike') {
+      const at=_v.set(f[1],f[2],f[3]);
+      Sfx.strike(at,f[5]);
+      sparks.burst(at,f[5]==='kick'?2.3:1.1,f[4]);
+      impacts.wave(at.x,at.y,at.z,f[5]==='kick'?6:2.5);
+    }
+    else if(f[0]==='counter') {
       impacts.wave(f[1],f[2],f[3],6);
       sparks.burst(_v.set(f[1],f[2],f[3]),1.8,f[4]);
       spawnParticles(_v.set(f[1],f[2],f[3]),36,C(f[4]),12,.55,4);
@@ -2733,8 +2782,20 @@ function playEffects(m){
     }
     else if (f[0] === 'ring') spawnRing(new THREE.Vector3(f[1], f[2], f[3]));
     else if (f[0] === 'sonic') spawnSonic(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]));
+    else if(f[0]==='collapse') {
+      const [,x,y,z,size,force]=f;
+      spawnDust(x,y,z,size);
+      debris.impact(x,y,z,size,force);
+      if(force>1.2 && qual.level<3){
+        spawnDust(x+size*.34,y,z,size*.5);
+        spawnDust(x-size*.31,y,z,size*.62);
+      }
+    }
     else if (f[0] === 'dust') spawnDust(f[1], f[2], f[3], f[4]);
-    else if (f[0] === 'pound') spawnPound(f[1], f[2], f[3], f[4]);
+    else if (f[0] === 'pound') {
+      spawnPound(f[1], f[2], f[3], f[4]);
+      debris.impact(f[1],f[2],f[3],Math.min(f[4],26),2.3);
+    }
     else if (f[0] === 'bolt') spawnBolt(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]),f[7]);
     else if (f[0] === 'dashEnd') spawnParticles(new THREE.Vector3(f[1], f[2], f[3]), 40, new THREE.Color(0xeef6ff), 6, 1, -0.5);
   }
@@ -2742,10 +2803,14 @@ function playEffects(m){
     const pos=V(s[1]);
     if(s[0]==='boom' && pos){
       impacts.blast(pos,s[2]);
+      debris.impact(pos.x,pos.y,pos.z,6,s[2]||1);
       sparks.burst(pos,Math.min(3,1.4*(s[2]||1)));
     }
     if(s[0]==='punch' && s[2] && pos)sparks.burst(pos,.85);
-    if(s[0]==='glass' && pos)sparks.burst(pos,.45,0xb6e9ff);
+    if(s[0]==='glass' && pos) {
+      sparks.burst(pos,.45,0xb6e9ff);
+      debris.impact(pos.x,pos.y,pos.z,2,.76,true);
+    }
     if(s[0]==='rumble' && pos)spawnDust(pos.x,pos.y,pos.z,3+(s[2]||1)*2);
     if(s[0]==='punch' && s[2] && pos)impacts.wave(pos.x,pos.y,pos.z,3);
     if(playing()) Sfx[s[0]]?.(pos,...s.slice(2).map(V));
@@ -2841,7 +2906,10 @@ addEventListener('keydown', (e) => {
     return;
   }
   keys.add(e.code);
-  if(e.code==='KeyZ' && MODE==='arena' && !e.repeat) actions.push('parry');
+  if(e.code==='KeyK' && DUEL && !e.repeat) actions.push('kick');
+  if(e.code==='KeyJ' && !e.repeat) actions.push('punch');
+  if(e.code==='KeyL' && DUEL && !e.repeat) fightView.toggle(st);
+  if(e.code==='KeyZ' && DUEL && !e.repeat) actions.push('parry');
   if(e.code==='KeyB' && !e.repeat)actions.push('power');
   if (e.code === 'KeyE') actions.push('slam');
   if (e.code === 'KeyG') actions.push('grab');
@@ -2882,7 +2950,7 @@ function setPlaying(on, keepMenuHidden) {
 }
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
-  worker.postMessage({ t: 'in', cam: camMode, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
+  worker.postMessage({ t: 'in', cam: camMode, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
     heat: heatMouse || vHeat || keys.has('KeyF') || !!window.__forceHeat, xray: keys.has('KeyQ') || vkeys.has('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
 }
 // --- oyun kolu: sol çubuk uçuş, sağ çubuk bakış ---
@@ -2919,12 +2987,13 @@ function pollPad(dt) {
   set('KeyW', ly < -0.3); set('KeyS', ly > 0.3); set('KeyA', lx < -0.3); set('KeyD', lx > 0.3);
   set('Space', B(0)); set('KeyC', B(1)); set('ShiftLeft', B(6)); set('KeyQ', B(4));
   vHeat = B(7);
-  if (edge(14) && MODE==='arena') actions.push('parry');
+  if (edge(14) && DUEL) actions.push('parry');
   if (edge(15)) actions.push('power');
   if (edge(2)) actions.push('punch');
   if (edge(3)) actions.push('slam');
   if (edge(5)) actions.push('dash');
-  if (edge(11) || edge(10)) actions.push('pound');
+  if (edge(11)) { if(DUEL)fightView.toggle(st); else actions.push('pound'); }
+  if (edge(10)) actions.push('pound');
   if (edge(13)) actions.push('grab');
   if (edge(12)) cycleCam();
 }
@@ -2933,7 +3002,7 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches && 'ontouchstart' in wi
 function buildTouch() {
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
-    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['pound', 'ÇAKIL'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power','ÖZEL'],['grab','TUT'],['xray','RÖNTGEN'],...(MODE==='arena'?[['parry','KONTRA']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['pound', 'ÇAKIL'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power','ÖZEL'],['grab','TUT'],['xray','RÖNTGEN'],...(DUEL?[['parry','KONTRA'],['kick','TEKME'],['lock','KİLİT']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
   document.body.appendChild(root);
   const stick = root.querySelector('#tStick'), knob = stick.firstChild;
   let sid = null, lid = null, lx = 0, ly = 0;
@@ -2963,6 +3032,7 @@ function buildTouch() {
     b.addEventListener('touchstart', (e) => {
       e.preventDefault(); e.stopPropagation();
       if (k === 'pause') pauseGame();
+      else if(k==='lock') fightView.toggle(st);
       else if (k === 'heat') vHeat = true;
       else if (k in HOLD) vkeys.add(HOLD[k]);
       else actions.push(k);
@@ -3362,8 +3432,9 @@ function updateScoreView() {
   scoreEl.classList.toggle('warn', MODE === 'yaris' && G.state === 'play' && G.left < 15);
 }
 function checkEnd() {
-  if ((MODE !== 'gorev' && MODE !== 'yaris' && MODE !== 'arena') || endShown || !st || !st.game.end) return;
+  if ((MODE !== 'gorev' && MODE !== 'yaris' && !DUEL) || endShown || !st || !st.game.end) return;
   endShown = true;
+  document.body.classList.add('finished');
   const E = st.game.end;
   setTimeout(() => {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -3371,7 +3442,24 @@ function checkEnd() {
     setPlaying(false, true);
     const el = document.getElementById('endscreen');
     const h1 = el.querySelector('h1'), why = el.querySelector('.why'), stats = el.querySelector('.stats');
-    if(E.arena) {
+    if(E.story) {
+      const c=chapterFor(MAP);
+      const prize=finishChapter(E);
+      h1.textContent=E.won ? (c===chapters[2]?'ŞEHİRLER AYDINLANDI':'BÖLÜM TAMAM') : 'SİNYAL KESİLDİ';
+      why.textContent=E.won?c.ending:E.stage==='boss'?c.hint:E.stage==='guards'?'Muhafızlara kilitlen. Son anda kontra yapıp tekmeyle karşılık ver.':c.goal;
+      const chain=E.maxChain>1?'  ·  '+E.maxChain+'× seri':'';
+      stats.textContent=E.kills+' nakavt'+chain+'  ·  '+fmtTime(E.time);
+      const gain=document.createElement('div');
+      gain.className='nextGoal'; gain.textContent=prize;
+      stats.append(gain);
+      if(E.won){
+        const badge=document.createElement('div');
+        const earned=c.earned(E);
+        badge.className='chapterBadge'+(earned?' earned':'');
+        badge.textContent=earned?'★ Ustalık yıldızı kazandın':'☆ Ustalık hedefi · '+c.challenge;
+        stats.append(badge);
+      }
+    } else if(E.arena) {
       h1.textContent=E.won ? 'ZAFER' : 'YENİLGİ';
       const category=`arena:${MAP}:${HERO_ID}:${DIFF}:${Number(E.dronesOn)}`;
       const best=E.won ? saveBest(category,Math.round(E.time*100),true) : null;
@@ -3409,8 +3497,9 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=154';
-const battle = battleView(scene,camera,HERO_ID,MODE);
+import { battleView } from './battle-view.js?v=155';
+const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
+const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
 let hudDebug = false;
 addEventListener('keydown', (e) => { if (e.code === 'F3') { hudDebug = !hudDebug; e.preventDefault(); } });
@@ -3422,12 +3511,13 @@ function updateHud(dt) {
   const fps = Math.round(frames / hudT);
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   const velocity=`${Math.round(sp)} m/sn${st.player.dash ? ' · Süper hız ×'+st.player.dashLevel : ''}${st.player.held?' · Fırlat [G]':''}`;
-  const title=MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt · ${fmtTime(G.elapsed)}`:
+  const title=STORY?chapterFor(MAP).city.toLocaleUpperCase('tr-TR')+'   /   '+fmtTime(G.elapsed)+'\n'+G.kills+' nakavt':
+    MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt · ${fmtTime(G.elapsed)}`:
     MODE==='cok'?mpHudText(G):MODE==='gorev'?`KURTARMA   /   ${fmtTime(G.elapsed)}\nLois’in sesi ${clarityLabel(G.clarity)}`:
     (MODE==='yaris'?'YIKIM YARIŞI':'SERBEST YIKIM')+`\n${G.destroyed} bina · ${G.drones} dron`;
   const progress=MODE==='arena' ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
   hud.textContent=title+progress+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
-    (hudDebug?`\n${fps} FPS · en uzun kare ${Math.round(worstFrame*1000)} ms · ${QUALITY[qual.level].name}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
+    (hudDebug?`\n${fps} FPS · en uzun kare ${Math.round(worstFrame*1000)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
   frames = 0; hudT = 0; worstFrame = 0;
 }
 const beamVec = new THREE.Vector3();
@@ -3485,6 +3575,7 @@ function updateEnergyView() {
 // Kamera açıları: T ile değişir (normal -> uzak -> birinci şahıs)
 const CAM_MODES = ['third', 'far', 'pov'];
 const CAM_NAMES = { third: 'Normal', far: 'Uzak takip', pov: 'Birinci şahıs' };
+const shadowAnchor=new THREE.Vector3();
 const followPos = new THREE.Vector3(), camForward = new THREE.Vector3();
 const camTarget=new THREE.Vector3(), camKick=new THREE.Vector3(), frameVelocity=new THREE.Vector3();
 function cameraImpulse(dt) {
@@ -3494,7 +3585,7 @@ function cameraImpulse(dt) {
   const t=nowS(), amplitude=shake*shake*(camMode==='pov'?.067:.19);
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
-const CAM = { third: { dist: 7, up: 1.3 }, far: { dist: 22, up: 5 } };
+const CAM = { third: { dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
 let camMode = 'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
 function updateCameraView(dt) {
@@ -3505,7 +3596,9 @@ function updateCameraView(dt) {
   hero.group.visible = camMode !== 'pov';
   if (camMode === 'pov') {
     camera.position.copy(pRender).addScaledVector(UP,.75).addScaledVector(f,.25).add(camKick);
-    camera.lookAt(camTarget.copy(camera.position).add(f));
+    camTarget.copy(camera.position).add(f);
+    fightView?.aimPoint(st,f,camTarget);
+    camera.lookAt(camTarget);
     camera.fov += (80 + Math.min(speed * 0.2, 22) - camera.fov) * (1 - Math.exp(-4 * dt));
     camera.updateProjectionMatrix();
     sun.position.copy(pRender).addScaledVector(SUN_DIR, 350); sun.target.position.copy(pRender);
@@ -3524,7 +3617,9 @@ function updateCameraView(dt) {
   else camera.position.lerp(target,1-Math.exp(-(st?.player.knock?34:17)*dt));
   frame.cameraReady=true;
   camera.position.add(camKick);
-  camera.lookAt(camTarget.copy(pRender).addScaledVector(f,12).addScaledVector(UP,1.2));
+  camTarget.copy(pRender).addScaledVector(f,12).addScaledVector(UP,1.2);
+  fightView?.aimPoint(st,f,camTarget);
+  camera.lookAt(camTarget);
   const inertia=settings.shake ? 3.2*hero.surge-2.2*hero.brake : 0;
   camera.fov += ((camMode === 'third' ? 59 : 70) + inertia + Math.min(speed * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
   camera.updateProjectionMatrix();
@@ -3571,6 +3666,7 @@ function frame(now) {
       pRender.add(predErr.multiplyScalar(Math.exp(-14*dt)));
       if (motionGuard.limit(pRender,st.player.pos,HERO_ID,player.yaw,st.player.tilt)) predErr.set(0,0,0);
     }
+    fightView?.aim(st,dt);
     if(st)frameVelocity.fromArray(st.player.vel);
     else frameVelocity.set(0,0,0);
     const speed=frameVelocity.length();
@@ -3585,11 +3681,13 @@ function frame(now) {
     poseHero(dt,speed,blend,nowS(),hero,punchAnim,{...st?.player, laser:!!st?.laser?.on});
     if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
+    if(skyUpdate)climate=skyUpdate(Math.min(.25,rawMs*.001),qual.level,camera.position.y<WATER_Y && CITY.water,playing(),Sfx);
     navigatorMap.update();
     decorations?.update(now*.001);
     streetDetails?.update(camera,dt,qual.level);
     traffic?.(camera,dt,qual.level);
     battle.step(st,dt,nowS(),motionGuard);
+    fightView?.draw(st,nowS(),battle);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
     if (seaU) seaU.uT.value = nowS();
     updateGulls(nowS());
@@ -3603,6 +3701,7 @@ function frame(now) {
       }
     }
     updatePropViews(false);
+    illuminate?.(propViews,climate,qual.level);
     updateInteriorVis();
     compactResidents();
     updateLaserView();
@@ -3620,7 +3719,7 @@ function frame(now) {
     updateTrail(speed, !!(st && st.player.dash));
     Sfx.wind(st && st.player.dash ? 120 : speed);
     Sfx.listener(camera);
-    if(playing()) updateQuality(rawMs, Math.min(.25,rawMs/1000));
+    if(playing()) updateQuality(rawMs);
     updateHud(rawMs/1000);
     pollPad(dt);
     sendInput();
@@ -3628,13 +3727,24 @@ function frame(now) {
   if (!playing() && !endShown) { requestAnimationFrame(frame); return; }
   if (cityVisuals && simReady) {
     outlook?.atmosphere(camera, scene.fog, qual.level, VIEW_MUL[qual.view]);
-    cityVisuals.refreshLight(renderer, SUN_DIR, now);
+    cityVisuals.refreshLight(renderer, SUN_DIR, now, !software && qual.level<=1 && qual.ema<20, pRender);
     sun.shadow.intensity = 1 - THREE.MathUtils.smoothstep(camera.position.y,365,485);
   }
   selectCityLayers(camera);
   qual.frameN = (qual.frameN || 0) + 1;
   renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = sun.shadow.intensity > 0 && (qual.shEvery <= 1 || qual.frameN % qual.shEvery === 0);
+  const every=qual.shEvery+(settings.autoQuality && qual.ema>22?1:0);
+  const shifted=shadowAnchor.distanceToSquared(pRender)>(QUALITY[qual.level].shR*.23)**2;
+  renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled && sun.shadow.intensity>0 &&
+    (!qual.shadowReady || shifted || qual.frameN%every===0);
+  if(renderer.shadowMap.needsUpdate){
+    // Işık izdüşümünü gölge dokusunun piksel merkezine sabitle.
+    const unit=2*QUALITY[qual.level].shR/sun.shadow.mapSize.x;
+    shadowAnchor.copy(pRender).divideScalar(unit).round().multiplyScalar(unit);
+    sun.target.position.copy(shadowAnchor);
+    sun.position.copy(shadowAnchor).addScaledVector(SUN_DIR,350);
+    qual.shadowReady=true;
+  }
   const tR = performance.now();
   renderer.render(scene, camera);
   const rMs = performance.now() - tR;
@@ -3648,7 +3758,7 @@ initialMessages.length = 0;
 requestAnimationFrame(frame);
 
 window.__game = {
-  prof, battle, hero, software, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
+  prof, battle, hero, software, debris, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
   fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')

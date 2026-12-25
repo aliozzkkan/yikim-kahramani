@@ -16,6 +16,11 @@ if (isMainThread) {
       worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
     }));
   }
+  for(const map of ['hollywood','istanbul','manhattan'])
+    scenario('Hikâye rotası, muhafızlar ve bölüm sonu · '+map,'hikaye',{map,win:true});
+  scenario('Hedef kilidiyle yaklaşma, hız kesme ve lazer', 'arena', {lock:true});
+  scenario('Havada seri vuruş ve bitirici tekme','arena',{combo:true});
+  scenario('Havada tutma ve aşağı fırlatma','arena',{grip:true});
   for (const h of HEROES) scenario(h.name + ' özel gücü ve bekleme süresi', 'arena', { hero: h.id });
   for (const timing of ['front','behind','early']) {
     scenario('Arena kontrada yön ve zamanlama · '+timing,'arena',{timing});
@@ -85,7 +90,63 @@ if (isMainThread) {
   assert.equal(state.player.hero, hero);
   assert.equal(state.game.state, mode === 'serbest' ? 'free' : 'play');
 
-  if (workerData.noParry) {
+  if(mode==='cok'){
+    await send({t:'eval',src:'return S.drivers.length'});
+    assert.equal(probe,0);
+  }
+  if(mode==='hikaye'){
+    const traffic="return S.drivers.map(d=>[d.p.pos.x,d.p.pos.z])";
+    await send({t:'eval',src:traffic});
+    const parked=probe;
+    assert.ok(parked.length>0 && parked.length<=112);
+    for(let i=0;i<15;i++)await step();
+    await send({t:'eval',src:traffic});
+    assert.ok(probe.some(([x,z],i)=>Math.hypot(x-parked[i][0],z-parked[i][1])>.1));
+    assert.equal(state.story.stage,'signal');
+    assert.equal(state.story.index,0);
+    for(let i=0;i<3400 && !state.game.end;i++){
+      const signal=state.story.target;
+      const target=state.bots.find(b=>b.hp>0);
+      const goal=signal || target?.pos;
+      if(!goal){await step();continue;}
+      const [x,y,z]=goal.map((v,k)=>v-state.player.pos[k]);
+      const dist=Math.hypot(x,y,z);
+      const shooting=target && (!signal || (map==='istanbul' && dist<14));
+      const [dx,dy,dz]=shooting?target.pos.map((v,k)=>v-state.player.pos[k]):[x,y,z];
+      await step({cam:'pov',yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy-(shooting ? .75:0),Math.hypot(dx,dz)),
+        keys:!shooting && (signal && (map!=='istanbul' || dist>=14))?['KeyW']:[],
+        heat:!!shooting || map==='manhattan' && !!signal});
+    }
+    assert.equal(state.game.end?.stage,'boss',JSON.stringify([state.story,state.player.pos,state.bots.map(b=>b.pos)]));
+    assert.ok(state.game.end.won && state.game.end.story);
+    assert.equal(state.game.kills,map==='hollywood'?2:3);
+  } else if(workerData.lock) {
+    await send({t:'eval',src:'S.bots[0].pos.copy(S.player.pos); S.bots[0].pos.x+=18; S.bots[0].stun=10;'});
+    const bot=state.bots[0],input={focus:bot.id,keys:['KeyW'],yaw:-Math.PI/2,pitch:0};
+    for(let i=0;i<85;i++)await step(input);
+    const range=state.bots[0].pos[0]-state.player.pos[0];
+    assert.ok(range>1 && range<4,range);
+    await step({...input,heat:true});
+    assert.ok(state.bots[0].hp<bot.hp);
+  } else if(workerData.combo||workerData.grip) {
+    await send({t:'eval',src:'S.bots[0].pos.copy(S.player.pos); S.bots[0].pos.x+=3; S.bots[0].wait=10;'});
+    if(workerData.grip) {
+      await step({},['grab']);
+      assert.ok(state.bots[0].caught && state.player.grip>0);
+      for(let i=0;i<22;i++) await step();
+      await step({},['pound']);
+      assert.ok(!state.bots[0].caught && !state.player.grip && state.bots[0].vel[1]<-60);
+      assert.equal(state.player.strike,'spike');
+    }else{
+      for(let i=1;i<=3;i++){
+        await step({},['punch']);
+        assert.equal(state.player.chain,i);
+        if(i<3)for(let j=0;j<18;j++)await step();
+      }
+      assert.equal(state.player.strike,'kick');
+      assert.ok(state.bots[0].knock>0);
+    }
+  } else if (workerData.noParry) {
     await step({},['parry']);
     assert.equal(state.player.parryCd,0);
     assert.equal(state.energy.v,100);

@@ -4,16 +4,16 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Yıkım Kahramanı</title>
-<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Altı kahraman, üç şehir, botlara karşı Arena ve çok oyunculu savaşlar." />
+<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Altı kahraman, üç şehir, Kırılma Hattı hikâyesi, Arena ve çok oyunculu savaşlar." />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Yıkım Kahramanı — her şey yıkılabilir" />
-<meta property="og:description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen süper kahraman oyunu. Kurulum yok, tarayıcıda oyna." />
+<meta property="og:description" content="Hollywood, İstanbul ve Manhattan'da uç. Kırılma Hattı’nda üç şehri kurtar veya Arena'da savaş. Tarayıcıda oyna." />
 <meta property="og:image" content="https://aliozzkkan.github.io/yikim-kahramani/docs/menu.jpg" />
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<link rel="stylesheet" href="menu.css">
-<link rel="stylesheet" href="hud.css?v=154">
+<link rel="stylesheet" href="menu.css?v=155">
+<link rel="stylesheet" href="hud.css?v=155">
 <link rel="stylesheet" href="city-map.css">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
@@ -22,12 +22,12 @@
     "three": "./vendor/three.module.min.js",
     "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
     "three/addons/objects/Sky.js": "./vendor/Sky.js",
-    "./resources.js": "./resources.js?v=154",
-    "./city-visibility.js": "./city-visibility.js?v=154",
-    "./motion-view.js": "./motion-view.js?v=154",
-    "./fighters.js": "./fighters.js?v=154",
-    "./impact-fx.js": "./impact-fx.js?v=154",
-    "./soundscape.js": "./soundscape.js?v=154"
+    "./resources.js": "./resources.js?v=155",
+    "./city-visibility.js": "./city-visibility.js?v=155",
+    "./motion-view.js": "./motion-view.js?v=155",
+    "./fighters.js": "./fighters.js?v=155",
+    "./impact-fx.js": "./impact-fx.js?v=155",
+    "./soundscape.js": "./soundscape.js?v=155"
   }
 }
 </script>
@@ -53,7 +53,7 @@
           <i id="modeIcon"></i><span><small>OYUN MODU</small><b id="modeTitle"></b></span><i data-icon="next"></i>
         </button>
         <button class="selectrow" id="mapSelect" data-dialog="maps">
-          <i data-icon="map"></i><span><small>HARİTA</small><b id="mapTitle"></b></span><i data-icon="next"></i>
+          <i data-icon="map"></i><span><small id="mapCaption">HARİTA</small><b id="mapTitle"></b></span><i data-icon="next"></i>
         </button>
         <div id="diffRow"><small>ZORLUK</small><button data-d="0">Kolay</button><button data-d="1">Normal</button><button data-d="2">Zor</button></div>
         <label id="nameRow"><small>OYUNCU ADI</small><input id="setName" maxlength="14" placeholder="Kahraman"></label>
@@ -73,6 +73,7 @@
       </div>
       <button id="who" title="Kahraman ayrıntıları"><strong></strong><i data-icon="info"></i></button>
       <div id="signature"><i data-icon="bolt"></i><span></span></div>
+      <div id="mastery" hidden><span></span><i></i></div>
       <div id="portraits" aria-label="Kahraman seçimi"></div>
     </section>
   </main>
@@ -91,7 +92,10 @@
         <div class="k"><kbd>Sol tık</kbd></div><div>Süper yumruk</div>
         <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div>Lazeri ateşlemek için basılı tut</div>
         <div class="k"><kbd>B</kbd></div><div>Kahramanın özel gücü</div>
-        <div class="k"><kbd>Z</kbd></div><div>Arena’da rakibe dön ve son anda kontra yap. Oyun kolunda yön tuşu sol.</div>
+        <div class="k"><kbd>J</kbd><kbd>K</kbd></div><div>Arena ve hikâyede J ile yumruk, K ile tekme. Üç yumruk da tekmeyle biter.</div>
+        <div class="k"><kbd>G</kbd><kbd>X</kbd></div><div>Yakın rakibi G ile yakala. Tekrar G ile fırlat veya X ile yere çak.</div>
+        <div class="k"><kbd>L</kbd></div><div>Hedefe kilitlen veya kilidi bırak. Oyun kolunda sağ çubuğa bas.</div>
+        <div class="k"><kbd>Z</kbd></div><div>Arena ve hikâyede rakibe dön ve son anda kontra yap. Oyun kolunda yön tuşu sol.</div>
         <div class="k"><kbd>E</kbd></div><div>Şok dalgası</div>
         <div class="k"><kbd>X</kbd></div><div>Yere çakıl. Daha yüksekten dalarak etki alanını genişlet.</div>
         <div class="k"><kbd>V</kbd></div><div>Süper hız 1× → 2× → 3× · Dördüncü basışta dur</div>
@@ -109,7 +113,8 @@
   <section id="pSet">
       <div id="settings">
         <div class="row"><span>Görsel stil</span><select id="setStyle"><option value="toon">Stilize (çizgi film)</option><option value="real">Gerçekçi</option></select></div>
-        <div class="row"><span>Şehir ışığı<small>Gerçekçi stilde yeni oyunda uygulanır</small></span><select id="setLight"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option></select></div>
+        <div class="row"><span>Şehir ışığı<small>Gerçekçi stilde yeni oyunda uygulanır</small></span><select id="setLight"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option><option value="cycle">Gün döngüsü</option></select></div>
+        <div class="row"><span>Hava durumu<small>Yağmur, ıslak yollar ve gök gürültüsü</small></span><select id="setWeather"><option value="auto">Değişken</option><option value="clear">Açık</option><option value="rain">Yağmurlu</option><option value="storm">Fırtına</option></select></div>
         <div class="row"><span>Otomatik kalite<small>FPS düşerse ayarı kendisi düşürür</small></span><label class="sw"><input type="checkbox" id="setAuto"><i></i></label></div>
         <div class="row"><span>Kalite</span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
         <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
@@ -157,8 +162,14 @@
     </div>
   </div>
   <div id="readout"><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div><div id="parry" hidden><kbd>Z</kbd><span>Kontra</span><b></b></div></div>
+  <div id="storyHUD" hidden><div id="directive"><strong></strong><span></span><i></i></div>
+    <div id="chapterIntro" hidden><small></small><strong></strong><p></p></div>
+    <div id="zonePointer" hidden></div><div id="bossBar" hidden><b></b><span></span><i></i></div>
+    <div id="danger" hidden></div></div>
+  <div id="streak" hidden><b></b><span></span><i></i></div>
+  <div id="combatHint" hidden></div>
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=154"></script>
+<script type="module" src="menu.js?v=155"></script>
 </body></html>

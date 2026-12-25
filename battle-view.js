@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {chapterFor} from './campaign.js?v=155';
 import {heroById} from './roster.js';
 import {makeHero,poseHero} from './fighters.js';
 
@@ -26,20 +27,40 @@ function locate(tag, at, camera, distance) {
   tag.classList.toggle('outside',outside);
   if(outside)tag.style.setProperty('--angle',Math.atan2(-p.y,p.x)+'rad');
 }
-function mount(b,scene){
-  const h=makeHero(b.hero,{lite:true});
+function mount(b,scene,chapter){
+  const h=makeHero(b.hero,{lite:!b.boss});
+  if(b.boss){
+    h.mesh.material.color.setHex(0x754e79);
+    h.beamColor=chapter.hue;
+    const seal=new THREE.Group();
+    h.group.add(seal); seal.position.set(0,.46,.32);
+    const crystal=new THREE.OctahedronGeometry(1);
+    const mat=new THREE.MeshBasicMaterial({color:chapter.hue});
+    const shards=new THREE.InstancedMesh(crystal,mat,12);
+    const tr=new THREE.Object3D();
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      tr.position.set(Math.sin(a)*.75,Math.cos(a)*.75,0);
+      tr.rotation.z=-a; tr.scale.set(.047,i%3 ? .128:.29,.06);
+      tr.updateMatrix();shards.setMatrixAt(i,tr.matrix);
+    }
+    seal.add(shards);h.seal=seal;
+    const dispose=h.dispose;
+    h.dispose=()=>{crystal.dispose();mat.dispose();dispose();};
+  }
   scene.add(h.group);
   const tag=document.createElement('div');
-  tag.className='target';
+  tag.className=b.boss?'target boss':'target';
   tag.innerHTML='<span></span><meter min="0" max="1"></meter><i></i><small></small>';
   el('targets').append(tag);
   return {h,tag,initial:true,lastHp:b.maxHp};
 }
-export function battleView(scene,camera,heroId,mode){
-  const bots=new Map(), active=mode==='arena'||mode==='cok';
+export function battleView(scene,camera,heroId,mode,map){
+  const duel=mode==='arena'||mode==='hikaye',chapter=chapterFor(map);
+  const bots=new Map(), active=duel||mode==='cok';
   const roster=heroById(heroId), hp=el('hpValue'), life=el('health'), damage=el('damage'), msg=el('roundMsg');
   const [slam,power,parry]=el('readout').children;
-  parry.hidden=mode!=='arena';
+  parry.hidden=!duel;
   const touchParry=document.querySelector('[data-k=parry]');
   const touchPower=document.querySelector('[data-k="power"]'), touchSlam=document.querySelector('[data-k="slam"]');
   el('callsign').textContent=roster.name;
@@ -70,9 +91,9 @@ export function battleView(scene,camera,heroId,mode){
       P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : '';
     write(msg,hint || (P.counter>0?'Kontra · Şok dalgası hazır':P.parry>0?'Savunma':''));
     msg.classList.toggle('counter',P.counter>0);
-    if(mode!=='arena')return;
+    if(!duel)return;
     cooldown(parry,P.parryCd);
-    const unavailable=!!(P.held||P.dash||P.pound||P.knock||P.stun||st.energy.lock||st.energy.v<8);
+    const unavailable=!!(P.held||P.grip||P.dash||P.pound||P.knock||P.stun||st.energy.lock||st.energy.v<8);
     if(!P.parryCd && unavailable) write(parry.lastElementChild,st.energy.v<8?'Enerji az':'Bekle');
     if(touchParry){
       write(touchParry,P.parryCd?P.parryCd.toFixed(1)+' sn':'KONTRA');
@@ -82,7 +103,7 @@ export function battleView(scene,camera,heroId,mode){
     camera.updateMatrixWorld(true);
     const age=clamp((performance.timeOrigin+performance.now()-st.tw)/1000,0,.075);
     for(const b of st.bots){
-      if(!bots.has(b.id))bots.set(b.id,mount(b,scene));
+      if(!bots.has(b.id))bots.set(b.id,mount(b,scene,chapter));
       const actor=bots.get(b.id), {h,tag}=actor;
       const g=h.group,speed=Math.hypot(...b.vel);
       // Yüksek hızlı bir darbe veya duvar temasında eski taraftan yeni
@@ -102,6 +123,11 @@ export function battleView(scene,camera,heroId,mode){
       actor.lastHp=b.hp;
       actor.initial=false;
       poseHero(dt,speed,clamp((speed-4)/18,0,1),now+b.id,h,b.punchAnim,b);
+      if(h.seal) {
+        h.seal.rotation.z=now*(st.story.rage?2:.6);
+        h.seal.scale.setScalar((st.story.rage?1.28:1)+.09*Math.sin(now*6));
+        h.mesh.material.emissive.lerp(h.seal.children[0].material.color,st.story.rage ? .42:.17);
+      }
       tag.hidden=b.hp<=0;
       if(tag.hidden)continue;
       const distance=camera.position.distanceTo(g.position);
@@ -112,7 +138,7 @@ export function battleView(scene,camera,heroId,mode){
       tag.classList.toggle('imminent',soon);
       tag.style.setProperty('--windup',b.windup);
       write(tag.lastChild,b.attackType);
-      write(tag.firstChild,`${b.windup>.15?'! ':''}${heroById(b.hero).name} · ${Math.round(distance)} m`);
+      write(tag.firstChild,`${b.windup>.15?'! ':''}${b.boss?chapter.boss:heroById(b.hero).name} · ${Math.round(distance)} m`);
       tag.children[1].value=b.hp/b.maxHp;
     }
     const ready=alert&&!P.parryCd&&!unavailable;

@@ -1,4 +1,6 @@
-# Yıkım Kahramanı geliştirme raporu
+# Yıkım Kahramanı geliştirme raporu · Sürüm 154
+
+[Güncel rapor · Kırılma Hattı](kirilma-hatti.md)
 
 **Karşılaştırma sürümü** `cc6d2c3` · **Kapsam** Tarayıcı istemcisi, fizik işçisi ve tek dosyalık oyun
 

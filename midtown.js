@@ -50,7 +50,7 @@ const heightMaterial = new THREE.ShaderMaterial({
     varying float height;
     void main(){ gl_FragColor = vec4(height,0.,0.,1.); }`
 });
-let dirty = true, refreshAfter = 0, pendingProbe;
+let dirty=true,refreshAfter=0,pendingProbe,reflectors,probeChanged=false,probeAfter=0;
 function castDistrict(mesh, independent = false) {
   const proxy = new THREE.InstancedMesh(mesh.geometry, heightMaterial, mesh.count);
   if (independent) proxy.instanceMatrix.copy(mesh.instanceMatrix);
@@ -61,12 +61,20 @@ function castDistrict(mesh, independent = false) {
   return proxy;
 }
 
-export function refreshLight(renderer, sun, time) {
+export function refreshLight(renderer,sun,time,canRefresh=false,player) {
   wind.value = time*.00019;
   // Yavaş bağlantıda da ilk yansımayı cephe dokusu hazır olunca al.
   if (pendingProbe && atlas.image) {
+    reflectors=pendingProbe;
     captureCity(renderer,pendingProbe);
-    pendingProbe = null;
+    pendingProbe=null;
+    probeAfter=time+4500;
+  } else if(canRefresh && reflectors && probeChanged && time>=probeAfter) {
+    // Hasarlı yapıların kutuları gölge listesinden çıkarıldı. Sadece boş
+    // kare bütçesi olduğunda, aynı veriden güncel şehir yansımasını al.
+    captureCity(renderer,reflectors,player);
+    probeChanged=false;
+    probeAfter=time+6000;
   }
   if (!dirty || time < refreshAfter) return;
   slope.set(sun.x/sun.y,sun.z/sun.y);
@@ -126,6 +134,13 @@ const range = new THREE.Vector2();
 
 const wind = {value:0};
 const dusk = {value:0}, direction={value:new THREE.Vector3()};
+export const night={value:0}, storm={value:0}, wet={value:0}, flash={value:0}, clock={value:0};
+export function setSky(state,sun,fog,light,time) {
+  if(direction.value.distanceToSquared(sun)>.00015){dirty=true;direction.value.copy(sun);}
+  haze.copy(fog);
+  night.value=state.night;dusk.value=state.dusk;storm.value=state.rain;wet.value=state.wet;
+  flash.value=light;clock.value=time;
+}
 export function afternoon(sun, toon, waterfront=true, sunset=false) {
   dusk.value=sunset?1:0;
   direction.value.copy(sun);
@@ -143,7 +158,7 @@ export function afternoon(sun, toon, waterfront=true, sunset=false) {
   waves.needsUpdate = true;
   const m = new THREE.ShaderMaterial({
     defines: toon ? { STYLED:1 } : waterfront ? {} : {INLAND:1},
-    uniforms: { wind, dusk, waves:{value:waves}, clouds: { value: sky }, sun: { value: sun }, chart: { value: chart },
+    uniforms: { wind, dusk, night, storm, flash, clock, waves:{value:waves}, clouds: { value: sky }, sun: { value: sun }, chart: { value: chart },
       mist: { value: haze }, limits: { value: range } },
     side: THREE.BackSide, depthWrite: false,
     vertexShader: `
@@ -155,7 +170,7 @@ export function afternoon(sun, toon, waterfront=true, sunset=false) {
     fragmentShader: `
       varying vec3 ray;
       uniform sampler2D clouds, chart, waves;
-      uniform float wind, dusk;
+      uniform float wind, dusk, night, storm, flash, clock;
       uniform vec3 sun, mist;
       uniform vec2 limits;
       void main() {
@@ -172,9 +187,12 @@ export function afternoon(sun, toon, waterfront=true, sunset=false) {
           c = mix(c,vec3(1.,.97,.92),smoothstep(.08,.16,d.y)*(1.-smoothstep(.16,.3,d.y))*smoothstep(.75,.95,band)*.35);
           c += vec3(1.,.86,.6)*(.35*pow(s,24.)+1.2*pow(s,900.));
           #else
-          c = texture2D(clouds, vec2(u, d.y*.95)).rgb;
+          float scroll=clock*.00083;
+          c = texture2D(clouds, vec2(u+scroll, d.y*.95)).rgb;
+          float cloudLuma=dot(c,vec3(.21,.72,.07));
           c = mix(c,vec3(.035,.125,.39),smoothstep(.68,1.,d.y));
-          if(dusk>.5){
+          vec3 day=c;
+          if(dusk>.001){
             // Bulut parlaklığını koru, ufka yakın ışığı daha sıcak dağıt.
             float luminance=dot(c,vec3(.23,.66,.11));
             float rim=pow(s,6.);
@@ -185,8 +203,32 @@ export function afternoon(sun, toon, waterfront=true, sunset=false) {
             c+=vec3(1.,.51,.31)*smoothstep(.22,.88,luminance)*(.22+.65*rim);
             c+=vec3(1.,.41,.08)*(.53*pow(s,28.)+1.7*pow(s,660.));
           }
+          c=mix(day,c,dusk);
           c = mix(mist,c,smoothstep(0.,.13,d.y));
           c += smoothstep(0.,.085,d.y)*vec3(1.,.7,.42)*(.38*pow(s,10.)+1.12*pow(s,290.)+3.*smoothstep(.99990,.99996,s));
+          if(night>.001){
+            vec3 skyNight=mix(mist,vec3(.004,.009,.033),smoothstep(0.,.46,d.y));
+            skyNight+=vec3(.045,.072,.14)*cloudLuma*smoothstep(.01,.28,d.y);
+            vec2 grid=vec2(u*1405.,d.y*430.);
+            vec2 id=floor(grid);
+            float chance=fract(sin(dot(id,vec2(33.131,89.007)))*2357.38);
+            float star=1.-smoothstep(.06,.37,length(fract(grid)-.5));
+            skyNight+=step(.986,chance)*star*vec3(.81,.87,1.)*smoothstep(.13,.54,d.y);
+            float moon=smoothstep(.9994,.99967,s);
+            vec2 craterUV=vec2(dot(d,vec3(sun.z,0.,-sun.x)),d.y-sun.y);
+            float crater=texture2D(waves,craterUV*1.7).r;
+            skyNight+=vec3(.41,.65,.94)*(.26*pow(s,67.)+.45*pow(s,980.));
+            skyNight+=vec3(.92,.95,1.)*moon*(.75+crater*.34);
+            c=mix(c,skyNight,night);
+          }
+          if(storm>.005){
+            vec2 flow=vec2(u*1.52+scroll*1.54,d.y*.72);
+            float swirl=.63*texture2D(waves,flow*.034).r+.28*texture2D(waves,flow*.083).r+.09*texture2D(waves,flow*.17).r;
+            float cell=smoothstep(.13,.96,cloudLuma*.52+.66*swirl);
+            vec3 stormCloud=mix(vec3(.026,.039,.068),vec3(.31,.39,.54),cell)*(1.-night*.68);
+            c=mix(c,mix(mist,stormCloud,smoothstep(.01,.28,d.y)),storm*.85);
+            c+=vec3(.54,.71,1.)*flash*cell;
+          }
           #endif
         } else {
           #ifdef INLAND
@@ -208,7 +250,7 @@ export function afternoon(sun, toon, waterfront=true, sunset=false) {
           vec3 river = vec3(.012,.054,.072)*(1.+chop*.46+swell*.33);
           river += reflected*(.046+.27*pow(1.+d.y,4.));
           river += vec3(1.,.67,.34)*(pow(glint,65.)*.27+pow(glint,440.)*1.24);
-          c = mix(land*vec3(.68,.74,.87),river,water);
+          c = mix(land*vec3(.68,.74,.87),river,water)*(1.-night*.77);
           float depth = -dot(d,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])) * distanceToGround;
           float fog = max(smoothstep(limits.x,limits.y,depth),smoothstep(7300.,13800.,edge));
           // Three.js sisi ekran renklerinde karıştırır, zemini de aynı aralıkta tut.
@@ -294,15 +336,16 @@ export async function districts(scene) {
   }
 }
 
-// Bryant Park üzerinden bir kez alınan altı görünüm. Her pencerede bakış
+// Şehrin altı yönden çekilen çevre görüntüsü. Her pencerede bakış
 // yönüne göre aynı küpün farklı bir noktası okunur. Kare başına ek kamera yok.
 const reflections = new THREE.WebGLCubeRenderTarget(256,{
   generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter
 });
-function captureCity(renderer, mesh) {
+function captureCity(renderer, mesh, player) {
   const scene = new THREE.Scene();
   const probe = new THREE.CubeCamera(.5,1450,reflections);
-  probe.position.set(-25,54,33);
+  if(player)probe.position.set(player.x,Math.max(16,player.y+9),player.z);
+  else probe.position.set(-25,54,33);
   const mat = new THREE.MeshBasicMaterial();
   mat.onBeforeCompile = sh => {
     sh.uniforms.walls = {value:atlas};
@@ -360,9 +403,9 @@ const facadeGLSL = `
       base *= (.41 + reflection*.79) * (.75 + blind*.32);
       base += glass*((.18+.36*fresnel)*reflection*vec3(.66,.85,1.07) + vec3(1.2,.71,.32)*flare);
       if (blind>.97) base += vec3(.31,.14,.025);
-      if (dusk>.5) {
-        base*=vec3(.78,.72,.83);
-        base+=vec3(1.,.54,.23)*glass*smoothstep(.76,.82,blind);
+      if (dusk>.001) {
+        base*=mix(vec3(1.),vec3(.78,.72,.83),dusk);
+        base+=vec3(1.,.54,.23)*dusk*glass*smoothstep(.76,.82,blind);
       }
     }
     return base;
@@ -377,10 +420,12 @@ export function asphalt(material,sun) {
   material.customProgramCacheKey=()=>'asphalt';
   material.onBeforeCompile=sh=>{
     sh.uniforms.asphaltSun={value:sun};
+    Object.assign(sh.uniforms,{wet,night,clock});
     sh.uniforms.dusk=dusk;
     sh.uniforms.skylineEnv={value:reflections.texture};
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec3 asphaltSun;
+      uniform float wet,night,clock;
       uniform float dusk;
       uniform samplerCube skylineEnv;`)
       .replace('#include <opaque_fragment>',`
@@ -389,14 +434,22 @@ export function asphalt(material,sun) {
         float angle=pow(1.-abs(viewRay.y),4.);
         float grain=texture2D(map,vMapUv*vec2(1.,3.71)).g;
         float wetArea=smoothstep(.002,.09,grain);
+        if(wet>.02){
+          float ripple=texture2D(map,cityPt.xz*.062+vec2(clock*.003,0.)).r;
+          mirrorRay.xz+=wet*vec2(ripple-.12,grain-.06)*.34;
+          mirrorRay=normalize(mirrorRay);
+          wetArea=mix(wetArea,1.,wet*.6);
+        }
         float glint=pow(max(dot(mirrorRay,asphaltSun),0.),125.);
         vec3 reflected=mix(vec3(.13,.21,.32),vec3(.37,.15,.13),dusk);
-        if(dusk>.5){
+        if(dusk+wet>.02){
           vec4 city=textureCube(skylineEnv,mirrorRay);
-          reflected=mix(reflected,city.rgb,city.a);
+          reflected=mix(reflected,city.rgb,city.a*clamp(dusk+wet,0.,1.));
         }
-        outgoingLight+=angle*(.075+.18*wetArea+.2*dusk)*reflected;
-        outgoingLight+=vec3(1.,.53,.21)*glint*(.03+wetArea*.42)*dusk;
+        reflected=mix(reflected,reflected*vec3(.25,.48,.88),night);
+        outgoingLight*=1.-wet*.33;
+        outgoingLight+=angle*(.075+.18*wetArea+.2*dusk+wet*wetArea*.68)*reflected;
+        outgoingLight+=mix(vec3(1.,.53,.21),vec3(.34,.62,1.),night)*glint*(.03+wetArea*.42)*dusk;
         #include <opaque_fragment>`);
   };
 }
@@ -416,7 +469,7 @@ export function registerBlocks(mesh,buildings){
   return i=>{
     shadowBlocks.array.fill(0,i*16,i*16+16);
     shadowBlocks.addUpdateRange(i*16,16);
-    shadowBlocks.needsUpdate=true;dirty=true;
+    shadowBlocks.needsUpdate=true;dirty=probeChanged=true;
   };
 }
 export function bakeBlocks(mesh){
@@ -540,7 +593,7 @@ export function skyline(scene, buildings, pitch, floor) {
       shadow.array.fill(0,a,b);
       shadow.addUpdateRange(a,b-a);
       shadow.needsUpdate = true;
-      dirty = true;
+      dirty = probeChanged = true;
       return;
     }
     if (visible) matrix.array.set(saved.subarray(a,b),a);

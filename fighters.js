@@ -60,11 +60,15 @@ const varyings='varying vec3 surface, restPos, restNormal;\n';
 // çizim çağrısını açmak yerine üç eksenden aynı paketi örnekliyoruz.
 function surfaceMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+  mat.userData.wear={value:0};
+  mat.userData.glow={value:1};
   mat.onBeforeCompile = (program) => {
+    program.uniforms.wear=mat.userData.wear;
+    program.uniforms.visorGlow=mat.userData.glow;
     program.uniforms.armorDetail={value:detail};
     program.vertexShader = varyings+'attribute vec3 finish;\n' + program.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n surface = finish; restPos = position; restNormal = normal;');
-    program.fragmentShader = varyings+'uniform sampler2D armorDetail;\n' + program.fragmentShader
+    program.fragmentShader = varyings+'uniform sampler2D armorDetail; uniform float wear,visorGlow;\n' + program.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float rock = step(surface.z, -.1);
         vec3 tile = restPos * mix(3.8,1.4,rock);
@@ -75,6 +79,8 @@ function surfaceMaterial() {
                     + w.z*texture2D(armorDetail,tile.xy);
         float grain = mix(detail.r,detail.a,step(.25,surface.y))-.5;
         float chips = detail.g-.5;
+        float scuff=smoothstep(.19,.46,abs(chips)) * wear * smoothstep(.06,.33,surface.y);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.28,.24),scuff);
         diffuseColor.rgb *= 1. + mix(.49*grain,1.55*chips,rock);
       `)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(surface.x + .28*grain,.16,1.);')
@@ -87,7 +93,7 @@ function surfaceMaterial() {
         normal = normalize(normal - (dFdx(bump)*bitan+dFdy(bump)*tanDir)*sign(det)/max(abs(det),.0000001));
       `)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * (max(0.,surface.z) + .075);
+        totalEmissiveRadiance += diffuseColor.rgb * (max(0.,surface.z)*visorGlow + .075);
         // Kumaşta yumuşak, cilalı zırh kenarlarında daha keskin gökyüzü yansıması.
         float rim = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         vec3 worldN = inverseTransformDirection(normal,viewMatrix);
@@ -243,6 +249,7 @@ const mirror = (s, points) => points.map(([x,y,z]) => [s*x,y,z]);
 
 // Solar'ın yüzeyinde kaş kemiği, göz çukurları, burun ve çene tek ağda.
 function portrait(m) {
+  const skull=m.bone;
   const curve = [
     [-109,17,19,-72],[-100,41,36,-58],[-84,57,50,-47],[-69,64,65,-30],
     [-54,69,72,-24],[-38,71,80,-15],[-23,76,91,-4],[-8,78,96,2],
@@ -274,11 +281,19 @@ function portrait(m) {
     m.oval(dark,x,2,-83,16,5,6);
     m.oval(tint(0xf8ddc9),x,2,-85,12,3.4,5);
     m.oval(hair,x,2,-90,4,4,2);
-    m.line(hair,3.8,...mirror(s,[[12,14,-97],[34,19,-90],[52,16,-79]]));
+    m.oval(tint(0xc1e6ff,.22,.05,.64),x+1,3.4,-92.4,1.2,1.2,.7,8);
+    m.joint('lid'+s,skull,x,6,-91);
+    m.oval(skin,0,0,0,14,1.5,3.2,12);
+    m.joint('brow'+s,skull,s*31,16,-90);
+    m.line(hair,3.8,...mirror(s,[[-19,-2,-7],[3,3,0],[21,0,11]]));
+    m.at(skull);
     m.oval(skin,s*9,-26,-101,7,5,6,8);
   }
   m.oval(tint(0x522925),0,-55,-95,23,1.7,2);
-  m.oval(tint(0xb25e4a),0,-58,-94,17,3,3);
+  m.joint('jaw',skull,0,-55,-93);
+  m.oval(tint(0xb25e4a),0,-3,-1,17,3,3);
+  m.oval(tint(0x8a4c3b,.72),0,-17,4,21,10,6);
+  m.at(skull);
   const tuft = tint(0x422721,.56);
   for (let i = -3; i <= 3; i++) {
     m.part(i*18,93-Math.abs(i)*6,-48,.25,.24,.25,() => {
@@ -515,6 +530,14 @@ function arm(m,id,torso,s,base,shell,trim,light) {
       });
     }
   }
+  // Kas kasıldığında dirseğin bağlantı noktası yerinde kalır.
+  if(!m.lite){
+    m.joint('biceps'+s,humerus,s*9*w,-166,-37*w);
+    m.oval(tech?coal:shell,0,0,0,56*w,102,46*w,14);
+    m.line(heavy?light:trim,2.7,[43*s*w,59,-22*w],[56*s*w,-6,-17*w],[38*s*w,-72,-14*w]);
+    m.at(humerus);
+    m.oval(base,-4*s,-166,43*w,50*w,105,34*w,14);
+  }
   const elbow = m.joint('elbow'+s,humerus,0,-303,0);
   m.oval(rubber,0,0,0,51*w,54,57*w);
   m.loft(base,[[-271,35,37],[-200,44,43],[-110,61,60],[-41,64,61],[4,56,57]].map(([y,x,z])=>[y,x*w,z*w]),14);
@@ -702,6 +725,7 @@ export function makeHero(id,{lite=false}={}) {
   return {
     id:def.id, beamColor:def.color, group, mesh, root, torso, head,
     arms:pair('arm'), elbows:pair('elbow'), hands:pair('hand'), legs:pair('leg'), knees:pair('knee'),
+    lids:pair('lid'), brows:pair('brow'),jaw:byName.jaw,flex:pair('biceps'),
     cloth, jets:id==='pulse'?pair('exhaust'):null, phase:0, drive:0, slip:0, surge:0, brake:0, lastSpeed:0, hand:1, lastPunch:0, tumble:0, torqued:false,
     dispose() {
       group.removeFromParent();
@@ -755,7 +779,12 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const release=clamp(((state.slamCd||0)-.81)*3);
   const dive=state.pound?1:0;
   const phase=1-clamp(punch);
-  const attack=THREE.MathUtils.smoothstep(phase,0,.22)*(1-THREE.MathUtils.smoothstep(phase,.31,1));
+  const kickTime=clamp((state.kick||0)/.46);
+  const kick=THREE.MathUtils.smoothstep(kickTime,0,.42)*(1-THREE.MathUtils.smoothstep(kickTime,.72,1));
+  const coil=Math.sin(kickTime*PI);
+  const grip=state.grip>0?1:0;
+  const upper=state.strike==='uppercut'?1:0;
+  const attack=(kickTime?0:1)*THREE.MathUtils.smoothstep(phase,0,.22)*(1-THREE.MathUtils.smoothstep(phase,.31,1));
   const brace=clamp(state.windup||0);
   const aim=state.laser && id!=='solar' && !fin && !heavy;
   const firing=aim?1:tech ? clamp(((state.powerT||0)-2.45)*4) : cast;
@@ -775,13 +804,27 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     h.tumble += (wrap-h.tumble)*(1-Math.exp(-dt*14));
     if(Math.abs(h.tumble-wrap)<.005) { h.tumble=0; h.torqued=false; }
   }
-  const limp=launched?1:Math.max(hit*.68,stun*.61);
+  const limp=launched||state.caught?1:Math.max(hit*.68,stun*.61);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack;
-  root.rotation.x=h.tumble;
+  root.rotation.x=h.tumble+.24*kick+.06*grip;
+  root.rotation.y=.57*coil;
+  root.position.y+=kick*.09;
+  if(h.jaw){
+    const blink=Math.pow(Math.max(0,Math.cos(t*1.69+.5*Math.sin(t*1.3))),220);
+    const tense=clamp(attack+kick+.67*cast+.5*grip+hit);
+    h.jaw.position.y=-.055-.008*tense-.0017*(1+breath);
+    for(let i=0;i<2;i++){
+      const close=Math.max(blink,hit*.87,stun*.6);
+      h.lids[i].position.y=.006-close*.004;
+      h.lids[i].scale.y=1+close*3.1;
+      h.brows[i].rotation.z=sides[i]*(.22*tense+.035*breath);
+      h.brows[i].position.y=.016-.003*tense+.002*stun;
+    }
+  }
   root.rotation.z=limp*.32-.19*h.slip*(1-limp);
   const crouch=(h.brake*.5+block*.46)*(1-limp);
   root.position.y-=.08*crouch;
-  const twist=h.hand*attack*.65-brace*.52+.18*h.slip;
+  const twist=h.hand*attack*.65-brace*.52+.18*h.slip-.9*coil;
   rotate(torso,(heavy?-.23:quick?-.18:-.055)*hover+hit*.24-.16*attack-.25*stun+.21*release+.24*crouch-.14*h.surge,
     (quick?-.35:-.14)*hover+twist,-.16*attack*h.hand-.055*breath*hover+.11*h.slip);
   rotate(head,(heavy ? .23:.07)*hover+1.02*fly+.25*hit-.36*stun,
@@ -820,15 +863,29 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
       lift+=.36*crouch+.23*Math.max(0,s*h.slip)*(1-strike);
       if(block){ shoulder=.89+fly*1.25; bend=1.46; lift=.06; }
     }
+    if(kickTime){
+      shoulder+=coil*(right?-.85:1.24); bend+=.66*coil; lift+=.35*coil;
+    }
+    if(upper && s===h.hand){shoulder+=.76*attack;bend+=.45*attack;}
+    if(grip){shoulder=1.54;lift=.06;bend=.19;}
+    if(state.caught){shoulder=1.26+.12*s;lift=.55;bend=.88;}
+    if(h.flex[i]){
+      const tension=clamp(.48*bend+.28*attack+.68*grip+.12*brace);
+      h.flex[i].scale.set(1+.13*tension,1-.11*tension,1+.24*tension);
+    }
     if (launched) { shoulder=.6+.69*s; bend=.5+.2*s; lift=1.17; }
     rotate(arms[i],shoulder,0,s*(lift+limp*.23));
     rotate(elbows[i],bend,s*block*.64,-s*(.08+block*.34));
     rotate(hands[i],wrist,0,0);
     const lead=!right;
     const knee=(lead?(quick ? .83:.32):-.1)*hover+.022*fly+.047*breath*hover*s;
-    rotate(legs[i],knee+.28*attack*h.hand*s+.55*crouch-.12*h.surge+limp*(lead ? .88:.25),-.085*s,s*((heavy ? .22:.11)*hover+.095*limp));
-    rotate(knees[i],-(lead?(quick?1.28:.54):.13)*hover-.083*fly-.66*limp-.7*crouch,0,0);
+    const chamber=lead ? .77*coil+1.08*kick+.98*fly*kick:-.71*coil;
+    rotate(legs[i],chamber+knee+.28*attack*h.hand*s+.55*crouch-.12*h.surge+limp*(lead ? .88:.25),-.085*s,s*((heavy ? .22:.11)*hover+.095*limp));
+    rotate(knees[i],(lead?-.95*coil+1.34*kick:-.69*coil)-(lead?(quick?1.28:.54):.13)*hover-.083*fly-.66*limp-.7*crouch,0,0);
   }
+  const fx=h.mesh.material.userData;
+  fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;
+  fx.glow.value=.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
   em.setHex(h.beamColor).multiplyScalar(cast*.31+brace*.22+block*.35+riposte*.58);
   if (hit) { em.r+=hit*.58; em.g+=hit*.055; em.b+=hit*.03; }

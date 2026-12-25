@@ -2,19 +2,19 @@
 
 Hollywood, İstanbul ve Manhattan üzerinde uç, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Altı kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://vps.appnor.io/oyun/) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=155) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 ![Kahraman, harita ve oyun modu seçimi](docs/menu.jpg)
 
-[Geliştirme raporu ve performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
+[Kırılma Hattı geliştirme raporu](docs/kirilma-hatti.md) · [Önceki sürümün performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
 
 ## Hızlı başlangıç
 
-Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://vps.appnor.io/oyun/), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
+Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=155), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
-Hazır paketteki **`Yikim-Kahramani.html`** dosyasını bilgisayarına kopyala. Dosyayı güncel Chrome veya Edge ile açıp **Oyna** düğmesine bas. Kurulum, yerel sunucu veya komut satırı gerekmez. Hollywood, İstanbul ve Manhattan haritaları, fizik motoru, karakterler, dokular ve sesler dosyanın içinde. Arena dahil tek oyunculu modlar çevrimdışı çalışır.
+Hazır paketteki **`Yikim-Kahramani.html`** dosyasını bilgisayarına kopyala. Dosyayı güncel Chrome veya Edge ile açıp **Oyna** düğmesine bas. Kurulum, yerel sunucu veya komut satırı gerekmez. Hollywood, İstanbul ve Manhattan haritaları, fizik motoru, karakterler, dokular ve sesler dosyanın içinde. Hikâye ve Arena dahil tek oyunculu modlar çevrimdışı çalışır.
 
 Kaynak koddan tek dosyalık paketi üretmek için Node.js ve npm bulunan makinede proje dizininden çalıştır.
 
@@ -43,7 +43,7 @@ Proje dizininde Python 3 ile yerel bir HTTP sunucusu başlat.
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-[Oyunu aç](http://127.0.0.1:8765/). İlk açılışta **Arena**, **Hollywood**, **Solar** ve **Normal** seçili. Portreye tıklayarak ya da **← / →** tuşlarıyla kahramanı değiştir. **Kahramanlar** bölümünde oyundaki modeli sürükleyerek döndürebilir ve özelliklerini inceleyebilirsin. **Oyun modu** ve **Harita** seçimlerini yaptıktan sonra **Oyna** düğmesine veya **Enter** tuşuna bas.
+[Oyunu aç](http://127.0.0.1:8765/). İlk açılışta **Kırılma Hattı**, **Hollywood**, **Solar** ve **Normal** seçili. Portreye tıklayarak ya da **← / →** tuşlarıyla kahramanı değiştir. **Kahramanlar** bölümünde oyundaki modeli sürükleyerek döndürebilir ve özelliklerini inceleyebilirsin. **Oyun modu** ve **Harita** seçimlerini yaptıktan sonra **Oyna** düğmesine veya **Enter** tuşuna bas.
 
 Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürümde de tarayıcının WebGL 2, WebAssembly ve Web Worker desteği olmalı. WebGL 2 başlatılamıyorsa tarayıcıda grafik hızlandırmayı açıp tarayıcıyı yeniden başlat.
 
@@ -70,11 +70,28 @@ Tablo normal uçuş hızlarını ve hasar azaltımı uygulanmadan önceki yumruk
 
 | Mod | Adres | Hedef |
 |---|---|---|
+| **Kırılma Hattı** | `?mod=hikaye` | Üç şehirdeki görevleri tamamla, muhafızları ve bölüm sonu rakiplerini yen. |
 | **Arena** | `?mod=arena` | Üç dalgada sırasıyla bir, iki ve üç botu yen. Canın tükenirse maç biter. |
 | **Kurtarma görevi** | `?mod=gorev` | Lois'in yardım çağrısını takip et. Bulunduğu kat çökmeden ona yavaşça yaklaş. |
 | **Serbest yıkım** | `?mod=serbest` | Süre sınırı olmadan uç ve yıkım komboları yap. |
 | **Yıkım yarışı** | `?mod=yaris` | İki dakikada en yüksek puanı topla. Araba patlatmak 60, dron düşürmek 300 taban puanı kazandırır. |
 | **Çok oyunculu** | `?mod=cok` | Rakiplerini nakavt et, Lois'i ilk sen kurtar ve sivilleri koru. |
+
+### Kırılma Hattı
+
+**L** ile hedefe kilitlen, **W** ile yaklaş. Dokunmatik ekranda **KİLİT** düğmesini ve soldaki çubuğu kullan. Hız takviyesiyle uçarken otomatik fren devre dışı kalır.
+
+| Bölüm | Görev | Bölüm sonu |
+|---|---|---|
+| Kayıp Frekans · Hollywood | Turkuaz halkalardan sırayla uç. | Fay'ın dalgasından kaçmak için **Boşluk** ile yüksel. |
+| Son Yayın · İstanbul | Vericinin 18 metre yakınında toplam 12 saniye kal. Alandan çıkınca süre korunur. | Yankı'nın yıldırımı için **A** veya **D** ile yana kaç. |
+| Sıfır Noktası · Manhattan | Çekirdekleri **F** ile erit ya da içlerinden geç. Lazer için görüş hattı açık olmalı. | Karartı arka arkaya üç hedef işaretler. Salvo bitene kadar hareket et. |
+
+Rakibe yaklaştığında **J → J → K** ile direkt, aparkat ve tekmeyi bağla. Üç kez **J** de aynı işi görür. **G** ile havada yakalayıp tekrar **G** ile ileri fırlatabilir veya **X** ile yere çakabilirsin. Bölüm sonu rakipleri yakalamaya dirençlidir. Canları yarıya indiğinde daha sık saldırırlar.
+
+**Ustalık yıldızları** için Hollywood'da üçlü vuruş serisi yap, İstanbul'da bir saldırıyı kontrayla karşıla, Manhattan'ı en az yarı canla bitir. Hedefle birlikte zafer de gerekir. Kazandığın yıldız bölüm kartında kalır.
+
+Galibiyet 100 tecrübe puanı (TP) kazandırır ve varsa bir sonraki bölümü açar. Yenilgide nakavt başına 10 TP, bölüm sonuna ulaştıysan ek 20 TP alırsın. Yenilgi ödülü en fazla 40 TP. Her kahramanın ilerlemesi bu tarayıcıda ayrı kaydedilir. Site verilerini silersen kayıt da silinir. Hikâyede 100 TP'de azami can 20 artar, 200 TP'de enerji saniyede 5 birim daha hızlı dolar, 300 TP'de özel gücün bekleme süresi %20 kısalır.
 
 ### Arena ve dronlar
 
@@ -113,7 +130,7 @@ Her haritada en fazla **10 kişilik** bir lobi var. Çok oyunculu modu seçip **
 - **Dövüş ve puanlar.** Yumruk, özel güç, lazer, şok dalgası, hızla çarpma ve fırlatılan araçlar rakiplere hasar verir. Güçlü bir darbe rakibini binaların içinden savurabilir. Nakavt +50 puan kazandırır. Yenilen oyuncu üç saniye sonra tam canla döner ve iki saniye boyunca hasar almaz. Lois'i ilk kurtaran +100 puan alır. Ölümüne neden olduğun her sivil için 10 puan, Lois için 50 puan kaybedersin.
 - **Gecikme.** Güncel röle hareket, can ve animasyon bilgisini 44 baytlık ikili paketlerle taşır. Oyun hareket ederken saniyede yaklaşık 30, dururken 5 güncelleme hedefler. Yumruk ve özel güç gibi tek seferlik saldırıları sıradaki hareket paketini beklemeden gönderir. Rakiplerin hareketi, paket geliş sürelerine göre 35–88 ms arası bir tamponla çizilir. Geciken veri için hızdan en fazla 70 ms ileri tahmin yapılır. İsabet hesabı son 180 ms içindeki konumları da dikkate alabilir. WebSocket bağlantısında tablodaki ms değeri röleye gidiş dönüş süresidir. WebRTC bağlantısında iki oyuncu arasındaki süre ölçülür. İnternet bağlantısı ve cihazın hızı toplam gecikmeyi etkiler.
 - **Şehir ve görev.** Lobide en uzun süredir bulunan oyuncu ev sahibidir. Lois'in konumunu ve ilk kurtaranı belirler. Yeni katılanlara yıkım kayıtlarını gönderir. Büyük kayıtlar parçalara bölünür. Ev sahibi çıkınca görev sıradaki oyuncuya geçer. Fizik tarayıcıda çalıştığı için küçük enkazların düştüğü yerler değişebilir. Röle mesaj biçimlerini ve ortak durumu kimin değiştirebileceğini denetler. Konumları veya hasarı sunucuda yeniden hesaplamadığından hileyi tamamen engellemez.
-- **Bağlantı.** Canlı sitedeki oyuncular `wss://vps.appnor.io/oyun/ag` üzerinden aynı lobilere bağlanır. Yerel sürümün varsayılan adresi `wss://vps.appnor.io/yikim` ayrı lobilere hizmet verir. Eski rölelerle JSON üzerinden iletişim sürer. Varsayılan röleye ilk bağlantı kurulamazsa [Trystero](https://github.com/dmotz/trystero) ile WebRTC denenir. Bu yedek yol harici ağ erişimi gerektirir. `?sunucu=` ile adres verdiğinde oyun yalnızca o röleyi yeniden dener.
+- **Bağlantı.** GitHub Pages ve yerel sürüm `wss://vps.appnor.io/yikim` üzerinden aynı lobilere bağlanır. VPS sitesindeki oyuncuların ayrı lobi adresi `wss://vps.appnor.io/oyun/ag`. Eski rölelerle JSON üzerinden iletişim sürer. Varsayılan röleye ilk bağlantı kurulamazsa [Trystero](https://github.com/dmotz/trystero) ile WebRTC denenir. Bu yedek yol harici ağ erişimi gerektirir. `?sunucu=` ile adres verdiğinde oyun yalnızca o röleyi yeniden dener.
 
 #### Yerel çok oyunculu deneme
 
@@ -139,15 +156,17 @@ npm start
 | W A S D | Sol çubuk | Uçuş |
 | Boşluk / C | A / B | Yüksel / alçal |
 | Shift | LT | Hızlı uç |
-| Sol tık | X | Yumruk at veya elindekini fırlat |
+| Sol tık veya J | X | Yumruk at veya elindekini fırlat |
 | Sağ tık veya F | RT | Basılı tutarak lazer kullan |
 | B | Yön tuşu sağ | Özel gücü kullan |
 | E | Y | Şok dalgası oluştur |
-| Z | Yön tuşu sol | Arena’da zamanlamalı kontra |
-| X | Çubuklardan birine bas | Yere çakıl. Yüksekten dalarsan daha geniş alan etkilenir. |
+| K | Üçüncü isabette X | Hikâyede ve Arena'da tekme |
+| L | Sağ çubuğa bas | Hikâyede ve Arena'da hedefe kilitlen veya kilidi bırak |
+| Z | Yön tuşu sol | Hikâyede ve Arena'da zamanlamalı kontra |
+| X | Sol çubuğa bas | Yere çakıl. Yüksekten dalarsan daha geniş alan etkilenir. |
 | V | RB | Süper hızı 150, 300 ve 450 m/sn olarak artır. Dördüncü basışta dur. |
 | Q | LB | Basılı tutarak bakış yönündeki insanları 70 metreye kadar gör |
-| G | Yön tuşu aşağı | Araç veya insan tut / fırlat |
+| G | Yön tuşu aşağı | Araç, insan veya yakındaki rakibi tut / fırlat |
 | M | Select / View | Şehir haritasını aç, konum seç veya haritayı kapat |
 | T | Yön tuşu yukarı | Normal, uzak takip ve birinci şahıs kameraları arasında geç |
 | Esc | Start | Menüyü aç. Tek oyunculu oyun duraklar, çevrimiçi lobi devam eder. |
@@ -208,7 +227,7 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Görüntü, ses ve performans
 
-**Ayarlar → Şehir ışığı** ile Gerçekçi stilde **Gün batımı** (varsayılan) veya **Gündüz** seç. Işık seçimi yeni oyunda uygulanır. Adrese `?isik=day` ya da `?isik=dusk` ekleyerek de aynı seçimi yapabilirsin.
+**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=155).
 
 **Çevre sesleri** kaydırıcısı şehir, kıyı, rüzgâr ve dron seslerini ana sesten bağımsız ayarlar. Yardım çağrılarında ortam sesi ve darbeler otomatik olarak kısılır. Ağır darbelerdeki kamera hareketini ve ivmeye bağlı ek görüş açısı değişimini kapatmak için **Kamera sarsıntısı** ayarını kapat.
 
@@ -231,7 +250,7 @@ Otomatik testleri **Node.js 22.7 veya daha yeni** bir sürümle proje dizininde 
 node --test tests/*.test.mjs
 ```
 
-Bu testler altı özel gücü, bekleme sürelerini, arena zaferini ve yenilgisini, duraklatmayı, gecikmeli isabetleri, savrulmayla bina yıkımını, aynı anda araç tutmayı, hız ve dalış etkileşimlerini, yeniden doğmayı, dronları ve diğer modların başlangıcını denetler.
+Hikâye testleri üç rotayı, bölüm sonu karşılaşmalarını, seviye ve kayıt sistemini, yakın dövüşü, kilidi, trafiği, gün döngüsünü ve otomatik çözünürlük kararlarını denetler. Diğer testler altı özel gücü, bekleme sürelerini, arena zaferini ve yenilgisini, duraklatmayı, gecikmeli isabetleri, savrulmayla bina yıkımını, aynı anda araç tutmayı, hız ve dalış etkileşimlerini, yeniden doğmayı, dronları ve diğer modların başlangıcını denetler.
 
 Çarpışma testleri normal ve çapraz uçuşu, 50 ms aralıklı hareketleri, kısmen kırılmış duvarları, botları ve iki oyuncunun temasını kapsar. İstanbul'daki eğimli çatılar, Hollywood'daki yuvarlak cephe ve Manhattan'da kurulumu süren gökdelen katları gerçek harita verisiyle sınanır.
 
@@ -251,6 +270,9 @@ Ağ testleri paket boyutunu, sıra numarasının başa dönmesini, geç gelen ve
 |---|---|
 | `index.html`, `menu.js`, `menu.css`, `hud.css` | Seçim ekranı, ayarlar, kontroller ve oyun içi göstergeler |
 | `game-mt.js`, `battle-view.js` | Three.js sahnesi, kamera, giriş, bot ve oyuncu göstergeleri |
+| `campaign.js`, `encounter-view.js` | Bölümler, kariyer, hedef kilidi ve tehlike alanları |
+| `road-flow.js`, `street-light.js`, `sky-cycle.js` | Sürücüler, sokak aydınlatması ve hava durumu |
+| `fracture-fx.js`, `frame-budget.js` | Darbe izleri, savrulan parçalar ve kare süresine göre kalite ayarı |
 | `sim.js`, `roster.js` | Fizik, bina yapısı, hasar, bot davranışları ve kahraman değerleri |
 | `hero-hitbox.js`, `hero-motion.js`, `motion-view.js` | Gövde ölçüleri, sürekli çarpışma denetimi ve hareket tahmininin sınırları |
 | `fighters.js`, `showcase.js`, `ordnance.js`, `impact-fx.js` | İskeletli modeller, 3B önizleme, atış izleri ve patlamalar |

@@ -40,6 +40,7 @@
   #osm { position: fixed; right: 8px; bottom: 6px; color: rgba(255,255,255,.6); font-size: 10.5px; text-shadow: 0 1px 2px #000; pointer-events: none; }
 
 /* Oyun ekranında yalnızca etkileşime açık alanlara giriş gönder. */
+body.finished :is(#cockpit,#touch,#hud,#cross,#score,#mapOpen,#destination,#xray){display:none!important}
 body.menu #cockpit,body.menu #xray,body.menu #mp-board,body.menu #mp-toast{display:none}
 #cockpit{position:fixed;pointer-events:none;inset:0;text-shadow:0 1px 5px black}
 #vitals,#readout,#hud,#mp-board,#mp-toast,#roundMsg {background:linear-gradient(105deg,#080f1be8,#080f1b91);border-left:3px solid var(--acc);padding:.75rem 1rem;border-radius:2px}
@@ -136,4 +137,67 @@ body.touch #cross{display:block}
 @media(max-width:550px){
   body:not(.touch) #readout{bottom:calc(4vh + 52px);left:3vw;right:auto;transform-origin:bottom left}
 }
+#endscreen .chapterBadge{color:#c9d7ed;font-size:.92rem;margin-top:.56rem}
+#endscreen .chapterBadge.earned{color:#ffda7c;text-shadow:0 0 14px #ff9d5280}
 #endscreen .nextGoal{margin-top:.65rem;color:#ffbe81}
+#endscreen .box{max-height:96dvh;overflow-y:auto}
+@media(max-height:450px){
+  #endscreen .box{padding:.9rem 1.5rem}
+  #endscreen h1{font-size:2.25rem;margin-bottom:.45rem}
+  #endscreen .stats{margin-bottom:.5rem}
+  #endscreen .why{font-size:.95rem}
+  #endscreen button{padding:.7rem .9rem}
+}
+
+#chapterIntro,#directive,#bossBar,#combatHint,#danger,#streak,#zonePointer {
+  position:fixed;pointer-events:none;text-shadow:0 2px 4px #0008;z-index:1
+}
+#chapterIntro,#directive,#bossBar,#combatHint,#danger{left:50%;transform:translateX(-50%);text-align:center}
+#chapterIntro {bottom:17%;width:min(460px,78vw);padding:.7rem 1.2rem;background:linear-gradient(90deg,transparent,#071021ce 19% 81%,transparent)}
+#chapterIntro small{color:#ffd193;text-transform:uppercase;letter-spacing:.18em;font:700 .83rem Inter}
+#chapterIntro strong{display:block;font:900 clamp(26px,4.3vh,54px)/1.1 Barlow;text-transform:uppercase;transform:skew(-8deg)}
+#chapterIntro p{font:500 .93rem/1.45 Inter;margin:.32rem 0 0;text-wrap:balance}
+#directive,#bossBar{top:3.2%;padding:.62rem 1.25rem;background:linear-gradient(90deg,#071020c9,#111927dd);font:700 1.23rem Barlow;text-transform:uppercase;letter-spacing:.04em}
+#directive span,#bossBar span{font:600 .81rem Inter;margin-left:1.1rem;color:#a9ffef;white-space:nowrap}
+#bossBar {width:min(410px,45vw);background:#170b19d9}
+#bossBar span{color:#ffaea6}
+#bossBar b{font-weight:700;letter-spacing:.18em}
+#directive i,#bossBar i,#streak i{position:absolute;inset:auto 0 0;height:3px;transform-origin:left;background:#67ffde}
+#bossBar i{background:linear-gradient(90deg,#ff314f,#ff9d69);height:5px}
+#combatHint,#danger{bottom:6%;padding:.45rem .85rem;background:#080f1cbb;border-radius:3px;white-space:pre;font:600 .84rem Inter}
+#danger.safe{background:#00504cf5;color:#caffef}
+#danger{bottom:19%;background:#8f1822ed;color:white;font:700 1.3rem Barlow;text-transform:uppercase}
+#zonePointer{left:0;top:0;font:700 1.16rem Barlow;color:#affff3;background:#07242dcc;border:1px solid #85e4ce7d;padding:.18rem .62rem}
+#streak{right:4vw;top:32%;transform:skew(-9deg);padding:.4rem .7rem;background:linear-gradient(90deg,transparent,#070f20d6);text-align:right}
+#streak b{display:block;color:#ffb251;font:900 clamp(36px,7vh,86px)/1 Barlow}
+#streak span{font:700 1.22rem Barlow;text-transform:uppercase}
+#streak i{background:#ffad46}
+#targets .locked span{color:#fff4c2;box-shadow:0 0 0 1px #ffbb4c;background:#181304e3}
+#targets .locked i{background:#ffcd54}
+#targets .boss span{color:#ffc2ce}
+body.touch #combatHint{bottom:3%;font-size:.75rem}
+body.touch #chapterIntro{bottom:15%;width:38vw;padding:.45rem}
+body.touch #streak{top:23%;right:3%}
+body.touch #tBtns:has([data-k=lock]){grid-template-columns:repeat(4,1fr);width:min(41vw,304px)}
+body.touch #tBtns:has([data-k=lock]) button{font-size:clamp(8px,1.4vw,11px);letter-spacing:0}
+body.touch #tBtns [data-k=lock]{background:#115456cf}
+@media(max-width:1050px),(max-height:610px){
+  #directive,#bossBar{font-size:1.02rem;padding:.45rem .75rem;max-width:45vw}
+  #chapterIntro p{font-size:.78rem}
+  #combatHint{bottom:15%}
+  #danger{bottom:15%;font-size:1rem;white-space:normal;max-width:36vw}
+}
+@media(max-width:640px) and (orientation:portrait){
+  #directive,#bossBar{top:16%;max-width:95vw;width:max-content}
+  body.touch #chapterIntro{bottom:33%;width:94vw}
+  body.touch #tBtns:has([data-k=lock]){width:62vw;grid-template-columns:repeat(3,1fr)}
+  body.touch #combatHint{bottom:28%}
+  #danger{bottom:31%;max-width:74vw}
+}
+@media(min-width:641px) {
+  #chapterIntro{left:3%;bottom:18%;transform:none;width:min(340px,32vw);background:linear-gradient(105deg,#080e1ee8,#101a30a1);border-left:3px solid #ff9b55;text-align:left}
+  body.touch #chapterIntro{left:2%;top:29%;bottom:auto;width:28vw;max-height:28vh}
+  body.touch #chapterIntro strong{font-size:1.32rem}
+  body.touch #chapterIntro small{font-size:.64rem}
+  body.touch #chapterIntro p{font-size:.77rem;line-height:1.35}
+}

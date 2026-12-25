@@ -96,6 +96,7 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
 .panelHead h2{font-size:2.15rem;transform:skew(-7deg);text-transform:uppercase}
 #mapCards,#modeCards{display:grid;gap:.6rem}
 .card{display:flex;text-align:left;align-items:center;gap:1.2rem;padding:1rem;border:1px solid var(--line);background:#ffffff06;border-radius:3px}
+.card.mastered b{color:#ffda7c}
 .card.on{border-color:var(--acc);background-color:#ff701e15}
 .card svg{flex:none;color:var(--acc);width:2rem;height:2rem}
 .card b {font:700 1.5rem Barlow;text-transform:uppercase;letter-spacing:.025em}
@@ -196,3 +197,12 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
   .showcase #details h2{min-height:145px}
   #model span{display:none}
 }
+
+#mastery{font:600 .85rem Inter;color:#f7faff;margin:-.38rem 0 1.15rem;max-width:385px}
+#mastery i{display:block;height:3px;background:linear-gradient(90deg,var(--hero) calc(100% * var(--xp)),#ffffff30 0);margin-top:.55rem}
+.showcase #mastery{display:none}
+.card:disabled{filter:grayscale(1);opacity:.6;cursor:not-allowed}
+#modeSelect:has(#modeTitle em) b{white-space:nowrap}
+#modeCards .card[data-mode=hikaye] {background:linear-gradient(115deg,#7431106b,#141725)}
+#modeCards .card[data-mode=hikaye] b{color:#ffb467}
+@media(max-height:590px){#mastery{margin:.32rem 0 .52rem}#signature{margin-bottom:.5rem}}
