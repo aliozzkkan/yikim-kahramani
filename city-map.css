@@ -55,3 +55,39 @@ body.touch #destination{top:27%;bottom:auto;font-size:13px;padding:5px 9px}
   #cityMap .mapContent{grid-template-columns:1fr 205px}
   #cityStops button{gap:4px}
 }
+
+.mapWindow{position:relative;min-width:0;min-height:0;overflow:hidden}
+#cityPlan{display:block;touch-action:none}
+#cityPlan.magnified{cursor:grab}
+#cityPlan.magnified:active{cursor:grabbing}
+.planTools{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:4px}
+.planTools button{width:35px;height:35px;background:#0a1422ed;border:1px solid #6581928a;display:grid;place-items:center;font:600 23px Inter;border-radius:4px}
+.planTools button:hover:not(:disabled){background:#24435a;color:#9affed}
+.planTools svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75}
+.planTools button:disabled{color:#687984;cursor:default}
+#planNotice{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;background:#0c1927ef;border:1px solid #74dace;color:#bcfff7;padding:.6rem .85rem;text-align:center;width:max-content;max-width:88%;font:600 12px Inter;pointer-events:none}
+#cityMap footer span:last-child:before{background:none;height:2px;width:18px;vertical-align:middle;border-top:2px dashed #57d8ca}
+#returnCue{position:fixed;left:50%;top:19%;transform:translateX(-50%);display:flex;align-items:center;gap:.6rem;z-index:3;padding:7px 14px;background:#091c2cec;color:#93fff3;border:1px solid currentColor;border-radius:4px;pointer-events:none;box-shadow:0 4px 16px #0004}
+#returnCue.near{color:#ffb56e;background:#211814e8}
+#returnCue b{font:700 18px Barlow;letter-spacing:.04em;text-transform:uppercase}
+#returnCue span{display:block;font:600 12px Inter;color:#f2f7ff}
+#returnCue i{width:18px;height:21px;background:currentColor;clip-path:polygon(50% 0,100% 69%,64% 55%,64% 100%,36% 100%,36% 55%,0 69%)}
+body.touch #returnCue:not([hidden]) + #destination{top:calc(19% + 58px)}
+@media(max-height:570px) and (min-width:700px){
+  #cityMap .mapHead div{display:flex;align-items:center;gap:15px}
+  #cityMap .mapHead small{display:block;order:1;letter-spacing:.09em}
+}
+body.menu #returnCue,body.finished #returnCue,body:has(#cityMap[open]) #returnCue{display:none}
+@media(max-width:720px),(max-height:480px){
+  .planTools{top:6px;left:6px}
+  .planTools button{width:30px;height:30px}
+  #returnCue{padding:4px 8px;top:18%;gap:6px}
+  body.touch #returnCue:not([hidden]) + #destination{top:calc(18% + 46px)}
+  #returnCue b{font-size:15px}
+  #returnCue span{font-size:10px}
+  #cityMap footer{flex-wrap:wrap;gap:8px}
+}
+@media(orientation:portrait) and (max-width:670px){
+  #returnCue{top:32%;min-width:155px}
+  body.touch #returnCue:not([hidden]) + #destination{top:calc(32% - 34px)}
+}

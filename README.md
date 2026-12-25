@@ -2,15 +2,15 @@
 
 Hollywood, İstanbul ve Manhattan üzerinde uç, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Altı kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=155) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=156) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 ![Kahraman, harita ve oyun modu seçimi](docs/menu.jpg)
 
-[Kırılma Hattı geliştirme raporu](docs/kirilma-hatti.md) · [Önceki sürümün performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
+[Yeni mahalleler ve uçuş sınırları](docs/ucus-alani.md) · [Kırılma Hattı](docs/kirilma-hatti.md) · [Performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
 
 ## Hızlı başlangıç
 
-Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=155), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
+Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=156), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
@@ -186,11 +186,19 @@ Her kahramanın boyuna ve omuz genişliğine göre bir çarpışma kapsülü var
 
 ## Haritalar
 
-Şehirlerin yol ağı ve bina yerleşimi OpenStreetMap verilerinden türetildi. Oyunda binalar yıkılabilir bir ızgaraya oturtulur. Cepheler, eksik binalar, yol işaretleri ve uzak manzara için temsili ayrıntılar kullanılır. Şehri ana menüdeki **Harita** düğmesiyle veya adres çubuğundan seçebilirsin.
+Şehir merkezlerinin yol ağı ve bina yerleşimi OpenStreetMap verilerinden türetildi. Çevredeki yeni mahalleler ve spor tesisleri oyun için tasarlandı. Oyunda binalar yıkılabilir bir ızgaraya oturtulur. Cepheler, eksik binalar, yol işaretleri ve uzak manzara için temsili ayrıntılar kullanılır. Şehri ana menüdeki **Harita** düğmesiyle veya adres çubuğundan seçebilirsin.
 
 **Şehir haritası** için oyun sırasında **M** tuşuna bas veya telefonda harita simgesine dokun. Mavi ok konumunu ve baktığın yönü, kırmızı binalar hasar alan yapıları gösterir. Konum listesinden bir yer seç ya da haritaya tıklayarak işaret bırak. Oyun ekranındaki ok hedefin yönünü ve yatay mesafeyi gösterir. Hedefe 23 metreden az kaldığında işaret kalkar. Oyun kolunda **Select / View** ile haritayı aç, yön tuşlarıyla yukarı veya aşağı ilerle ve **A** ile seç. Harita açıkken tek oyunculu oyun duraklar, çevrimiçi maç devam eder.
 
-Ayrıntılı oyun alanları Hollywood Bulvarı, İstanbul Boğazı'nın köprü çevresi ve Manhattan'ın Midtown bölgesini kapsar. Uzak mahalleler şehir siluetini tamamlar.
+**Yakınlaştırmak** için fare tekerleğini, iki parmağını veya **+** ve **−** düğmelerini kullan. Yakınlaştırdıktan sonra haritayı sürükle. Hedef simgesi konumunu gösterir, dört köşeli çerçeve tüm şehri ekrana sığdırır.
+
+**Kesik turkuaz çizgi** uçuş sınırını gösterir. Kenara veya irtifa tavanına yaklaşırken mesafe ve yön oku belirir. Dışarı doğru hızın azalır. Sınıra çarptığında süper hız kapanır. Dönüp uzaklaşabilir, sınır boyunca uçabilir veya **C** ile alçalabilirsin.
+
+| Serbest yıkım | Uçuş alanı | İrtifa tavanı | Yeni yerlerden bazıları |
+|---|---:|---:|---|
+| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=156) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
+| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=156) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
+| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=156) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
 
 ### Hollywood
 
@@ -227,7 +235,7 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Görüntü, ses ve performans
 
-**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=155).
+**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=156).
 
 **Çevre sesleri** kaydırıcısı şehir, kıyı, rüzgâr ve dron seslerini ana sesten bağımsız ayarlar. Yardım çağrılarında ortam sesi ve darbeler otomatik olarak kısılır. Ağır darbelerdeki kamera hareketini ve ivmeye bağlı ek görüş açısı değişimini kapatmak için **Kamera sarsıntısı** ayarını kapat.
 
@@ -254,6 +262,8 @@ Hikâye testleri üç rotayı, bölüm sonu karşılaşmalarını, seviye ve kay
 
 Çarpışma testleri normal ve çapraz uçuşu, 50 ms aralıklı hareketleri, kısmen kırılmış duvarları, botları ve iki oyuncunun temasını kapsar. İstanbul'daki eğimli çatılar, Hollywood'daki yuvarlak cephe ve Manhattan'da kurulumu süren gökdelen katları gerçek harita verisiyle sınanır.
 
+Uçuş testleri 10–120 Hz aralığında beş sınır yüzeyini, 450 m/sn süper hızdan çıkışı, köşeye savrulmayı ve şehre dönüşü kapsar. Mahalle testleri yeni yapıların karada kaldığını, yolların merkeze ortak düğümlerle bağlandığını ve konumların tekrar üretilmesini doğrular.
+
 Harita testleri üç şehrin verilerini ve kamera döndüğünde görünür bina listesini denetler. İstanbul'da en büyük tankerin kıyılara uzaklığı, viyadüklerin yol yüzeyi, köprü çökmesi ve geminin batışı, Manhattan'da Empire State'in üst katlarının yıkılması da sınanır.
 
 Röle bağımlılıkları henüz kurulu değilse önce `npm --prefix server ci` çalıştır. Ağ testleri geçici bir yerel röle açar.
@@ -278,6 +288,8 @@ Ağ testleri paket boyutunu, sıra numarasının başa dönmesini, geç gelen ve
 | `fighters.js`, `showcase.js`, `ordnance.js`, `impact-fx.js` | İskeletli modeller, 3B önizleme, atış izleri ve patlamalar |
 | `sound-bank.js`, `soundscape.js`, `sounds/` | Sentezlenen efektler, konumsal ses ve yardım çağrıları |
 | `terrain.js`, `midtown.js`, `streets.js` | Arazi, deniz, cepheler, uzak siluet, ışık ve yol dokuları |
+| `flight-zone.js`, `perimeter-view.js`, `city-map.js` | Uçuş sınırları, yaklaşma uyarısı ve şehir planı |
+| `districts.js`, `park-props.js`, `recreation.js` | Çevre mahalleleri, tesis yerleşimi, saha çizimleri ve modeller |
 | `city.json`, `istanbul.json`, `manhattan.json` | Oyun haritaları |
 | `net.js`, `net-p2p.js`, `server/` | WebSocket istemcisi, WebRTC yedeği, ortak protokol ve Node.js rölesi |
 | `assets/`, `vendor/` | Görseller, yerel yazı tipleri, Three.js ve Rapier |

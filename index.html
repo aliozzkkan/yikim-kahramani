@@ -12,9 +12,9 @@
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<link rel="stylesheet" href="menu.css?v=155">
-<link rel="stylesheet" href="hud.css?v=155">
-<link rel="stylesheet" href="city-map.css">
+<link rel="stylesheet" href="menu.css?v=156">
+<link rel="stylesheet" href="hud.css?v=156">
+<link rel="stylesheet" href="city-map.css?v=156">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
 {
@@ -22,12 +22,12 @@
     "three": "./vendor/three.module.min.js",
     "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
     "three/addons/objects/Sky.js": "./vendor/Sky.js",
-    "./resources.js": "./resources.js?v=155",
-    "./city-visibility.js": "./city-visibility.js?v=155",
-    "./motion-view.js": "./motion-view.js?v=155",
-    "./fighters.js": "./fighters.js?v=155",
-    "./impact-fx.js": "./impact-fx.js?v=155",
-    "./soundscape.js": "./soundscape.js?v=155"
+    "./resources.js": "./resources.js?v=156",
+    "./city-visibility.js": "./city-visibility.js?v=156",
+    "./motion-view.js": "./motion-view.js?v=156",
+    "./fighters.js": "./fighters.js?v=156",
+    "./impact-fx.js": "./impact-fx.js?v=156",
+    "./soundscape.js": "./soundscape.js?v=156"
   }
 }
 </script>
@@ -137,20 +137,34 @@
 <dialog id="cityMap" aria-labelledby="cityTitle">
   <div class="mapContent">
     <div class="mapHead">
-      <div><small>Şehir haritası</small><h2 id="cityTitle"></h2></div>
+      <div><small id="cityScale">Şehir haritası</small><h2 id="cityTitle"></h2></div>
       <span id="onlineMap" hidden>Çevrimiçi maç devam ediyor</span>
       <button id="mapClose" autofocus aria-label="Oyuna dön"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
     </div>
-    <canvas id="cityPlan" aria-label="Haritada bir hedef işaretle"></canvas>
+    <div class="mapWindow">
+      <canvas id="cityPlan" aria-label="Haritada hedef seç. Yakınlaştırdıktan sonra sürükleyerek gez."></canvas>
+      <div class="planTools">
+        <button id="zoomIn" aria-label="Yakınlaştır" title="Yakınlaştır">+</button>
+        <button id="zoomOut" aria-label="Uzaklaştır" title="Uzaklaştır">−</button>
+        <button id="planReset" aria-label="Şehrin tamamı" title="Şehrin tamamı">
+          <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+        </button>
+        <button id="planLocate" aria-label="Konumumu göster" title="Konumumu göster">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M2 12h6m8 0h6M12 2v6m0 8v6"/></svg>
+        </button>
+      </div>
+      <div id="planNotice" role="status" hidden></div>
+    </div>
     <aside>
       <h3>Konumlar</h3>
       <div id="cityStops"></div>
       <button id="mapRemove" hidden>İşareti kaldır</button>
     </aside>
-    <footer><b>Hedefini haritadan veya listeden seç.</b><span>Konumun</span><span>Hasarlı yapı</span></footer>
+    <footer><b>Haritadan veya listeden hedef seç.</b><span>Konumun</span><span>Hasarlı yapı</span><span>Uçuş sınırı</span></footer>
   </div>
 </dialog>
 <button id="mapOpen" aria-label="Şehir haritası"><svg viewBox="0 0 24 24"><path d="M2 5 9 2 15 5 22 2v17l-7 3-6-3-7 3ZM9 2v17m6 3V5"/></svg><span>Harita</span><kbd>M</kbd></button>
+<div id="returnCue" hidden><i></i><div><b></b><span></span></div></div>
 <div id="destination" hidden><i></i><span></span></div>
 <div id="hud"></div>
 <div id="osm">© OpenStreetMap katkıcıları (ODbL)</div>
@@ -171,5 +185,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=155"></script>
+<script type="module" src="menu.js?v=156"></script>
 </body></html>

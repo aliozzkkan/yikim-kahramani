@@ -1,6 +1,7 @@
-import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=155';
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=156';
 import { resource } from './resources.js';
 import { HEROES, heroById } from './roster.js';
+import {zones,areaLabel} from './flight-zone.js?v=156';
 import { mapFromUrl } from './terrain.js?v=7';
 
 const $ = id => document.getElementById(id);
@@ -134,7 +135,7 @@ export function refreshMenu(){
     el.classList.toggle('mastered',mastered);
     const title='0'+(i+1)+'  /  '+c.city+' · '+c.title;
     el.querySelector('b').textContent=story ? (mastered?'★ ':'')+title : c.city;
-    let detail=maps[c.map][1];
+    let detail=areaLabel(zones[c.map])+' · '+maps[c.map][1];
     if(story){
       detail=c.brief+'   ·   ☆ '+c.challenge;
       if(el.disabled)detail='Önce '+chapters[i-1].title+' bölümünü tamamla.';
@@ -287,7 +288,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=155');
+    game=await import('./game-mt.js?v=156');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

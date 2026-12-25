@@ -15,9 +15,9 @@ import { createGameWorker, resource } from './resources.js';
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
 const MAP = mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=155';
-import { encounters } from './encounter-view.js?v=155';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=155';
+import { chapterFor,chapters } from './campaign.js?v=156';
+import { encounters } from './encounter-view.js?v=156';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=156';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const STORY=MODE==='hikaye', DUEL=MODE==='arena'||STORY;
 const VSTYLE = settings.vstyle;
@@ -30,9 +30,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=155';
+import {skyCycle} from './sky-cycle.js?v=156';
 const DUSK = !TOON && settings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=11') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=12') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -440,20 +440,27 @@ async function loadCity() {
   if(!response.ok)throw startupError('city',response);
   const city=await response.json().catch(err=>{throw startupError('data',err);});
   if(!city?.bounds || !Array.isArray(city.buildings) || !Array.isArray(city.roads))throw startupError('data');
-  return city;
+  return expandCity(MAP,city);
 }
 const [CITY, landmarks, district] = await Promise.all([
   loadCity(),
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js';
+import { setupCityMap } from './city-map.js?v=156';
+import { expandCity } from './districts.js?v=156';
+import { parkTypes } from './park-props.js?v=156';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=156';
+import { zones, confine, fieldSize } from './flight-zone.js?v=156';
+import { perimeterView } from './perimeter-view.js?v=156';
+const zone=zones[MAP];
+const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
 let decorations, streetDetails, navigatorMap, traffic;
 const CB = CITY.bounds;
 const TERR = makeTerrain(CITY);
 const terrainH = TERR.terrainH;
-const HN = 220, HSIZE = 3600;
+const HSIZE = fieldSize;
 
 // =====================================================================
 // Sokak eşyaları: palmiye, araba, lamba, reklam panosu, tepe yazısı
@@ -768,6 +775,7 @@ function makeTreeGeo() {
   return mergeGeometries(parts);
 }
 const PROP_RENDER = {
+  ...makeParkModels(),
   palm: MAP === 'hollywood' ? makePalmGeo() : urban ? urban.elm() : [makeTreeGeo(), stdMat({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })],
   car: makeCarGeo(),
   lamp: [makeLampGeo(), stdMat({ vertexColors: true, roughness: 0.5, metalness: 0.6 })],
@@ -902,7 +910,9 @@ const sm01 = (t) => THREE.MathUtils.smoothstep(t, 0, 1);
 // Fiziği yok, yalnızca görüntü; 3 çizim çağrısı.
 
 function buildHillCity() {
-  const MAXH = software?2400:11500, MAXT = software?1200:5800, R = 3300;
+  const la=MAP==='hollywood';
+  const MAXH=software?3600:11500, MAXT=software?1700:5800, R=3300;
+  const parcels=new Set();
   const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), imposters.material, MAXH);
   if(urban) walls.geometry.setAttribute('style',new THREE.InstancedBufferAttribute(Float32Array.from({length:MAXH},(_,i)=>4+i%4),1));
   const roofs = new THREE.InstancedMesh(ROOF_GEO, ROOF_MAT, MAXH);
@@ -915,10 +925,20 @@ function buildHillCity() {
   const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), m = new THREE.Matrix4();
   for (let tries = 0; tries < 160000 && (nh < MAXH || nt < MAXT); tries++) {
     const a = rng2() * Math.PI * 2, rr = Math.sqrt(rng2()) * R;
-    const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-    if (x > CB.minX - 25 && x < CB.maxX + 25 && z > CB.minZ - 25 && z < CB.maxZ + 25) continue;
+    let x=Math.cos(a)*rr,z=Math.sin(a)*rr;
+    // Hollywood'da ufuktaki bloklar da bulvarın ızgarasını takip etsin.
+    if(la){
+      if(z<CB.minZ)continue;
+      const i=Math.round(x/33),j=Math.round(z/29);
+      x=i*33;z=j*29;
+      if(i%5===0 || j%4===0 || (software && (Math.abs(x)>2550||z>2070)))continue;
+      const id=i*512+j;
+      if(parcels.has(id))continue;
+      parcels.add(id);
+    }
+    if (x > zone.minX - 25 && x < zone.maxX + 25 && z > zone.minZ - 25 && z < zone.maxZ + 25) continue;
     const y = terrainH(x, z);
-    if (y < 1.2 || TERR.waterAt(x, z) > 0.05) continue;
+    if ((!la && y < 1.2) || TERR.waterAt(x, z) > 0.05) continue;
     const green = noiseG(x, z) > 0.55;                       // korular / parklar
     if (green || rng2() < 0.18) {
       if (nt >= MAXT) continue;
@@ -929,13 +949,16 @@ function buildHillCity() {
       continue;
     }
     if (nh >= MAXH) continue;
-    const w = 8 + rng2() * 8, d = 8 + rng2() * 6, h = 3.2 * (2 + Math.floor(rng2() * 4)), yaw = Math.round(rng2() * 4) * (Math.PI / 2) + (rng2() - 0.5) * 0.5;
+    const w=(la?15:8)+rng2()*8,d=(la?14:8)+rng2()*6;
+    const core=la && noiseG(x*.4,z*.4)<-.45;
+    const h=3.2*(2+Math.floor(rng2()*(core?18:la?7:4)));
+    const yaw=la?0:Math.round(rng2()*4)*(Math.PI/2)+(rng2()-.5)*.5;
     q.setFromAxisAngle(UP, yaw);
     walls.setMatrixAt(nh, m.compose(p.set(x, y - 2, z), q, sc.set(w, h + 2, d)));
     walls.setColorAt(nh, wallC[Math.floor(rng2() * wallC.length)]);
-    const rh = Math.min(w, d) * 0.28;
+    const rh = la && h>16 ? .45 : Math.min(w,d)*.28;
     roofs.setMatrixAt(nh, m.compose(p.set(x, y + h, z), q, sc.set(w + 0.8, rh, d + 0.8)));
-    roofs.setColorAt(nh, roofC[Math.floor(rng2() * roofC.length)].clone().offsetHSL(0, 0, (rng2() - 0.5) * 0.06));
+    roofs.setColorAt(nh, la && h>16 ? new THREE.Color(0x737177) : roofC[Math.floor(rng2() * roofC.length)].clone().offsetHSL(0, 0, (rng2() - 0.5) * 0.06));
     nh++;
   }
   walls.count = roofs.count = nh; trees.count = nt;
@@ -1102,10 +1125,12 @@ function buildGround() {
   const baseTex = canvasTex(256, (x, n) => { x.fillStyle = '#8f8b81'; x.fillRect(0, 0, n, n); noise(x, n, 26); }, (CB.maxX - CB.minX) / 12);
   let base;
   if (outlook) {
-    // Kaynak veri kuzeye göre dikdörtgen, oyun eksenleri 29 derece döndürülmüş.
-    baseTex.repeat.set(198,168);
-    base = new THREE.Mesh(new THREE.PlaneGeometry(2380,2020).rotateX(-Math.PI/2).rotateY(THREE.MathUtils.degToRad(29)),
+    // Yeni çevre sokakları da oynanabilir zemin üzerinde kalır.
+    const w=CB.maxX-CB.minX+26,d=CB.maxZ-CB.minZ+26;
+    baseTex.repeat.set(w/12,d/12);
+    base = new THREE.Mesh(new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2),
       new THREE.MeshLambertMaterial({map:baseTex}));
+    base.position.set((CB.minX+CB.maxX)/2,0,(CB.minZ+CB.maxZ)/2);
   } else if (CITY.water) {
     // İstanbul: kara zemini deniz maskesiyle kesilir (deniz hücreleri saydam), altında Boğaz
     const Wd = CITY.water, gw = Wd.w * Wd.cell, gh = Wd.h * Wd.cell;
@@ -1121,11 +1146,13 @@ function buildGround() {
     base = new THREE.Mesh(new THREE.PlaneGeometry(CB.maxX - CB.minX + 80, CB.maxZ - CB.minZ + 80).rotateX(-Math.PI / 2), paintSurface(stdMat({ map: baseTex, roughness: 0.95 }), 'ground'));
     base.position.set((CB.minX + CB.maxX) / 2, 0, (CB.minZ + CB.maxZ) / 2);
   }
-  cityVisuals?.shade(base.material,!!outlook);
+  // Manhattan'ın eski kıyı maskesi, yeni rıhtımın altında delik açmasın.
+  cityVisuals?.shade(base.material);
   // Cadde ve bina derinlikleri belli olduktan sonra kalan zemini çiz.
   base.renderOrder=4;
   base.receiveShadow = true;
   scene.add(base);
+  buildVenues(scene,CITY.sites,software);
   // parklar ve otoparklar
   const grassMat = paintSurface(groundMat(canvasTex(128, (x, n) => { x.fillStyle = '#5f7a3c'; x.fillRect(0, 0, n, n); noise(x, n, 40); }, 1), 1), 'grass');
   const lotMat = groundMat(canvasTex(128, (x, n) => { x.fillStyle = TOON ? '#6a6662' : '#46484c'; x.fillRect(0, 0, n, n); x.fillStyle = '#e6e4dc'; for (let i = 8; i < n; i += 22) x.fillRect(i, 0, 2, n * 0.4); noise(x, n, 14); }, 1), 1);
@@ -1170,7 +1197,7 @@ function buildGround() {
     distantTraffic = urban.distantCars(scene, streets);
   }
   if (outlook) {
-    outlook.districts(scene);
+    outlook.districts(scene,zone);
     return;
   }
   // Hollywood Blvd: Walk of Fame yıldızları (iki kaldırımda)
@@ -1178,7 +1205,7 @@ function buildGround() {
   for (const P of CITY.blvd) for (const side of [-1, 1]) starL.push({ pts: P, w: 1.9, off: side * 11.4 });
   const sm2 = new THREE.Mesh(ribbon(starL, 0.06, 1.9), groundMat(ROAD_TEX.stars, 5)); sm2.receiveShadow = true; scene.add(sm2);
   // arazi (şehrin dışı: kuzeyde Hollywood tepeleri)
-  const TS = CITY.water ? 7000 : HSIZE, TN = CITY.water ? (software?160:280) : (software?52:128);   // İstanbul: tepeler ufka kadar uzansın
+  const TS = CITY.water ? 7000 : 7200, TN = CITY.water ? (software?160:280) : (software?114:208);   // İstanbul: tepeler ufka kadar uzansın
   const geo = new THREE.PlaneGeometry(TS, TS, TN, TN).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
   const dry = new THREE.Color(0.36, 0.3, 0.17), green = new THREE.Color(0.14, 0.19, 0.08), rock = new THREE.Color(0.3, 0.27, 0.22);
@@ -1209,7 +1236,8 @@ function buildGround() {
   }
   bushes.count = Math.min(n,software?400:2500);
   scene.add(bushes);
-  if (CITY.water) { buildHillCity(); buildMooredBoats(); }
+  buildHillCity();
+  if (CITY.water) buildMooredBoats();
 
 }
 
@@ -1303,8 +1331,8 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=155';
-import { fractures } from './fracture-fx.js?v=155';
+import { roadLights } from './street-light.js?v=156';
+import { fractures } from './fracture-fx.js?v=156';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
@@ -1818,7 +1846,7 @@ const QUALITY = [
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=155';
+import {frameBudget} from './frame-budget.js?v=156';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -1857,6 +1885,19 @@ function applyQuality(level) {
   propDist = q.prop * k;
   updatePropViews(true);
   worker.postMessage({ t: 'set', maxFreePieces: q.pieces, buildR: Math.max(95, Math.round(q.buildR * k)) });
+}
+// Hollywood'da kısa görüş seçiliyken bile irtifa tavanından aşağı
+// bakıldığında şehrin zemini kamera ve sis menzilinin içinde kalsın.
+function aerialView(){
+  const h=Math.max(0,camera.position.y-95);
+  const [near,far]=QUALITY[qual.level].fog,k=VIEW_MUL[qual.view];
+  scene.fog.near=near*k+h*.72;
+  scene.fog.far=far*k+h*1.7;
+  const clip=scene.fog.far+100;
+  if(Math.abs(camera.far-clip)>6){
+    camera.far=clip;
+    camera.updateProjectionMatrix();
+  }
 }
 function updateQuality(rawMs) {
   if (document.hidden) return;
@@ -2534,7 +2575,13 @@ function makePropView(d, geo, mat, farGeo) {
     return view;
   }
   const view=batch(geo,d.info.ptype);
-  const far=farGeo && batch(farGeo,'car-far');
+  let far=farGeo && batch(farGeo,'car-far');
+  if(d.info.ptype==='palm'){
+    const [proxy,material]=makeDistantTree(MAP==='hollywood');
+    far=batch(proxy,'tree-far');
+    far.material=material;
+    far.castShadow=false;
+  }
   const pv = { src, view, far, dirty: true, radius: d.info.ptype==='car'?4:16 };
   src.userData.pv = pv;
   propViews.push(pv);
@@ -2567,6 +2614,9 @@ function updatePropViews(force) {
     if (!pv.dirty && !moved && !force) continue;
     pv.dirty = false;
     const sm = pv.src.instanceMatrix.array, sc = pv.src.instanceColor.array;
+    const tree=pv.view.name==='palm';
+    const radius2=tree ? Math.max(r2,[650,520,380,300][qual.level]**2)
+      : parkTypes[pv.view.name] ? Math.max(r2,340**2) : r2;
     pv.view.count=0;
     if(pv.far)pv.far.count=0;
     for (let i = 0, N = pv.src.count; i < N; i++) {
@@ -2574,12 +2624,12 @@ function updatePropViews(force) {
       if (sm[o] === 0 && sm[o + 1] === 0 && sm[o + 2] === 0) continue;          // gizli
       const dx = sm[o + 12] - propCam.x, dz = sm[o + 14] - propCam.z;
       const dy=sm[o+13]-propCam.y, dist=dx*dx+dz*dz+dy*dy;
-      if (dist > r2) continue;
+      if (dist > radius2) continue;
       // Dönüşler, kenara düşen gölgeler ve taşıtların hareketi için pay bırak.
       propSphere.center.set(sm[o+12],sm[o+13],sm[o+14]);
       propSphere.radius=pv.radius+(renderer.shadowMap.enabled?12:4)+propDist*.032;
       if (!propFrustum.intersectsSphere(propSphere)) continue;
-      const view = pv.far && dist > detail2 ? pv.far : pv.view;
+      const view = pv.far && dist > (tree?r2:detail2) ? pv.far : pv.view;
       const vm=view.instanceMatrix.array, vc=view.instanceColor.array, n=view.count++;
       for (let k = 0; k < 16; k++) vm[n * 16 + k] = sm[o + k];
       vc[n * 3] = sc[i * 3]; vc[n * 3 + 1] = sc[i * 3 + 1]; vc[n * 3 + 2] = sc[i * 3 + 2];
@@ -3332,6 +3382,7 @@ function drawPeer(r, s, dt, now) {
     return;
   }
   motionGuard.peer(g.position,r.motion,r.type.id,s,now);
+  confine(zone,g.position);
   const dist = g.position.distanceTo(pRender);
   const laser = !!(s[9] & 2) && s[11] > 0;
   g.visible = dist < 450;
@@ -3497,7 +3548,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=155';
+import { battleView } from './battle-view.js?v=156';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
@@ -3666,6 +3717,7 @@ function frame(now) {
       pRender.add(predErr.multiplyScalar(Math.exp(-14*dt)));
       if (motionGuard.limit(pRender,st.player.pos,HERO_ID,player.yaw,st.player.tilt)) predErr.set(0,0,0);
     }
+    confine(zone,pRender);
     fightView?.aim(st,dt);
     if(st)frameVelocity.fromArray(st.player.vel);
     else frameVelocity.set(0,0,0);
@@ -3683,6 +3735,7 @@ function frame(now) {
     updateCameraView(dt);
     if(skyUpdate)climate=skyUpdate(Math.min(.25,rawMs*.001),qual.level,camera.position.y<WATER_Y && CITY.water,playing(),Sfx);
     navigatorMap.update();
+    showPerimeter(pRender,frameVelocity,player.yaw);
     decorations?.update(now*.001);
     streetDetails?.update(camera,dt,qual.level);
     traffic?.(camera,dt,qual.level);
@@ -3725,6 +3778,7 @@ function frame(now) {
     sendInput();
   }
   if (!playing() && !endShown) { requestAnimationFrame(frame); return; }
+  if(simReady && MAP==='hollywood' && qual.level>=0)aerialView();
   if (cityVisuals && simReady) {
     outlook?.atmosphere(camera, scene.fog, qual.level, VIEW_MUL[qual.view]);
     cityVisuals.refreshLight(renderer, SUN_DIR, now, !software && qual.level<=1 && qual.ema<20, pRender);

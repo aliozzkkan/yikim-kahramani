@@ -4,14 +4,17 @@
 // Çizim nesneleri yerine "veri modelleri" (DataMesh) kullanılır; değişen satırlar
 // her adımda ana iş parçacığına gönderilir.
 // =====================================================================
-import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=155';
-import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=155';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=156';
+import { parkTypes, parkFurniture } from './park-props.js?v=156';
+import { expandCity } from './districts.js?v=156';
+import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=156';
+import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=156';
 import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=7';
 import { heroById } from './roster.js';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=155';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=156';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js';
 
 await RAPIER.init();
@@ -150,7 +153,8 @@ const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASS
 // Fizik dünyası + arazi
 // =====================================================================
 // Gerçek Hollywood haritası (OpenStreetMap verisinden üretilmiş city.json)
-const CITY = await (await fetch(resource(mapFile(MAP)))).json();
+const zone=zones[MAP];
+const CITY = expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
 const TERR = makeTerrain(CITY);
 const approaches = bridgeApproaches(CITY);
 const terrainH = TERR.terrainH;
@@ -158,7 +162,7 @@ const CB = CITY.bounds;
 const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
 world.timestep = 1 / 60;
 
-const HN = 220, HSIZE = 3600;
+const HN = 288, HSIZE = fieldSize;
 let groundHandle = -1;
 {
   const heights = new Float32Array((HN + 1) * (HN + 1));
@@ -1361,6 +1365,8 @@ function loadCity() {
     B.pinned = true;
     B.rad = 0;
   }
+  // Ek mahalleler için mevcut bina ve köprü numaralarını koru.
+  for (const b of CITY.extension) makeBuildingRecord(specFor(b));
   for (const B of buildings) {
     cellOf(B);
     for (let i = Math.floor(B.minX / GRID); i <= Math.floor(B.maxX / GRID); i++) {
@@ -1566,6 +1572,11 @@ function streamBuildings() {
   const lead = Math.min(25, player.vel.length() * 0.3) / (player.vel.length() || 1);
   actC.copy(player.pos).addScaledVector(player.vel, lead);
   for (const B of buildings) {
+    // Uzak ve henüz kurulmamış mahalleleri kare başına karekök almadan ele.
+    if(!B.built && !B.spec.bridge && (Math.abs(B.cx-px)>BUILD_R+B.rad || Math.abs(B.cz-pz)>BUILD_R+B.rad)){
+      B._d=Infinity;
+      continue;
+    }
     const d = B.spec.bridge ? bridgeDist(B, px, pz) : Math.hypot(B.cx - px, B.cz - pz) - B.rad;
     B._d = d;
     // Ayrıntılı kurulum mesafesi binanın büyüklüğüne göre: gökdelenler ancak yaklaşınca kurulur (bellek ve takılma)
@@ -2028,10 +2039,12 @@ function syncChunks() {
 }
 
 const PROP_TYPES = {
-  palm: { half: new THREE.Vector3(0.35, 6, 0.35), cap: 3000, hp: 60 },
+  palm: { half: new THREE.Vector3(0.35, 6, 0.35), cap: 4200, hp: 60 },
   car:  { half: new THREE.Vector3(2.2, 0.75, 0.92), cap: 3000, hp: 50 },
   lamp: { half: new THREE.Vector3(0.15, 3.75, 0.15), cap: 3000, hp: 40 },
 };
+for(const [name,{half,hp}] of Object.entries(parkTypes))
+  PROP_TYPES[name]={half:new THREE.Vector3(...half),hp,cap:32};
 for (const [name, T] of Object.entries(PROP_TYPES)) { T.mesh = new DataMesh(T.cap, { role: 'prop', ptype: name }); T.mesh.count = 0; }
 
 const props = [];
@@ -2189,6 +2202,7 @@ function placeStreetProps() {
   const jgrid = new Map();
   for (const [k, n] of nodeCount) if (n >= 2) { const [x, z] = k.split(',').map(Number); const g = key(x, z); if (!jgrid.has(g)) jgrid.set(g, []); jgrid.get(g).push([x, z]); }
   const nearJunction = (x, z, r) => { for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const [jx, jz] of jgrid.get((Math.floor(x / cell) + dx) + ',' + (Math.floor(z / cell) + dz)) || []) if (Math.hypot(jx - x, jz - z) < r) return true; return false; };
+  for (const [x,z] of CITY.groves) if(!blocked(x,z,1))addProp('palm',V3(x,0,z),rng()*6.28,.82+rng()*.48);
   const inside = (x, z) => x > CB.minX && x < CB.maxX && z > CB.minZ && z < CB.maxZ;
   for (const r of CITY.roads) {
     if (r.c === 'foot' || r.c === 'service') continue;
@@ -2640,7 +2654,8 @@ function moveKinetic(a, dt) {
     a.vel.multiplyScalar(Math.exp(-0.83 * dt));
     a.knock = Math.max(0, a.knock - dt);
   }
-  const goal = a.pos.clone().addScaledVector(a.vel, knocked ? dt : Math.min(dt, a.charge));
+  brake(zone,a.pos,a.vel,dt);
+  const goal = confine(zone,a.pos.clone().addScaledVector(a.vel, knocked ? dt : Math.min(dt, a.charge)));
   if (knocked && TERR.hasWater && before.y >= WATER_Y && goal.y < WATER_Y && TERR.waterAt(goal.x, goal.z) > 0.5) {
     const splash = goal.clone().setY(WATER_Y);
     spawnRing(splash);
@@ -2824,10 +2839,12 @@ function structureOverlap(B, p, pad) {
 }
 // Boş bir çıkış noktası ara. Sokak kalmadıysa en yakın çatının üstüne çık.
 function clearSpawn(p, opponent = false) {
+  p=confine(zone,p.clone(),opponent?15:3);
   const pos = p.clone();
   let roof = Math.max(p.y, terrainH(p.x, p.z) + 3), fallback = null;
   for (let i = 0; i < 19; i++) {
     pos.set(p.x + Math.sin(i * 2.4) * i * 1.6, p.y, p.z + Math.cos(i * 2.4) * i * 1.6);
+    confine(zone,pos,3);
     pos.y = Math.max(pos.y, terrainH(pos.x, pos.z) + 3);
     let blocked = ships.some(sh => shipOverlap(sh, pos, 2));
     for (const B of nearbyBounds(pos.x - 1.5, pos.z - 1.5, pos.x + 1.5, pos.z + 1.5)) {
@@ -3104,6 +3121,7 @@ function updateBot(b, dt) {
   if (b.attack || b.stun) travel.set(0, 0, 0);
   b.vel.lerp(travel, 1 - Math.exp(-dt * 8));
   b.tilt += (-1.25 * Math.min(1, b.vel.length() / 21) - b.tilt) * (1 - Math.exp(-dt * 6));
+  brake(zone,b.pos,b.vel,dt);
   const desired = b.vel.clone().multiplyScalar(dt);
   if (b.vel.lengthSq() > 41 ** 2) breakThrough(b, desired.add(b.pos), BOOST_R);
   else slideFighter(b, desired);
@@ -3171,7 +3189,10 @@ function updateArena(dt) {
           energy.v = 100; energy.lockout = false;
         }
       }
-    } else updateBot(b, dt);
+    } else {
+      updateBot(b,dt);
+      constrainActor(zone,b);
+    }
     if (game.state !== 'play') break;
   }
   curActor = 'env';
@@ -3223,6 +3244,7 @@ function slideFighter(a, remaining) {
 // hasar kuyruğunu bekleyen bir kahraman olmaz.
 const BOOST_R = 1.12; // En büyük gövdenin, dönüş dahil, azami uzanımı + pay
 function breakThrough(a, goal, radius = DASH_R) {
+  confine(zone,goal);
   const delta = goal.clone().sub(a.pos);
   const hit = sweepCity(a, delta, true);
   // Hızlanmanın ilk adımlarında henüz darbe etkisi yok. Rakibin gövdesi
@@ -3620,6 +3642,7 @@ function steerPlayer(f, dt) {
   if (pound.on) player.vel.set(0, -POUND_SPEED, 0);          // yere çakılma: dümdüz aşağı
   else if (dash.on) player.vel.copy(f).multiplyScalar(dash.speed); // süper hız modu: baktığın yöne sabit hız
   else player.vel.lerp(want, 1 - Math.exp(-(boost ? 3 : 5) * dt));
+  brake(zone,player.pos,player.vel,dt);
   // Kapsülü bu adımda çizilecek açıyla tara. Sonradan dönen omuzlar duvara girmesin.
   turnBody(dt);
   const desired = player.vel.clone().multiplyScalar(dt);
@@ -3634,6 +3657,7 @@ function updatePlayer(dt) {
   player.contact = false;
   if (moveKinetic(player, dt)) turnBody(dt);
   else steerPlayer(f, dt);
+  constrainActor(zone,player);
   const gy = terrainH(player.pos.x, player.pos.z) + 1.0;
   if (player.pos.y < gy) { player.pos.y = gy; player.contact = true; if (player.vel.y < 0) player.vel.y = 0; }
   playerBody.setNextKinematicTranslation(player.pos);
@@ -4370,10 +4394,11 @@ function dashWave(a, b, dt) {
 function updateDash(dt) {
   if (!dash.on) return;
   dash.t += dt;
-  const stop = !drainEnergy(DASH_DRAIN, dt) || energy.v <= 0;
+  const f = lookDir();
+  const stop = atLimit(zone,player.pos,f) || !drainEnergy(DASH_DRAIN, dt) || energy.v <= 0;
   mpEmit({ k: 'd', a: dash.prev.toArray(), b: player.pos.toArray(), dt });
   { // yarım saniye sonra varılacak binaların kurulumunu şimdiden başlat (varınca hazır olsun)
-    const f = lookDir(), p = player.pos, R = DASH_R + 1;
+    const p = player.pos, R = DASH_R + 1;
     for (const B of nearbyRay(p, f, dash.speed * 0.5, R)) {
       if (B.built || forceQ.has(B)) continue;
       if (rayBox(p, f, B.minX - R, -0.5, B.minZ - R, B.maxX + R, B.maxY + R, B.maxZ + R, dash.speed * 0.5)) forceQ.add(B);
@@ -4726,6 +4751,7 @@ const drivers=streetDrivers();
 placeStreetProps();
 placeBillboards();
 if (MAP === 'hollywood') placeSign();
+for(const {type,x,z,yaw,scale} of parkFurniture(CITY.sites))addProp(type,V3(x,.05,z),yaw,scale);
 spawnShips();
 if (MODE === 'gorev') placeRescue();
 // ---------------------------------------------------------------------
@@ -4778,6 +4804,7 @@ function updateDrones(dt) {
     }
     d.ang += dt * type.turn;
     const target = new THREE.Vector3(pp.x + Math.cos(d.ang) * type.radius, pp.y + type.height + 3 * Math.sin(d.ang * 1.7), pp.z + Math.sin(d.ang) * type.radius);
+    confine(zone,target,5);
     const delta = target.sub(d.pos), dist = delta.length();
     if (dist > 500) { d.alive = false; d.respawn = 2; continue; }
     d.vel.lerp(delta.multiplyScalar(Math.min(type.speed / Math.max(0.1, dist), 2.4)), 1 - Math.exp(-dt * 5));
@@ -4794,7 +4821,7 @@ function updateDrones(dt) {
       if (B.spec.bridge && structureOverlap(B, next, 1)) next.y = d.pos.y;
       d.vel.y = 18;
     }
-    d.pos.copy(next);
+    d.pos.copy(confine(zone,next,2));
     d.pos.y = Math.max(d.pos.y, terrainH(d.pos.x, d.pos.z) + 3);
     if ((STORY && campaign.stage==='signal') || (d.fireT -= dt) > 0 || d.pos.distanceToSquared(pp) > 85 ** 2 || (ARENA && arena.waveT > 0)) continue;
     if (!d.aim) {

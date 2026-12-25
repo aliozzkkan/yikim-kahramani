@@ -1,4 +1,6 @@
-import {bridgeApproaches} from './terrain.js?v=6';
+import {bridgeApproaches} from './terrain.js?v=7';
+import {zones,areaLabel,contains} from './flight-zone.js?v=156';
+import {paintSite} from './recreation.js?v=156';
 
 // Plan şehir ve simülasyon verilerinden yalnızca M açıldığında çizilir.
 // Sahne ağacını taramaz, uçuş boyunca yeni doku ya da ek kamera gerektirmez.
@@ -10,7 +12,6 @@ const num=i=>String(i+1).padStart(2,'0');
 export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   const dialog=$('cityMap'), plan=$('cityPlan'), ctx=plan.getContext('2d',{alpha:false});
   const dest=$('destination'), arrow=dest.querySelector('i'), target=dest.querySelector('span');
-  target.lang=map==='istanbul'?'tr':'en';
   const places=[];
   const ramps=bridgeApproaches(city).map(pts=>pts.map(([x,,z])=>[x,z]));
   const add=(name,x,z)=>places.push({name,x,z});
@@ -24,13 +25,23 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   }else add('Hollywood Bulvarı',0,0);
   for (const {cx,cz,spec:b} of blocks) if(b.lm && b.lm!=='bridge' && b.name)add(b.name,cx,cz);
 
-  const {minX,minZ,maxX,maxZ}=city.bounds;
+  places.push(...city.sites);
+  const zone=zones[map],{minX,minZ,maxX,maxZ}=zone;
+  $('cityScale').textContent='Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
   const midX=(minX+maxX)*.5,midZ=(minZ+maxZ)*.5;
   const dist=p=>Math.hypot(player.pos.x-p.x,player.pos.z-p.z);
   let goal=null, hover=-1, scale=1, width=0, height=0, pins=[];
   // Noktaların altında kalacak mahalle ve ulaşım katmanını sakla.
   const sheet=document.createElement('canvas');
-  const u=x=>width*.5+(x-midX)*scale,v=z=>height*.5+(z-midZ)*scale;
+  let zoom=1, cx=midX, cz=midZ;
+  const u=x=>width*.5+(x-cx)*scale,v=z=>height*.5+(z-cz)*scale;
+  const clamp=(v,l,h)=>Math.min(h,Math.max(l,v));
+  function limitView(){
+    const dx=Math.max(0,(maxX-minX-(width-55)/scale)*.5);
+    const dz=Math.max(0,(maxZ-minZ-(height-55)/scale)*.5);
+    cx=clamp(cx,midX-dx,midX+dx);
+    cz=clamp(cz,midZ-dz,midZ+dz);
+  }
   function drawPlan(){
     const {width:w,height:h}=plan.getBoundingClientRect();
     if(!w||!h)return;
@@ -38,11 +49,31 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     const ratio=Math.min(2,Math.max(1.5,window.devicePixelRatio));
     plan.width=sheet.width=Math.round(w*ratio);
     plan.height=sheet.height=Math.round(h*ratio);
-    scale=Math.min((w-35)/(maxX-minX),(h-35)/(maxZ-minZ));
+    scale=zoom*Math.min((w-55)/(maxX-minX),(h-55)/(maxZ-minZ));
+    limitView();
+    $('zoomOut').disabled=zoom===1;
+    $('zoomIn').disabled=zoom===5;
+    plan.classList.toggle('magnified',zoom>1);
     const g=sheet.getContext('2d',{alpha:false});
     g.setTransform(ratio,0,0,ratio,0,0);
-    g.fillStyle='#101923';g.fillRect(0,0,w,h);
+    g.fillStyle='#090f18';g.fillRect(0,0,w,h);
+    g.strokeStyle='#17202b';g.lineWidth=1;
+    g.beginPath();
+    for(let k=-h;k<w;k+=12){g.moveTo(k,h);g.lineTo(k+h,0);}
+    g.stroke();
     g.save();g.translate(u(0),v(0));g.scale(scale,scale);
+    const dx=maxX-minX,dz=maxZ-minZ;
+    g.beginPath();g.rect(minX,minZ,dx,dz);g.clip();
+    g.fillStyle='#131f2b';g.fillRect(minX,minZ,dx,dz);
+    if(map==='hollywood'){
+      g.fillStyle='#274339';g.fillRect(minX,minZ,dx,city.bounds.minZ-minZ);
+      g.lineWidth=1/scale;g.strokeStyle='#496555';
+      for(let i=0;i<8;i++){
+        g.beginPath();
+        for(let x=minX;x<=maxX;x+=10)g.lineTo(x,minZ+30+i*48+26*Math.cos(x*.007)+17*Math.sin(x*.016+i*.5));
+        g.stroke();
+      }
+    }
     const water=city.water;
     if(water){
       const {x0,z0,cell}=water;
@@ -54,6 +85,9 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     const path=pts=>{g.beginPath();for(const [x,z] of pts)g.lineTo(x,z);};
     for(const a of city.areas)if(a.k==='grass'){
       path(a.pts);g.fillStyle='#254a42';g.fill();
+    }
+    for (const {type,w,d,x,z} of city.sites)if(w){
+      g.save();g.translate(x-w/2,z-d/2);paintSite(g,type,w,d);g.restore();
     }
     const line=(pts,size,c)=>{path(pts);g.strokeStyle=c;g.lineWidth=size;g.stroke();};
     g.lineCap=g.lineJoin='round';
@@ -77,6 +111,14 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
       line([[-5000,i],[5000,i]],.6/scale,'#a6d8ff1a');
     }
     g.restore();
+    const left=u(minX),top=v(minZ),bw=dx*scale,bh=dz*scale;
+    g.lineWidth=1.6;g.strokeStyle='#57d8ca';
+    g.setLineDash([7,4]);g.strokeRect(left,top,bw,bh);g.setLineDash([]);
+    g.strokeStyle='#c8fff3';g.lineWidth=2.4;
+    for(const sx of [0,1])for(const sy of [0,1]){
+      const x=left+bw*sx,y=top+bh*sy;
+      g.beginPath();g.moveTo(x+(sx?-11:11),y);g.lineTo(x,y);g.lineTo(x,y+(sy?-11:11));g.stroke();
+    }
     // Manhattan'ın oyun ekseni kuzeyden 29 derece dönüktür.
     g.save();g.translate(w-27,30);g.rotate((city.rot||0)*Math.PI/180);
     g.fillStyle='#d4e4ec';
@@ -84,15 +126,18 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     g.font='700 11px Inter';g.textAlign='center';g.fillText('K',0,-12);
     g.restore();
     g.fillStyle='#bdcbd9';g.font='600 10px Inter';
-    g.fillText('500 m',14,h-20);g.fillRect(14,h-15,500*scale,2);
+    const metres=[1000,500,250,100,50,25].find(m=>m*scale<Math.min(w*.27,110))||10;
+    g.fillText(distance(metres),14,h-13);g.fillRect(14,h-10,metres*scale,2);
     g.textAlign='right';g.fillText('© OpenStreetMap',w-14,h-13);
     // Komşu girişler küçük ekranlarda da ayrı ayrı seçilebilsin.
     pins=[];
     for(const p of places){
       const x=u(p.x),y=v(p.z);
+      if(x<0||y<0||x>w||y>h){pins.push({x:-100,y:-100});continue;}
       let px=x,py=y;
       for(let i=0;i<110;i++){
-        if(pins.every(q=>(px-q.x)**2+(py-q.y)**2>=26**2)
+        if((px>=60||py>=178) && px>11 && py>11 && px<w-11 && py<h-11
+          && pins.every(q=>(px-q.x)**2+(py-q.y)**2>=26**2)
           && (px-u(player.pos.x))**2+(py-v(player.pos.z))**2>26**2)break;
         px=Math.max(14,Math.min(w-14,x+Math.cos(i*2.4)*(21+i*.65)));
         py=Math.max(14,Math.min(h-14,y+Math.sin(i*2.4)*(21+i*.65)));
@@ -121,17 +166,28 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     }
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 14px Barlow';
     pins.forEach(({x:px,y:py},i)=>{
+      if(px<0)return;
       const hot=hover===i||goal===places[i];
       dot(px,py,hot?12:10.5,hot?'#ff892f':'#151e29','#ff9a4a');
       ctx.fillStyle=hot?'#0c121c':'#ffdab2';ctx.fillText(num(i),px,py+.4);
     });
+    if(hover>=0 && pins[hover]?.x>0){
+      const pin=pins[hover],name=places[hover].name;
+      ctx.font='600 12px Inter';const tw=ctx.measureText(name).width+18;
+      const tx=clamp(pin.x,tw/2+3,width-tw/2-3),ty=pin.y>47?pin.y-30:pin.y+30;
+      ctx.fillStyle='#090e19f5';ctx.fillRect(tx-tw/2,ty-12,tw,24);
+      ctx.fillStyle='#fff2e1';ctx.fillText(name,tx,ty);
+    }
     ctx.save();ctx.translate(x,y);ctx.rotate(-player.yaw);
     dot(0,0,10,'#0b1827bd','#8eeeff55');
     ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(8,8);ctx.lineTo(0,5);ctx.lineTo(-8,8);ctx.closePath();
     ctx.fillStyle='#7bedff';ctx.fill();ctx.strokeStyle='#0b1728';ctx.stroke();ctx.restore();
   }
   let padActive=false;
-  function choose(p){goal=p;dest.hidden=!goal;toggle(padActive);}
+  function choose(p){
+    goal=p;dest.hidden=!goal;toggle(padActive);
+    update();
+  }
   $('cityTitle').textContent=titles[map];
   $('onlineMap').hidden=!online;
   const list=$('cityStops');
@@ -154,14 +210,65 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   function find(e){
     const b=plan.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
     const i=pins.findIndex(p=>(x-p.x)**2+(y-p.y)**2<13**2);
-    return {i,x:midX+(x-width*.5)/scale,z:midZ+(y-height*.5)/scale};
+    return {i,x:cx+(x-width*.5)/scale,z:cz+(y-height*.5)/scale};
   }
-  plan.onpointermove=e=>highlight(find(e).i);
+  let paint=0;
+  function schedule(){
+    if(!paint)paint=requestAnimationFrame(()=>{paint=0;if(dialog.open)drawPlan();});
+  }
+  function magnify(k,x=cx,z=cz){
+    const next=clamp(zoom*k,1,5);
+    cx=x+(cx-x)*zoom/next;cz=z+(cz-z)*zoom/next;
+    zoom=next;schedule();
+  }
+  $('zoomIn').onclick=()=>magnify(1.5);
+  $('zoomOut').onclick=()=>magnify(1/1.5);
+  $('planReset').onclick=()=>{zoom=1;cx=midX;cz=midZ;schedule();};
+  $('planLocate').onclick=()=>{zoom=Math.max(zoom,2.5);cx=player.pos.x;cz=player.pos.z;schedule();};
+  plan.onwheel=e=>{
+    e.preventDefault();
+    const {x,z}=find(e);magnify(Math.exp(-e.deltaY*.002),x,z);
+  };
+  // Sürükleme veya iki parmakla ölçekleme bitince işaret bırakma.
+  const pointers=new Map();
+  let drag=false,noticeTimer;
+  function gap(){
+    const [a,b]=pointers.values();
+    return Math.hypot(a.x-b.x,a.y-b.y);
+  }
+  plan.onpointerdown=e=>{
+    if(e.button!==0)return;
+    if(!pointers.size)drag=false;else drag=true;
+    plan.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY});
+  };
+  plan.onpointermove=e=>{
+    const p=pointers.get(e.pointerId);
+    if(!p){highlight(find(e).i);return;}
+    const pinch=pointers.size===2,old=pinch?gap():0;
+    const dx=e.clientX-p.x,dy=e.clientY-p.y;
+    if(Math.hypot(e.clientX-p.ox,e.clientY-p.oy)>6)drag=true;
+    p.x=e.clientX;p.y=e.clientY;
+    if(!drag)return;
+    highlight(-1);
+    if(pinch && old>1){
+      const [a,b]=pointers.values();
+      const at=find({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2});
+      magnify(gap()/old,at.x,at.z);
+    }else if(zoom>1){cx-=dx/scale;cz-=dy/scale;schedule();}
+  };
   plan.onpointerleave=()=>highlight(-1);
-  plan.onclick=e=>{
+  plan.onpointercancel=plan.onlostpointercapture=e=>pointers.delete(e.pointerId);
+  plan.onpointerup=e=>{
+    if(!pointers.delete(e.pointerId)||drag)return;
     const {x,z,i}=find(e);
     if(i>=0)choose(places[i]);
-    else choose({x,z,name:'İşaret'});
+    else if(contains(zone,x,z))choose({x,z,name:'İşaret'});
+    else {
+      const note=$('planNotice');
+      note.hidden=false;note.textContent='Uçuş sınırının içinde bir nokta seç';
+      clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{note.hidden=true;},1900);
+    }
   };
   $('mapRemove').onclick=()=>choose(null);
   $('mapClose').onclick=$('mapOpen').onclick=()=>toggle();
@@ -169,7 +276,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   dialog.onclick=e=>{if(e.target===dialog)toggle();};
   addEventListener('resize',()=>{if(dialog.open)drawPlan();});
   function open(pad=false){
-    padActive=pad;
+    padActive=pad;zoom=1;cx=midX;cz=midZ;pointers.clear();$('planNotice').hidden=true;
     $('mapRemove').hidden=!goal;
     places.forEach((p,i)=>{list.children[i].lastChild.textContent=distance(dist(p));});
     dialog.showModal();list.scrollTop=0;
@@ -192,6 +299,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     const angle=Math.atan2(goal.x-player.pos.x,player.pos.z-goal.z)+player.yaw;
     arrow.style.transform=`rotate(${angle}rad)`;
     if(last!==d||target.dataset.name!==goal.name){
+      target.lang=map==='istanbul'||goal.type||goal.name==='İşaret'?'tr':'en';
       target.dataset.name=goal.name;target.textContent=goal.name+'  ·  '+distance(d);last=d;
     }
   }

@@ -285,12 +285,14 @@ export function atmosphere(camera, fog, quality, view) {
 
 // Sadece manzara için, bölge başına tek geometri ve tek çağrı.
 // Sabit 8 baytlık kayıtta x,z (int16), genişlik, derinlik, yarı yükseklik ve renk.
-export async function districts(scene) {
+export async function districts(scene,zone) {
   const data = await districtData;
   if (!data) return;
   const table = new DataView(data), groups = new Map();
   for (let i=0;i<data.byteLength;i+=8) {
     const x = table.getInt16(i,true), z = table.getInt16(i+2,true);
+    // Oynanabilir alandaki yapıları artık fizik ve hasar katmanı çiziyor.
+    if(zone && x>=zone.minX-34 && x<=zone.maxX+34 && z>=zone.minZ-34 && z<=zone.maxZ+34)continue;
     const id = Math.floor(x/1800)*32+Math.floor(z/1800);
     if (!groups.has(id)) groups.set(id,[]);
     groups.get(id).push(i);

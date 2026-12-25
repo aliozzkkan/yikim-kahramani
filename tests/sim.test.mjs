@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
+import { zones, contains } from '../flight-zone.js';
 import { HEROES } from '../roster.js';
 import { bridgeApproaches } from '../terrain.js';
 
@@ -18,6 +19,8 @@ if (isMainThread) {
   }
   for(const map of ['hollywood','istanbul','manhattan'])
     scenario('Hikâye rotası, muhafızlar ve bölüm sonu · '+map,'hikaye',{map,win:true});
+  for(const [map,mode] of [['hollywood','cok'],['istanbul','serbest'],['manhattan','arena']])
+    scenario('Uçuş sınırı, hız kesme ve savrulma · '+map,mode,{map,edge:true});
   scenario('Hedef kilidiyle yaklaşma, hız kesme ve lazer', 'arena', {lock:true});
   scenario('Havada seri vuruş ve bitirici tekme','arena',{combo:true});
   scenario('Havada tutma ve aşağı fırlatma','arena',{grip:true});
@@ -94,7 +97,44 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(mode==='hikaye'){
+  if(workerData.edge){
+    const zone=zones[map];
+    const set=src=>send({t:'eval',src:src+';return 1'});
+    const check=()=>{
+      for(const {pos:[x,y,z]} of [state.player,...state.bots])
+        assert.ok(contains(zone,x,z)&&y<=zone.ceiling, [map,x,y,z].join(' '));
+    };
+    await set('S.player.pos.set('+(zone.maxX-54)+',275,0)');
+    const out={yaw:-Math.PI/2,pitch:-.09,keys:['KeyW']};
+    for(let i=0;i<100;i++){
+      await step(out,i===0?['dash','dash','dash']:[]);
+      if(!i)assert.equal(state.player.dashLevel,3);
+      check();
+    }
+    assert.ok(state.player.pos[0]>=zone.maxX-.5);
+    assert.ok(state.player.pos[1]>215);
+    assert.equal(state.player.dash,false);
+    for(let i=0;i<45;i++)await step({...out,keys:['KeyS']});
+    assert.ok(state.player.pos[0]<zone.maxX-8);
+    await set('S.player.pos.set(0,'+(zone.ceiling-4)+',0)');
+    for(let i=0;i<50;i++){await step({keys:['Space']});check();}
+    assert.ok(state.player.pos[1]>=zone.ceiling-.5);
+    await set('for(const a of [S.player,...S.bots]){a.pos.set('+(zone.minX+3)+',300,'+(zone.minZ+3)+');a.knock=1.15;a.vel.set(-350,85,-350)}');
+    for(let i=0;i<45;i++){await step();check();}
+    assert.ok(state.player.pos[0]<zone.minX+4 && state.player.pos[2]<zone.minZ+4);
+    // Uzak mahallelerde de gerçek taşıyıcıları ve saha donanımını vur.
+    await send({t:'eval',src:`
+      const B=S.buildings.at(-1);
+      S.constructBuilding(B);
+      const slab=B.elems.find(e=>e.type==='slab');
+      const goal=S.props.find(p=>p.type==='goal');
+      const dir=new S.THREE.Vector3(1,1,0).normalize();
+      S.hitElem(slab,9999,'slam',slab.pos,dir,14,2);
+      S.hitProp(goal,9999,'slam',dir,14);
+      return [B.touched,slab.state!=='static',goal.state,!!goal.body];
+    `});
+    assert.deepEqual(probe,[true,true,'dyn',true]);
+  } else if(mode==='hikaye'){
     const traffic="return S.drivers.map(d=>[d.p.pos.x,d.p.pos.z])";
     await send({t:'eval',src:traffic});
     const parked=probe;

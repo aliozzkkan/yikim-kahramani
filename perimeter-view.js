@@ -1,0 +1,76 @@
+import * as THREE from './vendor/three.module.min.js';
+import {sides,warningLevel} from './flight-zone.js?v=156';
+
+// Yakında beliren çizgiler dünya koordinatlarına sabitlenir. Kaplama yalnız
+// kahramanın yakın çevresinde görünür, kentin geri kalanını örtmez.
+export function perimeterView(scene,zone,cue=document.getElementById('returnCue')) {
+  const arrow=cue.querySelector('i'),label=cue.querySelector('b'),tip=cue.querySelector('span');
+  const centerX=(zone.minX+zone.maxX)/2, centerZ=(zone.minZ+zone.maxZ)/2;
+  const width=zone.maxX-zone.minX,depth=zone.maxZ-zone.minZ,height=zone.ceiling+16;
+  const geometry=new THREE.PlaneGeometry(1,1);
+  const player=new THREE.Vector3();
+  const walls=sides.map(({key,axis,sign})=>{
+    const material=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,side:THREE.FrontSide,
+      uniforms:{hero:{value:player},intensity:{value:0}},
+      vertexShader:`varying vec3 world;
+        void main(){
+          vec4 p=modelMatrix*vec4(position,1.);
+          world=p.xyz;
+          gl_Position=projectionMatrix*viewMatrix*p;
+        }`,
+      fragmentShader:`uniform vec3 hero;uniform float intensity;varying vec3 world;
+        float stroke(vec2 coord){
+          vec2 pix=max(fwidth(coord),vec2(.0001));
+          vec2 dist=abs(fract(coord-.5)-.5)/pix;
+          return (1.-smoothstep(.35,1.6,min(dist.x,dist.y)))*(1.-smoothstep(.22,.5,max(pix.x,pix.y)));
+        }
+        void main(){
+          vec3 d=world-hero;
+          vec2 q=world.${axis==='x'?'zy':axis==='z'?'xy':'xz'};
+          float r=length(d.${axis==='x'?'zy':axis==='z'?'xy':'xz'});
+          float fade=(1.-smoothstep(60.,310.,r))*intensity;
+          float band=1.-smoothstep(.08,.76,abs(mod(q.y+10.,20.)-10.));
+          float chevrons=1.-smoothstep(.1,.36,abs(abs(mod(q.x,5.)-2.5)*.24-abs(mod(q.y+10.,20.)-10.)));
+          float a=fade*(.048+.15*stroke(q/5.)+.36*stroke(q/20.)+.56*band*chevrons);
+          gl_FragColor=vec4(mix(vec3(.25,.89,1.),vec3(1.,.54,.15),smoothstep(.38,.86,intensity)),a);
+        }`
+    });
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.position.set(centerX,zone.ceiling-height/2,centerZ);
+    mesh.position[axis]=zone[key];
+    // Yalnız içeriden dışarı bakarken çiz. Geri dönüş sırasında kamera
+    // karakterin arkasında kalıp sınırı aşsa da ızgara şehri örtmez.
+    if(axis==='x')mesh.rotation.y=-sign*Math.PI/2;
+    if(axis==='y')mesh.rotation.x=Math.PI/2;
+    if(axis==='z' && sign===1)mesh.rotation.y=Math.PI;
+    mesh.scale.set(axis==='x'?depth:width,axis==='y'?depth:height,1);
+    mesh.visible=false;
+    scene.add(mesh);
+    return mesh;
+  });
+  let last='';
+  return (pos,vel,yaw)=>{
+    player.copy(pos);
+    let strength=0, nearest=0, up=false;
+    for(let i=0;i<sides.length;i++){
+      const {axis,key,sign}=sides[i];
+      const distance=Math.max(0,(zone[key]-pos[axis])*sign);
+      const level=warningLevel(distance,vel[axis]*sign);
+      const wall=walls[i];
+      wall.visible=level>0;
+      wall.material.uniforms.intensity.value=level;
+      if(level>strength){strength=level;nearest=distance;up=axis==='y';}
+    }
+    cue.hidden=strength===0;
+    if(cue.hidden)return;
+    const txt=(up?'İrtifa sınırı':'Şehir sınırı')+'  ·  '+Math.round(nearest)+' m';
+    if(txt!==last){
+      label.textContent=last=txt;
+      tip.textContent=up?'Alçal': 'Merkeze dön';
+    }
+    cue.classList.toggle('near',strength>.67);
+    const a=up?Math.PI:Math.atan2(centerX-pos.x,pos.z-centerZ)+yaw;
+    arrow.style.transform='rotate('+a+'rad)';
+  };
+}
