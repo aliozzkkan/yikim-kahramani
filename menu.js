@@ -1,7 +1,7 @@
-import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=156';
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=157';
 import { resource } from './resources.js';
 import { HEROES, heroById } from './roster.js';
-import {zones,areaLabel} from './flight-zone.js?v=156';
+import {zones,areaLabel} from './flight-zone.js?v=157';
 import { mapFromUrl } from './terrain.js?v=7';
 
 const $ = id => document.getElementById(id);
@@ -158,15 +158,15 @@ export function refreshMenu(){
     desc.textContent=modes[id][1]+(Number.isFinite(score)?` Rekorun ${score} ${id==='gorev'?'sn':'puan'}.`:'');
   }
 }
-let viewer;
+let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js');
+    viewer ??= await import('./showcase.js?v=157');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
-    viewer.show($('studio'),sel.hero);
+    viewer.show($('studio'),sel.hero,listenToMove);
   } catch(e) {
     console.warn('Model önizlemesi kullanılamıyor',e);
     hidePreview();
@@ -176,6 +176,7 @@ function hidePreview(){
   $('model').hidden=true;
   $('overlay').classList.remove('showcase');
   viewer?.hide();
+  stopPreviewSound();
 }
 function detailPage(on){
   $('setup').hidden=on;$('details').hidden=!on;$('home').classList.toggle('on',!on);$('heroes').classList.toggle('on',on);
@@ -207,6 +208,7 @@ panel.onclick=e=>{
 panel.onclose=()=>clearTimeout(lobbyTimer);
 const controls={Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
 function syncSettings(){
+  if(!settings.volume)stopPreviewSound();
   $('setQ').disabled=settings.autoQuality;
   $('setWeather').disabled=settings.vstyle==='toon';
   $('setLight').disabled=settings.vstyle==='toon';
@@ -226,6 +228,43 @@ $('full').onclick=()=> (document.fullscreenElement?document.exitFullscreen():doc
 syncSettings();
 
 export let audioContext;
+function openAudio(){
+  const Context=window.AudioContext || window.webkitAudioContext;
+  if(!audioContext && Context){try{audioContext=new Context();}catch{}}
+  audioContext?.resume().catch(()=>{});
+  return audioContext;
+}
+function stopPreviewSound(){
+  previewRequest++;
+  if(!previewAudio)return;
+  const {source,gain}=previewAudio;
+  const t=audioContext.currentTime;
+  gain.gain.setTargetAtTime(0,t,.009);
+  source.stop(t+.05);
+  previewAudio=null;
+}
+async function listenToMove(id,mode){
+  stopPreviewSound();
+  if(!settings.volume || mode==='idle')return;
+  const ctx=openAudio(),request=previewRequest;
+  if(!ctx)return;
+  try{
+    const {effectsFor}=await import('./effect-library.js?v=157');
+    const samples=await effectsFor(ctx);
+    if(request!==previewRequest || document.hidden || sel.hero!==id || !settings.volume)return;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=samples.get(mode==='power'?id:(mode==='strike'?'strike-':'boost-')+id);
+    gain.gain.value=.45*settings.volume/100;
+    source.connect(gain).connect(ctx.destination);
+    source.onended=()=>{
+      source.disconnect();gain.disconnect();
+      if(previewAudio?.source===source)previewAudio=null;
+    };
+    previewAudio={source,gain};
+    source.start();
+  }catch{ /* Ses desteği olmadan da önizleme kullanılabilir. */ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreviewSound();});
 export function loadError(err){
   loading=true;
   document.exitPointerLock?.();
@@ -282,13 +321,12 @@ export async function play(usingPad=false){
   if (!usingPad&&!matchMedia('(pointer: coarse)').matches&&document.body.requestPointerLock) {
     try { document.body.requestPointerLock()?.catch(()=>{}); } catch {}
   }
-  if(!audioContext&&window.AudioContext) { try {audioContext=new AudioContext();}catch{} }
-  audioContext?.resume().catch(()=>{});
+  openAudio();
   if(game){game.resumeGame(usingPad);return;}
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=156');
+    game=await import('./game-mt.js?v=157');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

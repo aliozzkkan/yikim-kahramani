@@ -1,11 +1,12 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
+import {heroLight} from './heroes/light.js?v=157';
 import { makeHero, poseHero } from './fighters.js';
 
 let preview;
-export function show(canvas, heroId) {
+export function show(canvas, heroId,listenToMove) {
   if (preview && preview.canvas !== canvas) hide();
-  preview ??= createPreview(canvas);
+  preview ??= createPreview(canvas,listenToMove);
   preview.select(heroId);
 }
 
@@ -14,13 +15,17 @@ export function hide() {
   preview = null;
 }
 
-function createPreview(canvas) {
+function createPreview(canvas,listenToMove) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setClearColor(0, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .94;
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
   camera.position.z = 4;
+  const lights=heroLight(scene,320);
+  const moves=Array.from(document.querySelectorAll('#moves button'));
+  let mode=moves.find(b=>b.getAttribute('aria-pressed')==='true')?.dataset.move||'idle';
+  let age=0;
   scene.add(new THREE.HemisphereLight(0xe3ecff, 0xb58b73, 1.85));
   function light(color, intensity, x, y, z) {
     const lamp = new THREE.DirectionalLight(color, intensity);
@@ -32,6 +37,14 @@ function createPreview(canvas) {
   light(0xffc07d, 2.4, -2, 0, -1);
 
   const events = new AbortController();
+  for(const button of moves)button.addEventListener('click',()=>{
+    for(const b of moves)b.setAttribute('aria-pressed',String(b===button));
+    mode=button.dataset.move;
+    listenToMove(actor.id,mode);
+    age=0;dirty=true;
+    yaw=Math.PI-(mode==='flight'?1.06:mode==='strike'?.73:.37);
+    tilt=0;
+  },{signal:events.signal});
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const style = { touchAction: canvas.style.touchAction, cursor: canvas.style.cursor };
   Object.assign(canvas.style, { touchAction: 'none', cursor: 'grab' });
@@ -64,8 +77,9 @@ function createPreview(canvas) {
       const width = Math.round(w*ratio), height = Math.round(h*ratio);
       if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
       const aspect = w/h, titan = actor.id === 'titan';
-      const half = Math.max(titan ? 1.23 : 1.06, (actor.cloth ? 1.03 : .72) / aspect);
-      camera.position.y = titan ? .10 : -.022;
+      const action=mode==='idle'?1:1.18;
+      const half = Math.max(titan ? 1.28 : 1.12, (actor.cloth ? 1.04 : .9) / aspect)*action;
+      camera.position.y = mode==='power' && actor.id==='solar' ? .15 : titan ? .10 : -.022;
       Object.assign(camera, { left: -half*aspect, right: half*aspect, top: half, bottom: -half });
       camera.updateProjectionMatrix();
       dirty = false;
@@ -73,8 +87,22 @@ function createPreview(canvas) {
     const dt = reduced.matches ? 0 : Math.min(.075, (now-last)/1000);
     last = now;
     time += dt;
-    actor.group.rotation.set(tilt, yaw + .085*Math.sin(time*.82), 0);
-    poseHero(dt, 0, 0, time, actor, 0, { preview: true });
+    age+=dt;
+    const phase=reduced.matches?.18:age%2.4;
+    const fly=mode==='flight'?1:0;
+    const turn=fly*Math.sin(time*1.91);
+    actor.group.rotation.set(tilt-1.32*fly,yaw+.085*Math.sin(time*.82),.38*turn,'YXZ');
+    const strike=mode==='strike',power=mode==='power';
+    const at=strike?(reduced.matches?.078:phase%1.2):10;
+    const punch=at<.3?1-at/.3:at>.44&&at<.72?1-(at-.44)/.28:0;
+    const powerT=power?Math.max(0,(actor.id==='pulse'?3:.55)-phase*.58):0;
+    const speed=fly*(32+turn*9);
+    poseHero(dt,speed,fly,time,actor,punch,{
+      preview:true,powerT,tilt:-1.32*fly,
+      vel:[-Math.sin(yaw)*speed,0,-Math.cos(yaw)*speed],
+      strike:at>.44?'uppercut':'jab',kick:at>.74?1.2-at:0,
+    });
+    lights.begin();lights.draw(actor);lights.finish();
     renderer.render(scene, camera);
   }
 
@@ -87,6 +115,7 @@ function createPreview(canvas) {
     canvas,
     select(id) {
       if (actor?.id === id) return;
+      if(actor)listenToMove(actor.id,'idle');
       release();
       actor = makeHero(id);
       // Ana oyunla paylaşılan tampon ve dokuların ömrünü etkileme.
@@ -102,7 +131,8 @@ function createPreview(canvas) {
         }
       };
       scene.add(actor.group);
-      yaw = Math.PI - .37;
+      yaw = Math.PI - (mode==='flight'?1.06:mode==='strike'?.73:.37);
+      age=0;
       tilt = 0;
       dirty = true;
       cancelAnimationFrame(frame);
@@ -111,7 +141,7 @@ function createPreview(canvas) {
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();
-      events.abort();
+      events.abort();lights.dispose();
       if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
       Object.assign(canvas.style, style);
       release();

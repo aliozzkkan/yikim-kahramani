@@ -3,7 +3,8 @@
 // Fizik ve oyun mantığı sim.js (Web Worker) içinde ayrı iş parçacığında çalışır.
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
-import {addCityLayer,selectCityLayers,selectFloors,indexRoad} from './city-visibility.js';
+import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
+import {cinemaPass} from './cinema.js?v=157';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -15,9 +16,9 @@ import { createGameWorker, resource } from './resources.js';
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
 const MAP = mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=156';
-import { encounters } from './encounter-view.js?v=156';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=156';
+import { chapterFor,chapters } from './campaign.js?v=157';
+import { encounters } from './encounter-view.js?v=157';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=157';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const STORY=MODE==='hikaye', DUEL=MODE==='arena'||STORY;
 const VSTYLE = settings.vstyle;
@@ -30,7 +31,7 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=156';
+import {skyCycle} from './sky-cycle.js?v=157';
 const DUSK = !TOON && settings.light!=='day';
 const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=12') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
@@ -117,6 +118,7 @@ worker.onerror = worker.onmessageerror = e => {
 document.addEventListener('visibilitychange', () => worker.postMessage({t:'set', hidden:document.hidden}));
 const adapter = gl.getExtension('WEBGL_debug_renderer_info');
 const software = !!adapter && /SwiftShader|llvmpipe|Software Rasterizer/i.test(gl.getParameter(adapter.UNMASKED_RENDERER_WEBGL));
+const cinema=cinemaPass(renderer,!software && !TOON && !compactScreen);
 const initialTier = settings.autoQuality ? (software ? 3 : compactScreen ? 2 : 1) : settings.quality;
 renderer.setPixelRatio(initialTier === 3 ? .7 : Math.min(devicePixelRatio, 1.2));
 renderer.setSize(innerWidth, innerHeight);
@@ -447,12 +449,12 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=156';
-import { expandCity } from './districts.js?v=156';
-import { parkTypes } from './park-props.js?v=156';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=156';
-import { zones, confine, fieldSize } from './flight-zone.js?v=156';
-import { perimeterView } from './perimeter-view.js?v=156';
+import { setupCityMap } from './city-map.js?v=157';
+import { expandCity } from './districts.js?v=157';
+import { parkTypes } from './park-props.js?v=157';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=157';
+import { zones, confine, fieldSize } from './flight-zone.js?v=157';
+import { perimeterView } from './perimeter-view.js?v=157';
 const zone=zones[MAP];
 const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
@@ -1220,7 +1222,7 @@ function buildGround() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
-  const terr = new THREE.Mesh(geo, paintSurface(stdMat({ vertexColors: true, roughness: 1 }), 'terrain'));
+  const terr = new THREE.Mesh(indexTerrain(geo), paintSurface(stdMat({ vertexColors: true, roughness: 1 }), 'terrain'));
   terr.receiveShadow = true;
   scene.add(terr);
   const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), stdMat({ color: 0xffffff, roughness: 1, flatShading: true }), 5000);
@@ -1242,6 +1244,8 @@ function buildGround() {
 }
 
 import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
+import {heroLight} from './heroes/light.js?v=157';
+const signature=heroLight(scene,software?360:720);
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
 if (DUEL || MODE === 'cok') prepareFighters();
 scene.add(hero.group);
@@ -1331,8 +1335,8 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=156';
-import { fractures } from './fracture-fx.js?v=156';
+import { roadLights } from './street-light.js?v=157';
+import { fractures } from './fracture-fx.js?v=157';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
@@ -1344,7 +1348,7 @@ function updateDust(dt) {
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js';
+import { makeTracers } from './ordnance.js?v=157';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1365,12 +1369,21 @@ function updateDrones(dr, dt) {
     g.userData.animate(dt, THREE.MathUtils.clamp(-droneLocal.x * .33, -.42, .42));
   }
 }
-const tracers = makeTracers(scene);
-const followCable = (out) => beamOrigin(hero, 1, out);
-function spawnBolt(a, b, color) {
-  const cable = hero.id === 'vega' && color === hero.beamColor && a.distanceToSquared(pRender) < 9;
-  tracers.emit(a,b,color,cable ? followCable : null);
-  Sfx.zap(a);
+const tracers=makeTracers(scene,(pos,slot)=>{
+  const strength=slot===0?1.12:.72;
+  impacts.blast(pos,strength,'rocket');
+  sparks.burst(pos,1.16,0x6affcf);
+  debris.impact(pos.x,pos.y,pos.z,4,strength);
+  Sfx.boom(pos,strength,'rocket');
+});
+const followEmitter=out=>beamOrigin(hero,1,out);
+const launchPorts=[-1,1,-1].map((side,i)=>out=>{
+  hero.kit[side<0?0:1].localToWorld(out.set(i===2?-.034:0,i===2?.032:.085,-.117));
+});
+function spawnBolt(a,b,color,slot=-1,local=false) {
+  const follow=local?(slot<0?followEmitter:launchPorts[slot]):null;
+  tracers.emit(a,b,color,follow,slot);
+  if(slot<=0)Sfx.zap(a);
 }
 function updateBolts(dt) { tracers.update(dt,camera); }
 // Basınç dalgasını zemine yay. Toz, cephe geçtikten sonra da rüzgârla sürüklenir.
@@ -1449,11 +1462,15 @@ const Sfx = (() => {
     windF = ctx.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 500; windF.Q.value = 0.7;
     windG = ctx.createGain(); windG.gain.value = 0;
     wn.connect(windF); windF.connect(windG); windG.connect(master);
-    const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 92;
-    const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = 184.7;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 23; const lfoG = ctx.createGain(); lfoG.gain.value = 9;
+    const [base,pulse,depth,cutoff]={
+      solar:[121,31,12,2310],titan:[56,13,6,764],vega:[163,46,17,2910],
+      volta:[109,71,43,2280],vortex:[138,35,19,1790],pulse:[81,19,8,1560]
+    }[HERO_ID];
+    const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = base;
+    const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = base*2.012;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = pulse; const lfoG = ctx.createGain(); lfoG.gain.value = depth;
     lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
-    const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 1400;
+    const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = cutoff;
     laserG = ctx.createGain(); laserG.gain.value = 0;
     o1.connect(lf); o2.connect(lf); lf.connect(laserG); laserG.connect(master);
     const hn = loopNoise(); const hf = ctx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 3500;
@@ -1554,7 +1571,8 @@ const Sfx = (() => {
         noise({freq:330,sweep:90,dur:.38,attack:.03,gain:.21,delay:.04,pos});
       }
     },
-    punch(pos, hit) {
+    punch(pos,hit,id) {
+      if(hit && id && sample('strike-'+id,pos))return;
       if (sample(hit ? 'punch' : 'swing',pos)) return;
       if (hit) { tone({ f0: 150, f1: 45, dur: 0.25, gain: 0.9, pos }); noise({ dur: 0.18, freq: 900, gain: 0.6, pos }); }
       else noise({ dur: 0.22, type: 'bandpass', freq: 600, sweep: 2500, q: 0.8, gain: 0.25 });
@@ -1565,7 +1583,7 @@ const Sfx = (() => {
     cut(pos) { if (sample('cut',pos)) return; if (!ok('cut', 80)) return; noise({ dur: 0.4, type: 'bandpass', freq: 1800, sweep: 600, q: 2, gain: 0.5, pos }); tone({ f0: 900, f1: 300, dur: 0.3, type: 'sawtooth', gain: 0.12, pos }); },
     crack(pos) { if (sample('crack',pos)) return; if (!ok('crack', 60)) return; noise({ dur: 0.35, freq: 1400, sweep: 200, gain: 0.8, pos }); tone({ f0: 90, f1: 40, dur: 0.3, gain: 0.5, pos }); },
     rumble(pos, s = 1) { if (sample('rumble',pos,s)) return; if (!ok('rumble', 140)) return; noise({ dur: 1.4 + s * 0.6, freq: 260, gain: Math.min(1, 0.5 + s * 0.25), pos, attack: 0.05 }); tone({ f0: 55, f1: 30, dur: 1.2, gain: Math.min(0.8, 0.3 + s * 0.2), pos }); },
-    boom(pos, s = 1) { if (sample('boom',pos,s) || !ok('boom',90)) return; noise({ dur: 1.6 * s, freq: 1800, sweep: 120, gain: 1, pos }); tone({ f0: 110, f1: 28, dur: 1.2 * s, gain: 1, pos }); noise({ dur: 2.5, freq: 300, gain: 0.5, pos, attack: 0.1, delay: 0.1 }); },
+    boom(pos,s=1,kind='boom') { if (sample(kind,pos,s) || !ok('boom',90)) return; noise({ dur: 1.6 * s, freq: 1800, sweep: 120, gain: 1, pos }); tone({ f0: 110, f1: 28, dur: 1.2 * s, gain: 1, pos }); noise({ dur: 2.5, freq: 300, gain: 0.5, pos, attack: 0.1, delay: 0.1 }); },
     slam() { if (sample('slam')) return; tone({ f0: 70, f1: 22, dur: 1.1, gain: 1 }); noise({ dur: 1.0, freq: 700, sweep: 90, gain: 0.9 }); },
     laser(on, intensity = 1) {
       if (!ctx) return;
@@ -1730,7 +1748,9 @@ const Sfx = (() => {
       this._xr.gain.setTargetAtTime(on ? 0.12 : 0, ctx.currentTime, 0.05);
     },
     // ses duvarı: keskin çatlama + derin gümbürtü + uzayan uğultu
-    sonic(pos) { if (sample('sonic',pos)) return;
+    sonic(pos,id) {
+      if(id)sample('boost-'+id,pos);
+      if (sample('sonic',pos)) return;
       noise({ dur: 0.08, type: 'highpass', freq: 1800, gain: 1 });
       tone({ f0: 95, f1: 24, dur: 1.6, gain: 1 });
       noise({ dur: 1.4, freq: 900, sweep: 80, gain: 0.95, attack: 0.002 });
@@ -1846,7 +1866,7 @@ const QUALITY = [
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=156';
+import {frameBudget} from './frame-budget.js?v=157';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2111,9 +2131,12 @@ function makeShip(type) {
   return mesh;
 }
 function buildLandmarkFar(i) {
-  const b = allB[i].spec, g = new THREE.Group(), top = b.ny * H;
+  const b = allB[i].spec, parts=[], top = b.ny * H;
   const cx = b.x0 + (b.nx * S) / 2, cz = b.z0 + (b.nz * S) / 2;
-  const mk = (geo, color, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, stdMat({ color, roughness: 0.8 })); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; g.add(m); return m; };
+  const mk = (geo, color, x, y, z) => {
+    const tint=C(color);
+    parts.push(colorize(geo.translate(x,y,z),()=>tint));
+  };
   if (b.lm === 'capitol') {
     mk(new THREE.CylinderGeometry(b.R, b.R, top, 16), 0x9aa6ad, cx, top / 2, cz);
     for (let j = 1; j <= b.ny; j++) mk(new THREE.CylinderGeometry(b.R + 1.4, b.R + 1.4, 0.15, 16), 0xf1efe9, cx, j * H, cz);
@@ -2124,9 +2147,11 @@ function buildLandmarkFar(i) {
     const fz = b.z0 + b.nz * S - 8;
     [[18, 12, 1.2, 4], [13, 9, 5.9, 3.5], [8, 6, 9.5, 3]].forEach(([w, d, y, h]) => mk(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 2, h, 4, 1).rotateY(Math.PI / 4).scale(w / d, 1, 1), 0x4d7a5b, cx, top + y + h / 2 - 0.5, fz));
   } else return;
-  g.visible = false;
+  const g=new THREE.Mesh(mergeGeometries(parts),stdMat({vertexColors:true,roughness:.8}));
+  g.visible=false;
+  g.castShadow=true;
   scene.add(g);
-  lmFar[i] = g;
+  lmFar[i]=g;
 }
 let impRoofs = null;
 const impRoof = [];
@@ -2807,6 +2832,8 @@ function applyState(m) {
     for (let i = 0; i < m.rm.length; i += 17) residentData[m.rm[i]].m.fromArray(m.rm, i + 1);
     resDirty = true;
   }
+  if(m.player.punchAnim>(st?.player.punchAnim||0)+.2)hero.motion.contactPending=true;
+  if(m.player.powerT>(st?.player.powerT||0)+.2)hero.motion.castPending=true;
   st = m;
 }
 function playEffects(m){
@@ -2846,13 +2873,13 @@ function playEffects(m){
       spawnPound(f[1], f[2], f[3], f[4]);
       debris.impact(f[1],f[2],f[3],Math.min(f[4],26),2.3);
     }
-    else if (f[0] === 'bolt') spawnBolt(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]),f[7]);
+    else if (f[0] === 'bolt') spawnBolt(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]),f[7],f[8],f[9]);
     else if (f[0] === 'dashEnd') spawnParticles(new THREE.Vector3(f[1], f[2], f[3]), 40, new THREE.Color(0xeef6ff), 6, 1, -0.5);
   }
   for (const s of m.sounds) {
     const pos=V(s[1]);
     if(s[0]==='boom' && pos){
-      impacts.blast(pos,s[2]);
+      impacts.blast(pos,s[2],s[3]);
       debris.impact(pos.x,pos.y,pos.z,6,s[2]||1);
       sparks.burst(pos,Math.min(3,1.4*(s[2]||1)));
     }
@@ -3548,7 +3575,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=156';
+import { battleView } from './battle-view.js?v=157';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
@@ -3703,7 +3730,8 @@ function frame(now) {
     pending.length = 0;
     if (st) {
       player.pos.fromArray(st.player.pos);
-      punchAnim = st.player.punchAnim;
+      punchAnim = Math.max(st.player.punchAnim,hero.motion.contactPending?.72:0);
+      hero.motion.contactPending=false;
     }
     // Temasta veya yeniden doğuşta eski hızı ve düzeltmeyi anında bırak.
     // Yumuşatma da tahminle aynı gövde sınırından geçer.
@@ -3730,7 +3758,12 @@ function frame(now) {
     frame.roll = (frame.roll || 0) + (THREE.MathUtils.clamp(-yawRate * 0.22, -0.7, 0.7) * blend - (frame.roll || 0)) * (1 - Math.exp(-6 * dt));
     hero.group.rotation.set(st ? st.player.tilt : 0, player.yaw, frame.roll, 'YXZ');
     hero.torso.scale.set(1 + 0.012 * Math.sin(nowS() * 2.1) * (1 - blend), 1, 1 + 0.02 * Math.sin(nowS() * 2.1) * (1 - blend));
-    poseHero(dt,speed,blend,nowS(),hero,punchAnim,{...st?.player, laser:!!st?.laser?.on});
+    const pose={...st?.player,laser:!!st?.laser?.on};
+    if(hero.motion.castPending){
+      pose.powerT=Math.max(pose.powerT,hero.id==='pulse'?2.84:.39);
+      hero.motion.castPending=false;
+    }
+    poseHero(dt,speed,blend,nowS(),hero,punchAnim,pose);
     if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
     if(skyUpdate)climate=skyUpdate(Math.min(.25,rawMs*.001),qual.level,camera.position.y<WATER_Y && CITY.water,playing(),Sfx);
@@ -3740,6 +3773,11 @@ function frame(now) {
     streetDetails?.update(camera,dt,qual.level);
     traffic?.(camera,dt,qual.level);
     battle.step(st,dt,nowS(),motionGuard);
+    signature.begin();
+    if(hero.motion.cast || hero.motion.guard || hero.motion.fly || hero.motion.attack || hero.id==='volta')signature.draw(hero);
+    for(const {h} of battle.bots.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
+    if(MODE==='cok')for(const {hero:h} of remotes.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
+    signature.finish();
     fightView?.draw(st,nowS(),battle);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
     if (seaU) seaU.uT.value = nowS();
@@ -3800,7 +3838,7 @@ function frame(now) {
     qual.shadowReady=true;
   }
   const tR = performance.now();
-  renderer.render(scene, camera);
+  cinema.render(scene,camera,qual.level);
   const rMs = performance.now() - tR;
   prof.render = Math.max(prof.render, rMs);
   if (rMs > 12 && prof.log) prof.log.push({ ms: +rMs.toFixed(1), progs: renderer.info.programs.length, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, nm: prof.nm, calls: renderer.info.render.calls });
@@ -3812,7 +3850,7 @@ initialMessages.length = 0;
 requestAnimationFrame(frame);
 
 window.__game = {
-  prof, battle, hero, software, debris, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
+  prof, battle, hero, signature, impacts, cinema, software, debris, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
   fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')

@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.min.js';
+import {blasts,detonation} from './detonation.js?v=157';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -49,6 +50,14 @@ void main(){
   if(r>1.)discard;
   float t=state.x;
   float seed=state.z;
+  // İlk parlamanın geniş yüzeyi gürültü örneklemez. Dalganın iç
+  // kısmını ve saydam uçları da renk dönüşümünden önce at.
+  if(state.w<.013 || (state.y>3.5 && r<.60)) discard;
+  if(state.y>1.5 && state.y<2.5){
+    gl_FragColor=vec4(1.8,1.13,.52,state.w*(1.-r)*(1.-r));
+    #include <colorspace_fragment>
+    return;
+  }
   float noise=texture2D(cloud,st*.56+vec2(seed,t*.17)).r;
   float f=texture2D(cloud,st*1.33+vec2(t*.24,seed)+noise*.13).r;
   float n=(noise*.74+f*.26)-.5;
@@ -56,7 +65,9 @@ void main(){
   float a=state.w*density;
   vec3 c;
   if(state.y<.5){
-    c=mix(vec3(.15,.13,.12),vec3(.81,.74,.64),clamp(.52+n*1.62,0.,1.));
+    float shade=texture2D(cloud,st*.56+vec2(seed+.042,t*.17+.063)).r;
+    float scatter=clamp(.48+n*1.51+(noise-shade)*1.22,0.,1.);
+    c=mix(vec3(.097,.083,.078),vec3(.84,.793,.69),scatter);
   }else if(state.y<1.5){
     // Isı kayboldukça akkor çekirdek önce kızarır, sonra is bulutuna dönüşür.
     float heat=clamp(1.24-t*2.9-r*.6+n*1.42,0.,1.);
@@ -65,9 +76,6 @@ void main(){
     c=mix(c,vec3(1.3,.50,.028),smoothstep(.33,.67,heat));
     c=mix(c,vec3(1.65,1.34,.69),smoothstep(.65,.94,heat));
     a*=min(1.,density+heat);
-  }else if(state.y<2.5){
-    c=vec3(1.8,1.13,.52);
-    a=state.w*pow(max(0.,1.-r),2.);
   }else if(state.y<3.5){
     c=vec3(.013,.009,.006);
     a*=clamp(.66+n*2.+.12*sin(r*32.),.2,1.);
@@ -91,6 +99,7 @@ export function impactFX(scene, camera, terrain, software) {
     depthWrite:false,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,
   }));
   cloud.renderOrder=4;cloud.frustumCulled=false;geo.instanceCount=0;
+  const fire=detonation(scene,camera,cloud.material.uniforms.cloud.value,software);
   const flash=new THREE.PointLight(0xff8b32,0,28,1.65);
   scene.add(cloud,flash);
   let cursor=0, budget=capacity, tier=1;
@@ -112,25 +121,43 @@ export function impactFX(scene, camera, terrain, software) {
         dx*scale*.54,1+Math.random()*1.9,dz*scale*.54,scale*(1.15+rnd(.35)),2.25+Math.random()*2,.58);
     }
   }
-  function blast(p,scale=1) {
+  function blast(p,scale=1,kind='boom') {
     const {x,y,z}=p;
     if(camera.position.distanceToSquared(p)>700**2)return;
     const s=clamp(scale,.6,3);
-    flash.position.set(x,y+1.2,z);flash.intensity=300*s;
-    puff(2,x,y,z,0,0,0,16*s,.26);
-    puff(4,x,y,z,0,0,0,13*s,.52,.76);
+    const spec=blasts[kind]||blasts.boom;
+    fire.emit(p,s,kind,tier);
+    // En yakın parlamayı seç, arka plandaki bir patlama ışığı çalmasın.
+    if(s/(1+camera.position.distanceToSquared(p))>=flash.intensity/(460*(1+camera.position.distanceToSquared(flash.position)))){
+      flash.color.setHex(spec.hue);flash.position.set(x,y+1.2,z);flash.intensity=460*s;
+    }
+    puff(2,x,y,z,0,0,0,10*s,.24,.76);
+    if(!spec.heat){
+      dust(x,y,z,4.6*s);
+      for(let j=0;j<8;j++){
+        const a=j*.7854;
+        puff(0,x+Math.cos(a)*s,y+.28,z+Math.sin(a)*s,Math.cos(a)*16*s,3,Math.sin(a)*16*s,3.1*s,1.6,.47);
+      }
+      return;
+    }
     if(y<4*s&&terrain.waterAt(x,z)<.15&&Math.abs(terrain.terrainH(x,z))<.1)
       puff(3,x,.088,z,0,0,0,5*s,28,.92);
-    const count=tier>=2?5:10;
+    const count=tier===3?2:tier===2?3:6;
     for(let i=0;i<count;i++){
       const a=i*2.4,r=s*(2+Math.random()*5);
-      puff(1,x+rnd(.92*s),y+rnd(.54*s),z+rnd(.92*s),
+      puff(spec.heat===1?1:0,x+rnd(.92*s),y+rnd(.54*s),z+rnd(.92*s),
         r*Math.cos(a),s*(3+Math.random()*7),r*Math.sin(a),s*(3.2+Math.random()*3),1.25+Math.random()*2.25,.98);
     }
-    dust(x,y,z,5*s);
+    if(kind==='marine')for(let j=0;j<8;j++){
+      const a=j*Math.PI*.25;
+      puff(0,x,y,z,Math.cos(a)*14,12+Math.random()*19,Math.sin(a)*14,3*s,2.65,.74);
+    }
+    // Havadaki patlama yerde enkaz tozu üretmesin.
+    if(y-terrain.terrainH(x,z)<6*s && kind!=='marine')dust(x,y,z,4*s);
   }
   function step(dt,level){
-    visible.length=0;tier=level;budget=[44,36,24,16][tier];flash.intensity*=Math.exp(-13*dt);
+    fire.update(dt,level);
+    visible.length=0;tier=level;budget=[44,36,24,16][tier];flash.intensity*=Math.exp(-9*dt);
     const drag=Math.exp(-2.1*dt);
     for(const p of slots){
       if(p.remain<=0 || (p.remain-=dt)<=0)continue;
@@ -148,12 +175,15 @@ export function impactFX(scene, camera, terrain, software) {
       const t=1-p.remain/p.duration;
       const sc=p.kind===3?1:p.kind===4?.14+1.13*t*(2-t):p.kind===2?1:.22+.78*(1-Math.pow(1-t,4));
       const alpha=p.kind===3?Math.min(1,p.remain*.25):p.kind===0?Math.min(1,t*12)*(1-t):(1-t*t);
+      if(p.alpha*alpha<.014 || (p.kind<2 && p.dist<(p.size*sc*.21)**2))continue;
       center.setXYZW(i,p.pos.x,p.pos.y,p.pos.z,p.size*sc);
       life.setXYZW(i++,t,p.kind,p.seed,p.alpha*alpha);
     }
     geo.instanceCount=i;
     cloud.visible=i>0;
-    if(i){center.needsUpdate=life.needsUpdate=true;}
+    if(i)for(const a of [center,life]){
+      a.clearUpdateRanges();a.addUpdateRange(0,i*4);a.needsUpdate=true;
+    }
   }
   function wave(x,y,z,r){
     puff(4,x,y+.16,z,0,0,0,r,Math.max(.34,r/115),.96);

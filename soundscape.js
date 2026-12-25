@@ -1,6 +1,6 @@
 // Ses bütçesi: malzeme sesleri 8, ağır çarpışmalar 14 kanala kadar çıkabilir.
 // Son dört kanal oyuncu darbeleri ve yetenekler için ayrıldı.
-import { createSoundWorker } from './resources.js';
+import {effectsFor} from './effect-library.js?v=157';
 const LIGHT = 8, HEAVY = 14, PRIORITY = 18;
 const effects = {
   // kazanç, yinelenme aralığı (sn), kanal sınırı, referans uzaklığı (m)
@@ -12,7 +12,13 @@ const effects = {
   slam:   [.83,.14,PRIORITY,29], sonic:[.91,.24,PRIORITY,40],
   horn:   [.19,3,LIGHT,22], ferry:[.15,8,LIGHT,74], siren:[.13,10,LIGHT,42],
 };
-const power = [.72,.18,PRIORITY,31];
+const power=[.72,.1,PRIORITY,31];
+const strike=[.82,.063,PRIORITY,22],boost=[.49,.19,PRIORITY,26];
+for(const name of ['fuel','kinetic','marine','rocket','electric'])
+  effects[name]=[.82,name==='rocket'?.038:.098,HEAVY,name==='marine'?69:44];
+function mixFor(name){
+  return effects[name] || (name.startsWith('strike-')?strike:name.startsWith('boost-')?boost:power);
+}
 const ramp = (param,value,t,dt=.1) => param.setTargetAtTime(value,t,dt);
 function move(panner,at) {
   if(panner.positionX) {
@@ -28,7 +34,8 @@ export function doppler(previous,range,elapsed) {
 }
 
 export function soundscape(ctx,master,camera,terrain,map,occlusion) {
-  const bank=new Map(), active=new Set(), last=new Map(), pool=[];
+  let bank=new Map();
+  const active=new Set(), last=new Map(), pool=[];
   const world=ctx.createBiquadFilter();
   world.type='lowpass'; world.frequency.value=18500; world.Q.value=.5;
   world.connect(master);
@@ -37,6 +44,19 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
   let previousDrone, previousRange, previousTime=0, lastCover=0;
   let dialogueUntil=0;
   const dry=ctx.createGain(), echoes=ctx.createGain();
+  // Dış cephe ve dar sokak arasında sürekli geçiş. Sönümlemeden
+  // sonra çapraz kanala giden kuyruk iki kulağa farklı zamanda gelir.
+  const canyon=ctx.createGain();
+  canyon.gain.value=0;
+  echoes.connect(canyon);
+  for(const pan of [-1,1]){
+    const delay=ctx.createDelay(.6),low=ctx.createBiquadFilter(),stereo=ctx.createStereoPanner(),feedback=ctx.createGain();
+    delay.delayTime.value=pan<0?.268:.339;
+    stereo.pan.value=pan*.83;low.type='lowpass';low.frequency.value=1720;
+    feedback.gain.value=.23;
+    canyon.connect(delay);delay.connect(low);low.connect(stereo);stereo.connect(world);
+    low.connect(feedback);feedback.connect(delay);
+  }
   dry.connect(world);
   dry.connect(echoes);
   // İki sokak cephesinden farklı gecikmelerle gelen ilk yansımalar.
@@ -68,12 +88,8 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
   }
   const beds=[];
   let motorLoop, nextUpdate=0, nextStreet=5, duckUntil=0, muted=false;
-  function load({rate,samples}) {
-    for(const [name,pcm] of Object.entries(samples)) {
-      const buffer=ctx.createBuffer(1,pcm.length,rate);
-      buffer.copyToChannel(pcm,0);
-      bank.set(name,buffer);
-    }
+  function load(samples) {
+    bank=samples;
     for(const name of terrain.hasWater ? ['city','coast'] : ['city']) {
       const gain=ctx.createGain(); gain.gain.value=0; gain.connect(ambience);
       for(const side of [-1,1]) {
@@ -85,11 +101,7 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
     }
     motorLoop=loop('rotor',motor.level);
   }
-  try {
-    const worker=createSoundWorker();
-    worker.onmessage=e=>load(e.data);
-    worker.onerror=()=>worker.terminate();
-  } catch { /* İşçi desteklenmiyorsa anlık sentez devam eder. */ }
+  effectsFor(ctx).then(load).catch(()=>{ /* Anlık sentez devam eder. */ });
 
   function play(name,pos,size=1) {
     if(!bank.has(name)) return false;
@@ -97,7 +109,7 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
     const at=pos||camera.position;
     const d=camera.position.distanceTo(at);
     if(!Number.isFinite(d)||d>465) return true;
-    const [gain,gap,limit,radius]=effects[name]||power;
+    const [gain,gap,limit,radius]=mixFor(name);
     const now=ctx.currentTime;
     if(active.size>=limit || now-(last.get(name)??-10)<gap) return true;
     last.set(name,now);
@@ -140,6 +152,8 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
     ramp(dry.gain,speech?.56:1,t,speech?.04:.22);
     ramp(world.frequency,underwater?510:18500,t,.058);
     ramp(echoes.gain,.25+above*.75,t);
+    const enclosure=map==='manhattan'?.16:map==='istanbul'?.092:.068;
+    ramp(canyon.gain,enclosure*above*(1-sea*.78),t,.32);
     for(const bed of beds) {
       const volume=bed.name==='coast'?sea*.13:(1-sea*.66)*(map==='manhattan' ? .087:.062);
       ramp(bed.gain,volume*duck*above,t,.36);

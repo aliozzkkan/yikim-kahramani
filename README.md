@@ -2,15 +2,15 @@
 
 Hollywood, İstanbul ve Manhattan üzerinde uç, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Altı kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=156) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=157) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 ![Kahraman, harita ve oyun modu seçimi](docs/menu.jpg)
 
-[Yeni mahalleler ve uçuş sınırları](docs/ucus-alani.md) · [Kırılma Hattı](docs/kirilma-hatti.md) · [Performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
+[10 fazlık geliştirme ve ölçümler](docs/on-faz.md) · [Yeni mahalleler ve uçuş sınırları](docs/ucus-alani.md) · [Kırılma Hattı](docs/kirilma-hatti.md) · [Performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
 
 ## Hızlı başlangıç
 
-Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=156), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
+Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=157), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
@@ -50,6 +50,8 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 **Hızlı deneme** için [Titan ile İstanbul Arenası](http://127.0.0.1:8765/?mod=arena&harita=istanbul&hero=titan) bağlantısını aç. İlk rakibe yaklaş. Onu bir binayla arana aldığında **B** tuşuna bas. Titan'ın darbesi rakibini duvarların içinden savurabilir.
 
 ## Kahramanlar
+
+**Kahramanlar** ekranında **Duruş**, **Uçuş**, **Vuruş** ve **Özel güç** düğmeleriyle altı karakteri ayrı ayrı dene. Sürükleyerek modeli her yönden görebilirsin. Hareket düğmeleri seçtiğin kahramanın sesini bir kez çalar. Cihazında azaltılmış hareket açıksa her hareketin bir ana pozu gösterilir.
 
 Tüm kahramanlar uçabilir, yumruk atabilir, lazer kullanabilir ve araç fırlatabilir. Can, uçuş hızı, yumruk gücü, darbeyle savurma ve lazer hasarı kahramana göre değişir. **B** ile kullanılan özel güç 12 enerji harcar. Tekrar kullanabileceğin zamanı ekrandaki sayaçtan takip et.
 
@@ -196,9 +198,9 @@ Her kahramanın boyuna ve omuz genişliğine göre bir çarpışma kapsülü var
 
 | Serbest yıkım | Uçuş alanı | İrtifa tavanı | Yeni yerlerden bazıları |
 |---|---:|---:|---|
-| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=156) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
-| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=156) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
-| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=156) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
+| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=157) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
+| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=157) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
+| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=157) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
 
 ### Hollywood
 
@@ -235,7 +237,9 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Görüntü, ses ve performans
 
-**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=156).
+**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=157).
+
+**Yüksek** kalitede, destekleyen masaüstü cihazlarda **Gerçekçi** stil sahneyi yüksek dinamik aralıkta işler. Güneş, enerji ve patlamalardan gelen parlak ışık komşu piksellere yayılır. Bu özellik için HDR ekran gerekmez. Ekran kartı desteği yoksa oyun standart görüntüyle devam eder.
 
 **Çevre sesleri** kaydırıcısı şehir, kıyı, rüzgâr ve dron seslerini ana sesten bağımsız ayarlar. Yardım çağrılarında ortam sesi ve darbeler otomatik olarak kısılır. Ağır darbelerdeki kamera hareketini ve ivmeye bağlı ek görüş açısı değişimini kapatmak için **Kamera sarsıntısı** ayarını kapat.
 
@@ -257,6 +261,8 @@ Otomatik testleri **Node.js 22.7 veya daha yeni** bir sürümle proje dizininde 
 ```bash
 node --test tests/*.test.mjs
 ```
+
+[Kahraman ve efekt testleri](tests/hero-production.test.mjs) her iki model ayrıntısını, iskelet hareketlerini, salvoları, patlama sınırlarını, arazi seçimini, ışık geçişlerini ve 41 ses örneğini denetler. [Performans raporu](docs/on-faz.md) aynı sahnede önceki sürümle karşılaştırma adımlarını içerir.
 
 Hikâye testleri üç rotayı, bölüm sonu karşılaşmalarını, seviye ve kayıt sistemini, yakın dövüşü, kilidi, trafiği, gün döngüsünü ve otomatik çözünürlük kararlarını denetler. Diğer testler altı özel gücü, bekleme sürelerini, arena zaferini ve yenilgisini, duraklatmayı, gecikmeli isabetleri, savrulmayla bina yıkımını, aynı anda araç tutmayı, hız ve dalış etkileşimlerini, yeniden doğmayı, dronları ve diğer modların başlangıcını denetler.
 
@@ -285,8 +291,9 @@ Ağ testleri paket boyutunu, sıra numarasının başa dönmesini, geç gelen ve
 | `fracture-fx.js`, `frame-budget.js` | Darbe izleri, savrulan parçalar ve kare süresine göre kalite ayarı |
 | `sim.js`, `roster.js` | Fizik, bina yapısı, hasar, bot davranışları ve kahraman değerleri |
 | `hero-hitbox.js`, `hero-motion.js`, `motion-view.js` | Gövde ölçüleri, sürekli çarpışma denetimi ve hareket tahmininin sınırları |
-| `fighters.js`, `showcase.js`, `ordnance.js`, `impact-fx.js` | İskeletli modeller, 3B önizleme, atış izleri ve patlamalar |
-| `sound-bank.js`, `soundscape.js`, `sounds/` | Sentezlenen efektler, konumsal ses ve yardım çağrıları |
+| `fighters.js`, `heroes/`, `showcase.js` | İskeletli modeller, karaktere özel donanımlar, hareketler, sesler ve 3B önizleme |
+| `ordnance.js`, `impact-fx.js`, `detonation.js`, `cinema.js` | Füze ve ışınlar, patlama, duman ve HDR işleme |
+| `sound-bank.js`, `effect-library.js`, `soundscape.js`, `sounds/` | Sentezlenen efektler, konumsal ses ve yardım çağrıları |
 | `terrain.js`, `midtown.js`, `streets.js` | Arazi, deniz, cepheler, uzak siluet, ışık ve yol dokuları |
 | `flight-zone.js`, `perimeter-view.js`, `city-map.js` | Uçuş sınırları, yaklaşma uyarısı ve şehir planı |
 | `districts.js`, `park-props.js`, `recreation.js` | Çevre mahalleleri, tesis yerleşimi, saha çizimleri ve modeller |

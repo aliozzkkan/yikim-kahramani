@@ -12,9 +12,9 @@
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<link rel="stylesheet" href="menu.css?v=156">
-<link rel="stylesheet" href="hud.css?v=156">
-<link rel="stylesheet" href="city-map.css?v=156">
+<link rel="stylesheet" href="menu.css?v=157">
+<link rel="stylesheet" href="hud.css?v=157">
+<link rel="stylesheet" href="city-map.css?v=157">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
 {
@@ -22,12 +22,12 @@
     "three": "./vendor/three.module.min.js",
     "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
     "three/addons/objects/Sky.js": "./vendor/Sky.js",
-    "./resources.js": "./resources.js?v=156",
-    "./city-visibility.js": "./city-visibility.js?v=156",
-    "./motion-view.js": "./motion-view.js?v=156",
-    "./fighters.js": "./fighters.js?v=156",
-    "./impact-fx.js": "./impact-fx.js?v=156",
-    "./soundscape.js": "./soundscape.js?v=156"
+    "./resources.js": "./resources.js?v=157",
+    "./city-visibility.js": "./city-visibility.js?v=157",
+    "./motion-view.js": "./motion-view.js?v=157",
+    "./fighters.js": "./fighters.js?v=157",
+    "./impact-fx.js": "./impact-fx.js?v=157",
+    "./soundscape.js": "./soundscape.js?v=157"
   }
 }
 </script>
@@ -69,6 +69,12 @@
     <section id="lineup">
       <div id="model" hidden>
         <canvas id="studio" aria-label="Kahramanın 3B modeli"></canvas>
+        <div id="moves" role="group" aria-label="Hareket önizlemesi">
+          <button data-move="idle" aria-pressed="true">Duruş</button>
+          <button data-move="flight" aria-pressed="false">Uçuş</button>
+          <button data-move="strike" aria-pressed="false">Vuruş</button>
+          <button data-move="power" aria-pressed="false">Özel güç</button>
+        </div>
         <span>↔ &nbsp; Sürükleyerek döndür</span>
       </div>
       <button id="who" title="Kahraman ayrıntıları"><strong></strong><i data-icon="info"></i></button>
@@ -116,7 +122,7 @@
         <div class="row"><span>Şehir ışığı<small>Gerçekçi stilde yeni oyunda uygulanır</small></span><select id="setLight"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option><option value="cycle">Gün döngüsü</option></select></div>
         <div class="row"><span>Hava durumu<small>Yağmur, ıslak yollar ve gök gürültüsü</small></span><select id="setWeather"><option value="auto">Değişken</option><option value="clear">Açık</option><option value="rain">Yağmurlu</option><option value="storm">Fırtına</option></select></div>
         <div class="row"><span>Otomatik kalite<small>FPS düşerse ayarı kendisi düşürür</small></span><label class="sw"><input type="checkbox" id="setAuto"><i></i></label></div>
-        <div class="row"><span>Kalite</span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
+        <div class="row"><span>Kalite<small>Yüksek ayarda uyumlu ekran kartlarında HDR ışık saçılması</small></span><select id="setQ"><option value="0">Yüksek</option><option value="1">Orta</option><option value="2">Düşük</option><option value="3">Çok düşük</option></select></div>
         <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
         <div class="row"><span>Sivil halk<small>Kaldırımlarda yayalar</small></span><label class="sw"><input type="checkbox" id="setCiv"><i></i></label></div>
         <div class="row"><span>Düşman dronlar<small>Havadan devriye gezen üç model</small></span><label class="sw"><input type="checkbox" id="setDrones"><i></i></label></div>
@@ -185,5 +191,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=156"></script>
+<script type="module" src="menu.js?v=157"></script>
 </body></html>

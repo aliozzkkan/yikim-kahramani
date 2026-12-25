@@ -156,3 +156,40 @@ export function indexRoad(geometry, span=120) {
   });
   return geometry;
 }
+
+// Yükseklik ızgarasının komşu üçgenlerini kareler halinde sakla. Bir
+// karenin tamamı kamera dışında kalmadıkça kıyısını ve yamaçlarını koru.
+export function indexTerrain(geometry,tile=12){
+  const {widthSegments:n,heightSegments:m}=geometry.parameters;
+  const index=geometry.index, pos=geometry.attributes.position;
+  const groups=[],point=new THREE.Vector3();
+  for(let z=0;z<m;z+=tile)for(let x=0;x<n;x+=tile){
+    const w=Math.min(n-x,tile),h=Math.min(m-z,tile);
+    const data=new index.array.constructor(w*h*6);
+    const bounds=new THREE.Box3();
+    for(let j=0;j<=h;j++){
+      const from=((z+j)*n+x)*6;
+      if(j<h)data.set(index.array.subarray(from,from+w*6),j*w*6);
+      for(let i=0;i<=w;i++)bounds.expandByPoint(point.fromBufferAttribute(pos,(z+j)*(n+1)+x+i));
+    }
+    groups.push({data,bounds,visible:null});
+  }
+  index.setUsage(THREE.DynamicDrawUsage);
+  layers.push(()=>{
+    let changed=false;
+    for(const tile of groups){
+      const visible=pass.intersectsBox(tile.bounds);
+      if(tile.visible!==visible){changed=true;tile.visible=visible;}
+    }
+    if(!changed)return;
+    let count=0;
+    for(const tile of groups)if(tile.visible){
+      index.array.set(tile.data,count);
+      count+=tile.data.length;
+    }
+    geometry.setDrawRange(0,count);
+    index.clearUpdateRanges();
+    if(count){index.addUpdateRange(0,count);index.needsUpdate=true;}
+  });
+  return geometry;
+}

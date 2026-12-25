@@ -206,3 +206,21 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
 #modeCards .card[data-mode=hikaye] {background:linear-gradient(115deg,#7431106b,#141725)}
 #modeCards .card[data-mode=hikaye] b{color:#ffb467}
 @media(max-height:590px){#mastery{margin:.32rem 0 .52rem}#signature{margin-bottom:.5rem}}
+
+/* Stüdyo hareket seçicisi, modelin döndürme alanından bağımsız. */
+#moves{display:flex;position:relative;width:max-content;max-width:100%;margin:0 auto 7px;background:#0c1421d9;border:1px solid #ffffff38;box-shadow:0 4px 24px #0004}
+#moves button{flex:1 1 auto;min-height:36px;padding:4px clamp(9px,1.2vw,21px);font:700 clamp(14px,1.12vw,18px) Barlow;text-transform:uppercase;white-space:nowrap;letter-spacing:.026em;color:#d7deec;border-bottom:2px solid transparent}
+#moves button:hover{background:#ffffff18}
+#moves button[aria-pressed=true]{color:var(--hero);border-color:currentColor;background:color-mix(in srgb,var(--hero) 13%,transparent)}
+#studio{height:clamp(150px,49vh,740px);margin:0 auto 1vh}
+@media(max-height:600px){
+  #studio{height:41vh}
+  #moves button{min-height:30px;font-size:13px;padding:3px 8px}
+  #model span{display:none}
+}
+@media(orientation:portrait) and (max-width:720px){
+  #studio{height:clamp(128px,26vh,calc(100vh - 532px))}
+  #moves{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:1px}
+  #moves button{min-height:29px;padding:1px;font-size:13px}
+  #model span{display:none}
+}

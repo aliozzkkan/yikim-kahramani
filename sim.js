@@ -4,17 +4,17 @@
 // Çizim nesneleri yerine "veri modelleri" (DataMesh) kullanılır; değişen satırlar
 // her adımda ana iş parçacığına gönderilir.
 // =====================================================================
-import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=156';
-import { parkTypes, parkFurniture } from './park-props.js?v=156';
-import { expandCity } from './districts.js?v=156';
-import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=156';
-import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=156';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=157';
+import { parkTypes, parkFurniture } from './park-props.js?v=157';
+import { expandCity } from './districts.js?v=157';
+import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=157';
+import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=157';
 import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=7';
 import { heroById } from './roster.js';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=156';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=157';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js';
 
 await RAPIER.init();
@@ -2126,7 +2126,7 @@ function explodeCar(p) {
   p.fire = 6;
   spawnParticles(c, 60, FIRE, 10, 0.9, -2);
   spawnParticles(c, 40, SMOKE, 5, 2.5, -3);
-  Sfx.boom(c, 1);
+  Sfx.boom(c,1,'fuel');
   areaHarmCivs(c, 7);
   areaThreat(c, 7, `Patlayan araba ${RESCUE_NAME}'i öldürdü!`);
   shake = Math.max(shake, Math.max(0, 1 - camera.position.distanceTo(c) / 60));
@@ -2409,6 +2409,7 @@ function canAttack(a) {
 }
 function fighterState(a) {
   return { hero: a.hero, hp: a.hp, maxHp: a.maxHp, powerCd: a.powerCd, powerT: a.powerT, hit: a.hit,
+    ground:a.pos.y<terrainH(a.pos.x,a.pos.z)+1.14,
     contact: !!a.contact, knock: a.knock, stun: a.stun, ko: a.ko, respawn: a.respawn };
 }
 function recentPose(rtt) {
@@ -2474,7 +2475,7 @@ function releaseRival(throwing,down=false) {
   if(down)b.spiked=true;
   recordStrike(b,down?'spike':'throw',before-b.hp);
   punchAnim=1; punchCd=.36;
-  Sfx.punch(b.pos.clone(),true);
+  Sfx.punch(b.pos.clone(),true,player.hero);
 }
 function tryGrab() {
   const b=inReach(5.8,.32);
@@ -2534,7 +2535,7 @@ function deflect(bot, damage) {
   const at = player.pos.clone().addScaledVector(toward, 1.15);
   out.fx.push(['counter', at.x, at.y, at.z, player.spec.color]);
   bolt(at, bot.pos, player.spec.color);
-  Sfx.punch(at, true);
+  Sfx.punch(at,true,player.hero);
   shake = Math.max(shake, .38);
   hurt(bot, null, THREE.MathUtils.clamp(damage * .7, 12, 34), null, 0, 1);
   return true;
@@ -2578,7 +2579,7 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
     a.vel.normalize().multiplyScalar(impulse);
     a.knock = Math.min(1.45, 0.34 + impulse / 180);
     spawnRing(a.pos);
-    Sfx.punch(a.pos, true);
+    Sfx.punch(a.pos,true,by?.hero);
   }
   if (a.stun || a.knock) { a.windup = 0; a.attack = null; }
   if (a.hp === 0) {
@@ -2669,7 +2670,7 @@ function moveKinetic(a, dt) {
       a.spiked=false;
       out.fx.push(['pound',goal.x,goal.y,goal.z,13]);
       remoteImpact(goal,6,'punch',new THREE.Vector3(0,-1,0),185);
-      Sfx.boom(goal.clone(),1.6);
+      Sfx.boom(goal.clone(),1.6,'kinetic');
     }
     if (a.vel.y < -22) {
       spawnRing(goal);
@@ -2695,8 +2696,8 @@ function moveKinetic(a, dt) {
   if (knocked && !a.knock) { a.spiked=false; a.vel.multiplyScalar(0.35); }
   return true;
 }
-function bolt(a, b, color) {
-  out.fx.push(['bolt', a.x, a.y, a.z, b.x, b.y, b.z, color]);
+function bolt(a,b,color,slot=-1,local=false) {
+  out.fx.push(['bolt',a.x,a.y,a.z,b.x,b.y,b.z,color,slot,local]);
 }
 // Nişan desteği sadece bakış konisinin içinde çalışır. Hedef yoksa kanca ve
 // mühimmat ilk fizik yüzeyine ya da menzil sınırına gider.
@@ -2744,7 +2745,7 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
     hitDrones(o, 26);
     remoteImpact(o, 13, 'slam', null, 540);
     spawnRing(o);
-    Sfx.boom(o, 1.8);
+    Sfx.boom(o,1.8,'kinetic');
     out.fx.push(['pound', o.x, o.y, o.z, 26]);
   } else if (hero === 'vortex') {
     const end = o.clone().addScaledVector(f, 72);
@@ -2754,11 +2755,11 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
       source.vel.copy(f).multiplyScalar(200);
     }
     speedHits(victims, by, o, end, 53, 183, 5, past);
-    Sfx.sonic(o.clone());
+    Sfx.sonic(o.clone(),hero);
     out.fx.push(['sonic', o.x, o.y, o.z, f.x, f.y, f.z]);
   } else if (hero === 'solar') {
     const end = o.clone().addScaledVector(f, 125);
-    bolt(o, end, spec.color);
+    bolt(o,end,spec.color,-1,source===player);
     hitDronesRay(o, f, 125, 3);
     for (const a of victims) if (shotHit(a, o, f, 125, 4, past)) hurt(a, by, 54, f, 120);
     // Dar bir tünel aç. 125 m'lik tek bir dev küreyle alakasız cisimleri savurma.
@@ -2772,7 +2773,7 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
   } else if (hero === 'vega') {
     const end = points[0];
     if (!end) return;
-    bolt(o, end, spec.color);
+    bolt(o,end,spec.color,-1,source===player);
     Sfx.grab();
     let latched = false;
     for (const a of victims) if (bodyDistance(a, end, past) < 5) {
@@ -2794,9 +2795,11 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
     const arc = hero === 'volta';
     let origin = o;
     const hit = new Set();
+    // Salvo her zaman üç iz taşır. Hasar her hedef için bir kez
+    // değerlendirilir, ağ ve yerel oyun aynı isabet kararını kullanır.
+    if(!arc && points.length)for(let i=0;i<3;i++)bolt(o,points[i%points.length],spec.color,i,source===player);
     for (const p of points) {
-      bolt(origin, p, spec.color);
-      if (arc) origin = p;
+      if(arc){bolt(origin,p,spec.color,-1,source===player && origin===o);origin=p;}
       spawnParticles(p, 35, C(spec.color), 14, 0.6, 5);
       hitDrones(p, 6);
       for (const a of victims) if (!hit.has(a) && bodyDistance(a, p, past) < 7) {
@@ -2804,7 +2807,7 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
         hurt(a, by, arc ? 42 : 40, p.clone().sub(o), arc ? 0 : 85, arc ? 1.1 : 0);
       }
       remoteImpact(p, arc ? 4 : 6, 'slam', null, 350);
-      if (arc) Sfx.crack(p); else Sfx.boom(p, 1.2);
+      if(arc)Sfx.crack(p);
     }
   }
 }
@@ -3131,7 +3134,7 @@ function updateBot(b, dt) {
   if (b.blocked > 0.5) {
     const c = b.pos.clone().addScaledVector(f, 1.4);
     remoteImpact(c, 2.2, 'punch', f, b.hero === 'titan' ? 235 : 95);
-    b.punchAnim = 1; b.blocked = 0; Sfx.punch(c, true);
+    b.punchAnim = 1; b.blocked = 0; Sfx.punch(c,true,b.hero);
   }
   if (b.stun || (b.boss && campaign.warning)) return;
   if (!b.attack) {
@@ -3291,7 +3294,7 @@ function punch(kick=false) {
   areaHarmCivs(center, 2.2);
   areaThreat(center, 2.2, `Yumruğun ${RESCUE_NAME}'e isabet etti!`);
   const hitAny = landed || wall || res.pieces.size + res.chunks.size + res.props.size + res.ships.size > 0;
-  Sfx.punch(center, hitAny);
+  Sfx.punch(center,hitAny,player.hero);
   if (hitAny) {
     for (const p of collect(center, 2.6).pieces) if (p.alive) pushBody(p.body, f, 12);
     shake = Math.max(shake, 0.6);
@@ -3518,7 +3521,7 @@ function startPound() {
   if (dash.on) endDash();
   energy.v -= 20; energy.idle = 0;
   pound.on = true; pound.y0 = player.pos.y; pound.prev.copy(player.pos);
-  Sfx.sonic(player.pos.clone());
+  Sfx.sonic(player.pos.clone(),player.hero);
 }
 function updatePound() {
   if (!pound.on) return;
@@ -3550,7 +3553,7 @@ function launchWave(c, Rw) {
   waves.push({ c, R: Rw, r: 0, list, li: 0, pl, pi: 0, cars: 0, actor: curActor });
   out.fx.push(['pound', c.x, c.y, c.z, Rw]);
   if (curActor === 'me') shake = Math.max(shake, Math.min(3, 0.7 + Rw / 40));
-  Sfx.boom(c.clone(), Math.min(3, 1 + Rw / 70)); Sfx.slam();
+  Sfx.boom(c.clone(),Math.min(3,1+Rw/70),'kinetic'); Sfx.slam();
   hitDrones(c, Rw);
   for (const sh of ships) if (shipOverlap(sh, c, Rw * 0.8)) damageShip(sh, 400 + Rw * 8, c);
 }
@@ -4254,7 +4257,7 @@ function toggleDash() {
   dash.level = 1; dash.t = 0; dash.prev.copy(player.pos);
   energy.v -= 4; energy.idle = 0;
   out.fx.push(['sonic', player.pos.x, player.pos.y, player.pos.z, f.x, f.y, f.z]);
-  Sfx.sonic(player.pos.clone());
+  Sfx.sonic(player.pos.clone(),player.hero);
   shake = Math.max(shake, 1.3);
   // ses duvarı patlaması yakındakileri savurur (ve yaralar)
   const res = collect(player.pos, 9);
@@ -4495,7 +4498,7 @@ function explodeShip(sh) {
   }
   const c = sh.pos.clone().setY(WATER_Y + sh.T.H * 0.6);
   spawnRing(c.clone().setY(WATER_Y + 0.3));
-  Sfx.boom(c, 2.5);
+  Sfx.boom(c,2.5,'marine');
   shake = Math.max(shake, Math.max(0, 1.2 - camera.position.distanceTo(c) / 150));
   areaHarmCivs(c, sh.T.L / 2);
   areaThreat(c, sh.T.L / 2 + 10, `Patlayan gemi ${RESCUE_NAME}'i öldürdü!`);
@@ -4777,7 +4780,7 @@ function killDrone(d) {
   if (!d.alive || curActor === 'remote') return;
   d.alive = false; d.respawn = 10 + Math.random() * 6;
   spawnParticles(d.pos, 36, FIRE, 12, 1.1, 5); spawnParticles(d.pos, 20, SMOKE, 6, 2.2, -1.5); spawnParticles(d.pos, 16, SPARK, 16, 0.8, 14);
-  Sfx.boom(d.pos.clone());
+  Sfx.boom(d.pos.clone(),1,'electric');
   out.fx.push(['ring', d.pos.x, d.pos.y, d.pos.z]);
   addScore(300); game.dronesDown = (game.dronesDown || 0) + 1;
 }

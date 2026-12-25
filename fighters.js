@@ -1,6 +1,8 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.min.js';
+import {styles} from './heroes/index.js?v=157';
+import {makeMotion} from './heroes/motion.js?v=157';
 import { heroById, HEROES } from './roster.js';
 
 const PI = Math.PI;
@@ -99,7 +101,16 @@ function surfaceMaterial() {
         vec3 worldN = inverseTransformDirection(normal,viewMatrix);
         vec3 rimTint = mix(vec3(.075,.14,.24),vec3(.78,.39,.14),smoothstep(-.35,.8,-worldN.x+.22*worldN.y));
         totalEmissiveRadiance += rimTint*rim*rim*(.32+.63*surface.y);
-        totalEmissiveRadiance += rock*vec3(5.,.62,.026)*smoothstep(.09,.65,detail.b);
+        // Eklemle hareket eden mikro çizikler, dövülmüş kenar ve sıcak çatlak.
+        vec3 eye=normalize(vViewPosition);
+        vec3 ref=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+        float sky=smoothstep(-.27,.42,ref.y);
+        vec3 reflected=mix(vec3(.115,.071,.044),vec3(.38,.56,.85),sky);
+        reflected+=vec3(.86,.75,.53)*pow(max(0.,1.-abs(ref.y-.12)),18.);
+        float sheen=pow(rim,3.)*(.4+.6*max(0.,grain+.5));
+        totalEmissiveRadiance+=reflected*surface.y*(.14+.47*sheen)*(1.-.5*roughnessFactor);
+        totalEmissiveRadiance+=diffuseColor.rgb*sheen*.45*(1.-surface.y);
+        totalEmissiveRadiance+=rock*vec3(4.6,.49,.013)*smoothstep(.09,.65,detail.b)*(.48+.52*visorGlow);
       `);
   };
   return mat;
@@ -680,6 +691,10 @@ function buildHero(def, lite) {
     m.loft(plasma,[[-321,3,3],[-192,23,20],[-71,36,34],[0,45,43]],10,1,
       (x,y,z)=>[x,y,z,y< -80?plasma:colors[3],1+y*.003]);
   }
+  // Ekipman tek iskeletin içinde. Kumaş eklemlerini en son oluştur.
+  const joints=Object.fromEntries(m.bones.map(({name},i)=>[name,i]));
+  const [base,shell,trim,light]=colors;
+  for(const side of sides)styles[id].build(m,joints,side,{base,shell,trim,light});
   if(id==='solar'||id==='volta') cape(m,torso,id==='volta');
   const built = {geometry:m.build(), bones:m.bones};
   cache.set(key,built);
@@ -723,7 +738,8 @@ export function makeHero(id,{lite=false}={}) {
   if (id==='vega') root.scale.setScalar(.96);
   const cloth=byName.cloth00 ? rig.slice(-3*(rows+1)) : null;
   return {
-    id:def.id, beamColor:def.color, group, mesh, root, torso, head,
+    id:def.id, beamColor:def.color, group, mesh, root, torso, head, byName,
+    motion:makeMotion(def.id),kit:pair('kit'),
     arms:pair('arm'), elbows:pair('elbow'), hands:pair('hand'), legs:pair('leg'), knees:pair('knee'),
     lids:pair('lid'), brows:pair('brow'),jaw:byName.jaw,flex:pair('biceps'),
     cloth, jets:id==='pulse'?pair('exhaust'):null, phase:0, drive:0, slip:0, surge:0, brake:0, lastSpeed:0, hand:1, lastPunch:0, tumble:0, torqued:false,
@@ -741,15 +757,15 @@ function flyCape(h,dt,speed,fly) {
   const a=h.phase, k=h.drive;
   for (let i=1;i<=rows;i++) {
     const r=i/rows, swing=Math.sin(a-7*r), twist=Math.cos(a*1.6-11*r);
-    const drift=((- .39+.14*Math.cos(a*.47))*(1-k)-.48*h.slip)*r*r;
-    const sail=(.18*h.brake-.06*h.surge)*r*r;
+    const drift=((- .16+.14*Math.cos(a*.47))*(1-k)-.42*h.slip-.26*h.motion.turn)*r*r;
+    const sail=(.18*h.brake-.06*h.surge+.14*h.motion.cast+.18*h.motion.land)*r*r;
     for(let j=0;j<3;j++) {
       const u=j-1;
       const bone=h.cloth[i*3+j];
       bone.position.set(
-        drift + .08*r*twist + .04*r*u,
+        drift + .08*r*twist + (.04+.21*h.motion.cast)*r*u,
         sail+r*(.12*r*(1-k) + .07*swing + .1*u*(1-k) - .035*k),
-        .12*h.brake*r+r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
+        (.12*h.brake+.26*h.motion.cast)*r+r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
       );
       bone.rotation.y=.06*r*Math.sin(a+u*2-r*6);
     }
@@ -769,7 +785,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   h.surge+=(clamp(acc/75)-h.surge)*response;
   h.brake+=(clamp(-acc/70)-h.brake)*response;
   const fly=clamp(blend)*(vel ? clamp(Math.abs(state.tilt||0)/1.18) : 1);
-  const hover=1-fly, breath=Math.sin(t*1.9);
+  const hover=1-fly, breath=Math.sin(t*h.motion.style.tempo);
   const block=state.parry>0 ? 1 : 0;
   const riposte=clamp((state.counter||0)*4-1.85);
   if(punch>h.lastPunch+.16)h.hand*=-1;
@@ -779,12 +795,13 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const release=clamp(((state.slamCd||0)-.81)*3);
   const dive=state.pound?1:0;
   const phase=1-clamp(punch);
+  const contact=heavy?.34:quick||fin?.16:.23;
   const kickTime=clamp((state.kick||0)/.46);
   const kick=THREE.MathUtils.smoothstep(kickTime,0,.42)*(1-THREE.MathUtils.smoothstep(kickTime,.72,1));
   const coil=Math.sin(kickTime*PI);
   const grip=state.grip>0?1:0;
   const upper=state.strike==='uppercut'?1:0;
-  const attack=(kickTime?0:1)*THREE.MathUtils.smoothstep(phase,0,.22)*(1-THREE.MathUtils.smoothstep(phase,.31,1));
+  const attack=(kickTime?0:1)*THREE.MathUtils.smoothstep(phase,0,contact)*(1-THREE.MathUtils.smoothstep(phase,contact+.095,1));
   const brace=clamp(state.windup||0);
   const aim=state.laser && id!=='solar' && !fin && !heavy;
   const firing=aim?1:tech ? clamp(((state.powerT||0)-2.45)*4) : cast;
@@ -792,7 +809,8 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const k=state.preview || !h.posed ? 1 : 1-Math.exp(-dt*(attack>.2?34:14));
   h.posed=true;
   const rotate=(obj,x,y,z)=>{
-    const r=obj.rotation;
+    const r=obj.rotation,d=h.motion.channels[obj.name];
+    if(d){x+=d[0];y+=d[1];z+=d[2];}
     r.x+=(x-r.x)*k; r.y+=(y-r.y)*k; r.z+=(z-r.z)*k;
   };
   // Darbe açısı sönümlenirken takla en yakın tam dönüşe bağlanır.
@@ -805,7 +823,9 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     if(Math.abs(h.tumble-wrap)<.005) { h.tumble=0; h.torqued=false; }
   }
   const limp=launched||state.caught?1:Math.max(hit*.68,stun*.61);
-  root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack;
+  h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
+  root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
+  for(const joint of h.kit)rotate(joint,0,0,0);
   root.rotation.x=h.tumble+.24*kick+.06*grip;
   root.rotation.y=.57*coil;
   root.position.y+=kick*.09;
@@ -887,7 +907,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;
   fx.glow.value=.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
-  em.setHex(h.beamColor).multiplyScalar(cast*.31+brace*.22+block*.35+riposte*.58);
+  em.setHex(h.beamColor).multiplyScalar(cast*.086+brace*.17+block*.26+riposte*.44);
   if (hit) { em.r+=hit*.58; em.g+=hit*.055; em.b+=hit*.03; }
   if(h.jets) for(let i=0;i<2;i++) {
     h.jets[i].scale.y=(.34+.93*fly+.31*cast)*(1+.13*Math.sin(t*42+i));

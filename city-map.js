@@ -1,6 +1,6 @@
 import {bridgeApproaches} from './terrain.js?v=7';
-import {zones,areaLabel,contains} from './flight-zone.js?v=156';
-import {paintSite} from './recreation.js?v=156';
+import {zones,areaLabel,contains} from './flight-zone.js?v=157';
+import {paintSite} from './recreation.js?v=157';
 
 // Plan şehir ve simülasyon verilerinden yalnızca M açıldığında çizilir.
 // Sahne ağacını taramaz, uçuş boyunca yeni doku ya da ek kamera gerektirmez.

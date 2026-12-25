@@ -1,6 +1,8 @@
 // Oyun açılırken tek seferlik işçi. Her etkiyi ayrı ayrı düzinelerce Web Audio
 // düğümü ile çalmak yerine katmanları burada bir mono örneğe indiriyoruz.
-const RATE = 24000, TAU = 2 * Math.PI;
+import {styles} from './heroes/index.js?v=157';
+const TAU=2*Math.PI, rates={};
+let RATE=48000;
 const samples = {};
 let seed = 1789, wave;
 const rnd = () => (seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296;
@@ -16,7 +18,7 @@ function clip(name, seconds, render, drive = 1) {
   }
   const k=.91/peak;
   for (let i=0;i<wave.length;i++) wave[i]*=k;
-  samples[name]=wave;
+  samples[name]=wave;rates[name]=RATE;
 }
 
 // Zamanla azalan rezonans, perde kayması ve frekans modülasyonu.
@@ -198,6 +200,59 @@ clip('pulse',1.49,()=>{
     air(t+.04,1.18,.93,81,1641,316,.077);
   }
 });
+// Farklı patlamaların ilk geçişleri, gövde basıncı ve kuyrukları.
+// Örnek aralarında yeniden kullanılan ses düğümlerinde katman açılmaz.
+clip('fuel',3.55,()=>{
+  shock(0,.97);shock(.117,.57);
+  air(.056,2.91,2.65,45,2690,172,.077,4);
+  for(let i=0;i<13;i++){
+    const u=rnd(), f=between(640,3800);
+    ring(.11+u*1.04,.53,.23*(1-u),f,f*.36,.001,103,1.23);
+    air(.074+u*1.46,.16,.46,384,8900,1070);
+  }
+  rubble(.37,2.84,47,.48);
+},1.18);
+clip('kinetic',2.13,()=>{
+  air(0,.088,1.52,348,13900,536);
+  ring(.002,.66,1.31,143,36,.003,39,.35);
+  ring(.047,1.58,.65,78,32,.015);
+  air(.025,1.84,3.8,23,959,108,.067,4.2);
+  for(let i=1;i<=4;i++)air(i*.071,.35,.62/i,120,3885,198);
+  rubble(.085,1.65,74,.81);
+},1.29);
+clip('rocket',1.73,()=>{
+  air(0,.17,1.1,453,13500,770);
+  ring(.002,.38,.84,296,44);
+  shock(.027,.82);
+  air(.067,1.41,1.39,83,3280,188,.042);
+  for(let i=0;i<7;i++)ring(.12+rnd()*.24,.42,.11,between(871,3630),between(131,829),.004,222,1.8);
+});
+clip('marine',3.97,()=>{
+  shock(.001,.9);shock(.21,.54);
+  for(const hz of [81,129,165,251])ring(.023,2.38,.29,hz,hz*.62,.035,17,1.3);
+  air(.185,3.59,1.34,83,5175,411,.19,3.7);
+  for(let i=0;i<73;i++){
+    const t=between(.32,3.1);
+    air(t,.19,.22,751,6103,851);
+    ring(t,.081,.06,between(390,783),1481,.003);
+  }
+});
+clip('electric',1.44,()=>{
+  arc(0,.88);shock(.009,.52);
+  ring(.034,1.34,.31,1452,71,.018,114,1.8);
+  for(let i=0;i<8;i++)arc(.1+i*.11,.43/(1+i*.56));
+});
+const tools={air,ring,shock,rubble,arc};
+for(const [id,style] of Object.entries(styles)){
+  clip('strike-'+id,.81,()=>{
+    air(.002,.08,.67,515,9620,819);
+    ring(.012,.26,.64,171,51);
+    style.sound(tools,false);
+  });
+  clip('boost-'+id,1.06,()=>style.sound(tools,true));
+}
+// Uzun ortam döngülerinde belleği koru.
+RATE=24000;
 clip('horn',1.95,()=>{ horn(.01,388,.67);horn(.32,388,.59); });
 clip('ferry',3.72,()=>{
   for(const f of [128,159,256,319]) ring(.04,3.55,.6,f,f*.98,.49,2,.45);
@@ -234,5 +289,5 @@ clip('rotor',2,()=>{
   }
 });
 const transfer=Object.values(samples).map(w=>w.buffer);
-postMessage({rate:RATE,samples},transfer);
+postMessage({rate:RATE,rates,samples},transfer);
 self.close();

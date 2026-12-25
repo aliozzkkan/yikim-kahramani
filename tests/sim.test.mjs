@@ -405,6 +405,10 @@ if (isMainThread) {
     const initial = state.bots[0].hp;
     await step({}, ['power']);
     assert.ok(state.bots[0].hp < initial);
+    if(hero==='pulse'){
+      assert.deepEqual(state.fx.filter(f=>f[0]==='bolt').map(f=>f[8]),[0,1,2]);
+      assert.equal(initial-state.bots[0].hp,40);
+    }
     assert.ok(state.fx.some(f => f[0] === 'power' && f[4] === hero));
     assert.ok(state.player.powerCd > 0);
     await step({}, ['power']);
