@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Vector3,Matrix4,Quaternion} from '../vendor/three.module.min.js';
 import {makeHero,poseHero} from '../fighters.js';
 import {HEROES} from '../roster.js';
-import {massOf,floorProperties,pointVelocity,bearingRisk,firstContact,outerHalf} from '../structural.js';
+import {massOf,floorBoxes,floorProperties,pointVelocity,bearingRisk,firstContact,outerHalf} from '../structural.js';
 import {glassShard} from '../fracture-fx.js';
 
 for(const {id,name} of HEROES)test(name+' · taban teması, gövde ağırlıkları ve kavrama',()=>{
@@ -107,4 +107,19 @@ test('Çatıya iniş yüksekliği ve yavaş yürüyüşte karşılıklı adım',
   }
   assert.ok(Math.min(...steps)<-.09&&Math.max(...steps)>.09);
   h.dispose();
+});
+
+test('Kopan L planında boş köşe çarpışma ve ilk temas noktası üretmez',()=>{
+  const slab=(x,z)=>({type:'slab',pos:new Vector3(x,0,z),quat:new Quaternion(),half:new Vector3(1.98,.14,1.98)});
+  const list=[slab(-2,-2),slab(-2,2),slab(2,-2)];
+  const g={list,x0:-3.98,x1:3.98,y0:-.14,y1:.14,z0:-3.98,z1:3.98};
+  g.boxes=floorBoxes(g);
+  assert.ok(g.boxes.length>=2&&g.boxes.length<=4);
+  assert.ok(!g.boxes.some(b=>b.x1>1&&b.z1>1));
+  const W=new Matrix4().makeRotationAxis(new Vector3(1,0,-1).normalize(),.5);
+  const {point,floor}=firstContact(new Map([[2,g]]),W);
+  const p=point.applyMatrix4(W.invert());
+  assert.equal(floor,g);
+  assert.ok(p.x<.1||p.z<.1);
+  assert.equal(floorBoxes({...g,list:[...list,slab(2,2)]}).length,1);
 });

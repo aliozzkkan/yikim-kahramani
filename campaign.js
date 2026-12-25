@@ -3,7 +3,7 @@ export const chapters = [
   {
     map:'hollywood', city:'Hollywood', title:'Kayıp Frekans', boss:'Fay', body:'titan',
     startTime:0, challenge:'Üçlü vuruş serisi yap', earned:r=>r.maxChain>=3,
-    brief:'Bulvardaki üç kesintinin kaynağı aynı. Rölelerden uç, sinyalin izini sür.',
+    brief:'Bulvardaki üç kesintinin kaynağı aynı. Rölelerden geç, sinyalin izini sür.',
     goal:'Üç halkadan sırayla geç', reveal:'Sinyali Fay kesti. Darbe alanından yükselerek kaç.',
     ending:'Fay sustu. Gelen son iletide Boğaz’daki acil durum frekansı var.',
     hint:'Kırmızı dalgadan yükselerek kaç', hue:0xff673c,
@@ -20,8 +20,8 @@ export const chapters = [
   {
     map:'manhattan', city:'Manhattan', title:'Sıfır Noktası', boss:'Karartı', body:'pulse',
     startTime:247, challenge:'En az yarı canla bitir', earned:r=>r.health>=.5,
-    brief:'Karartı şehirlere giden gücü emiyor. Çekirdeklerini lazerle erit veya içlerinden uç.',
-    goal:'Üç çekirdeği lazerle ya da temasla kır', reveal:'Karartı’nın kalkanı çöktü. Salvodan uzaklaş.',
+    brief:'Karartı şehirlere giden gücü emiyor. Çekirdekleri ateş ederek veya dokunarak kır.',
+    goal:'Üç çekirdeği atışla ya da temasla kır', reveal:'Karartı’nın kalkanı çöktü. Salvodan uzaklaş.',
     ending:'Elektrik geri geldi. Üç şehir yeniden birbirine bağlı. Bu kez telsizde yalnızca teşekkürler var.',
     hint:'Salvo boyunca yer değiştir', hue:0xff426e,
     route:[[35,10,0],[84,15,1],[142,19,-4]],

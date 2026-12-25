@@ -15,7 +15,7 @@ export function validState(s) {
   for (let i = 0; i < 6; i++) if (Math.abs(s[i]) > (i < 3 ? 1e6 : 1000)) return false;
   if (!bounded(s[6], 1e5) || !bounded(s[7], 2) || !bounded(s[8], 7) ||
       !index(s[9], 63) || !bounded(s[10], 1) || !bounded(s[11], 500)) return false;
-  return s.length === 12 || (index(s[12], 5) && s[13] >= 0 && s[13] <= 5000 &&
+  return s.length === 12 || (index(s[12], 7) && s[13] >= 0 && s[13] <= 5000 &&
     bounded(s[14], 1) && bounded(s[15], 1) && index(s[16], 65535) && index(s[17], 0xffffffff));
 }
 
@@ -60,6 +60,9 @@ export function senderId(bytes) {
 // Bir istemciden gelen bozuk koordinatlar fizik motoruna ulaşmasın.
 export function validAction(a) {
   switch (a?.k) {
+    case 'f': return pos(a.c) && dir(a.f) && bounded(a.bonus,1) && a.bonus>=0;
+    case 'q': return pos(a.c);
+    case 'v': return pos(a.c) && pos(a.p) && Math.hypot(...a.p.map((x,i)=>x-a.c[i]))<=400;
     case 'p': return pos(a.c) && dir(a.f);
     case 's': return pos(a.c);
     case 'l': return pos(a.o) && dir(a.d0) && dir(a.d1) && delta(a.dt) && bounded(a.e, 500);

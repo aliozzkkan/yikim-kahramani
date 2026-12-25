@@ -1,10 +1,10 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=158';
-import {styles} from './heroes/index.js?v=158';
-import {makeMotion} from './heroes/motion.js?v=158';
-import { heroById, HEROES } from './roster.js';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=159';
+import {styles} from './heroes/index.js?v=159';
+import {makeMotion} from './heroes/motion.js?v=159';
+import { heroById, HEROES } from './roster.js?v=159';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -17,6 +17,8 @@ const steel = tint(0x8391a4, .33, .57), chrome = tint(0xe3ecff, .26, .57);
 const brass = tint(0xffbb49, .3, .52), skin = tint(0xbb7453,.6,0,-.05);
 const hair = tint(0x291918, .73, 0), dark = tint(0x090c17, .29, .22);
 const palettes = {
+  esik:   [tint(0x121535),tint(0x253573,.32,.36),tint(0xd99c50,.32,.66)],
+  hukum:  [tint(0x191e28,.61,.33),tint(0x4c4141,.43,.58),tint(0xc06036,.28,.61)],
   solar:  [tint(0x203768), tint(0x34538a, .37), brass],
   titan:  [tint(0x332e34, .94, .12, -1), tint(0x49454b, .84, .13, -1), tint(0xb84f27, .89, .14, -1)],
   vega:   [tint(0x0f263d), tint(0x174567), tint(0x35a5d6, .36, .41)],
@@ -339,6 +341,7 @@ function rock(m, c, x, y, z, w, h, d) {
 }
 
 function head(m, id, base, shell, trim, light) {
+  if(styles[id].helm)return styles[id].helm(m,{base,shell,trim,light});
   if (id==='solar') return portrait(m);
   if (id==='titan') {
     rock(m,base,0,3,0,112,129,114);
@@ -800,7 +803,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   h.slip+=(Math.max(-1,Math.min(1,lateral/23))-h.slip)*response;
   h.surge+=(clamp(acc/75)-h.surge)*response;
   h.brake+=(clamp(-acc/70)-h.brake)*response;
-  const fly=clamp(blend)*(vel ? clamp(Math.abs(state.tilt||0)/1.18) : 1);
+  const fly=state.ground?0:clamp(blend)*(vel ? clamp(Math.abs(state.tilt||0)/1.18) : 1);
   const hover=1-fly, breath=Math.sin(t*h.motion.style.tempo);
   const block=state.parry>0 ? 1 : 0;
   const riposte=clamp((state.counter||0)*4-1.85);
@@ -819,8 +822,8 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const upper=state.strike==='uppercut'?1:0;
   const attack=(kickTime?0:1)*THREE.MathUtils.smoothstep(phase,0,contact)*(1-THREE.MathUtils.smoothstep(phase,contact+.095,1));
   const brace=clamp(state.windup||0);
-  const aim=state.laser && id!=='solar' && !fin && !heavy;
-  const firing=aim?1:tech ? clamp(((state.powerT||0)-2.45)*4) : cast;
+  const shot=Math.sin(clamp((state.shotT||0)/.30)*Math.PI*.84);
+  const firing=Math.max(shot,tech?clamp(((state.powerT||0)-2.45)*4):cast);
   const strike=Math.max(attack,firing,riposte);
   const k=state.preview || !h.posed ? 1 : 1-Math.exp(-dt*(attack>.2?34:14));
   h.posed=true;
@@ -924,12 +927,12 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   bodyPose(h,state,dt,k,fly,limp,kick);
   const fx=h.mesh.material.userData;
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;
-  fx.glow.value=.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
+  fx.glow.value=1.6*shot+.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
   em.setHex(h.beamColor).multiplyScalar(cast*.086+brace*.17+block*.26+riposte*.44);
   if (hit) { em.r+=hit*.58; em.g+=hit*.055; em.b+=hit*.03; }
   if(h.jets) for(let i=0;i<2;i++) {
-    h.jets[i].scale.y=(.34+.93*fly+.31*cast)*(1+.13*Math.sin(t*42+i));
+    h.jets[i].scale.y=(.34+.93*fly+.31*cast+(state.thrust?1.6:0))*(1+.13*Math.sin(t*42+i));
   }
   if(h.cloth) flyCape(h,dt,speed,fly);
 }

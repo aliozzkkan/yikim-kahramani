@@ -12,7 +12,7 @@ function scene(roof = false) {
   return { block, guard: createMotionGuard([block], {}, () => 0, 4, 3.2) };
 }
 
-test('Gecikmeli karede altı kahramanın gövdesi dört cepheyi, çatıyı ve kademeli katı geçmez', () => {
+test('Gecikmeli karede sekiz kahramanın gövdesi dört cepheyi, çatıyı ve kademeli katı geçmez', () => {
   const { guard } = scene();
   const cap = makeCapsule(), out = new Vector3();
   for (const { id: hero } of HEROES) for (const yaw of [-Math.PI/2, 0, Math.PI/2, Math.PI]) {

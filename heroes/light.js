@@ -88,12 +88,13 @@ export function heroLight(scene,capacity=640){
   };
   return {
     begin(){count=0;},
+    world(transform,color){space=transform;tint.setHex(color);return brush;},
     draw(h,local=true){
       if(!h.group.visible||count>=capacity)return;
       const m=h.motion;
-      if(!local && !m.cast && !m.attack && !m.guard)return;
+      if(!local && !m.cast && !m.attack && !m.guard && !m.shot)return;
       if(!m.cast && !m.guard && !m.attack && !(m.fly>.2 && h.id==='vortex') &&
-        h.id!=='volta' && h.id!=='solar')return;
+        h.id!=='volta' && h.id!=='solar' && h.id!=='esik' && h.id!=='hukum' && !m.shot)return;
       actor=h;
       h.group.updateWorldMatrix(true,true);
       tint.setHex(h.beamColor);

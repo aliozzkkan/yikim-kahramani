@@ -19,11 +19,12 @@ function standing(x = 0, r = .5) {
   return c;
 }
 
-test('Altı gövde model boyuna uyar ve doğuşta yere gömülmez', () => {
+test('Sekiz gövde model boyuna uyar ve doğuşta yere gömülmez', () => {
   // fighters.js boşta duruş, pelerinler ve eldeki donanım hariç.
   const expected = {
     solar: [1.82, .30], titan: [2.02, .50], vega: [1.76, .24],
     volta: [1.84, .30], vortex: [1.83, .30], pulse: [1.83, .35],
+    esik:[1.84,.3], hukum:[1.95,.43],
   };
   const capsule = makeCapsule(), { a, b, center } = capsule;
   for (const { id } of HEROES) {

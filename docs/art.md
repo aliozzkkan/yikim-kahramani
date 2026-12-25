@@ -32,3 +32,11 @@ Architectural material texture atlas for a photorealistic 3D game. A perfectly S
 ## istanbul.webp
 
 Architectural material texture atlas for a photorealistic 3D game. A perfectly SQUARE seamless texture atlas made of FOUR equal quadrants in a precise 2x2 grid. No gaps, no borders, no labels, no lettering. Every quadrant is a front-facing orthographic cropped texture of one real-life building facade in flat, overcast light with recesses showing ambient occlusion. Each quadrant MUST be a rectilinear, tileable repeat of exactly FOUR complete floors of apartment windows with SIX columns of windows per floor. Tight full-bleed framing, ONLY windows and walls. Absolutely no roof, no top cornice, no ground floor, no street, no doors, no sky, no people, no trees, no perspective. Perfectly aligned straight lines, mid-wall clean margin all around edges, evenly spaced windows, regular and consistent. Specifically use a different architecture for each square quadrant. Reading order A upper left, B upper right, C lower left, D lower right: A: white-painted Ortaköy residential apartment building facade with dark recessed windows, white lacy curtains, thin metal balconies, a few pots with flowers. B: cream white painted traditional wooden siding of a Bosphorus mansion with blue window shutters. C: an authentic Turkish city residential facade in faded coral plaster, a few tiny balconies, dark wood framed windows, draperies. D: an Istanbul pale beige modern plaster facade with regular windows, striped awnings and some glass balconies.  High detail photographic textures with a few different blinds, some lit windows, subtle everyday marks of use and grime under windows. Albedo map. No other objects. No text.
+
+## esik.webp
+
+Eşik için özgün seçim görseli. Yüzü kapalı, altın yörüngeli bir geçit ustası. Avucunda turkuaz yıldız mührü ve arkasında dumanlı şehir silueti. Oyundaki karşılığı [Eşik modeli](../heroes/esik.js).
+
+## hukum.webp
+
+Hüküm için özgün seçim görseli. Üç ışık yarıklı miğfer, bronz kuşatma zırhı, altıgen enerji çekirdeği ve kalkan. Oyundaki karşılığı [Hüküm modeli](../heroes/hukum.js).

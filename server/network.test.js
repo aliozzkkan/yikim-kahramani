@@ -11,7 +11,7 @@ const frame = (seq = 1, ms = 100) =>
   [-499.234, 16, 732, 100, -77.714, 0, 2.894, 0.532, -1.45, 11, 0.9, 228.5, 5, 120.5, 0.27, 0.8, seq, ms];
 
 test('44 baytta tüm kahramanlar, konum, hız, can ve animasyon', () => {
-  for (let hero = 0; hero < 6; hero++) {
+  for (let hero = 0; hero < 8; hero++) {
     const s = frame(65535, 0xffffffff); s[12] = hero;
     const bytes = encodeState(s);
     assert.equal(bytes.byteLength, 44);
@@ -43,6 +43,7 @@ test('sıra taşması, geç gelen paketler, açı geçişi ve sınırlı hız ta
 
 const origin = [0, 12, 0], forward = [1, 0, 0];
 const moves = [
+  { k:'f', c:origin, f:forward, bonus:.83 }, { k:'v', c:origin, p:[32,11,9] }, { k:'q',c:origin },
   { k: 'p', c: origin, f: forward }, { k: 's', c: origin },
   { k: 'l', d0: forward, d1: forward, o: origin, dt: 0.045, e: 300 },
   { k: 'd', a: origin, b: [18, 12, 0], dt: 0.033 },
@@ -55,6 +56,8 @@ const snapshot = [{ b: 0, all: 1 }, { b: 4, g: [2], it: [1, 3], gl: [] }];
 
 test('bozuk fizik verileri ve geçersiz yıkım kayıtları reddedilir', () => {
   assert.ok(validEvent('act', moves));
+  for(const bad of [{...moves[0],bonus:1.2},{...moves[0],f:[9,0,0]},{...moves[1],p:[0,0,401]},{k:'q',c:[Infinity,0,0]}])
+    assert.equal(validEvent('act',[bad]),false);
   assert.equal(validEvent('act', [{ k: 'm', a: [17, 12, 0], p: origin, v: [86, 0, 0] }]), false);
   assert.equal(validEvent('act', [{ k: 'm', a: [0, NaN, 0], p: origin, v: [86, 0, 0] }]), false);
   assert.ok(validSnapshot(snapshot));

@@ -1,6 +1,6 @@
 // Oyun açılırken tek seferlik işçi. Her etkiyi ayrı ayrı düzinelerce Web Audio
 // düğümü ile çalmak yerine katmanları burada bir mono örneğe indiriyoruz.
-import {styles} from './heroes/index.js?v=158';
+import {styles} from './heroes/index.js?v=159';
 const TAU=2*Math.PI, rates={};
 let RATE=48000;
 const samples = {};

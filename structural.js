@@ -23,8 +23,7 @@ export function outerHalf(e,out){
     Math.abs(r[2])*h.x+Math.abs(r[6])*h.y+Math.abs(r[10])*h.z);
 }
 
-// Bir katın çarpışması için tek kutu yeterli. Ataletini ise kutudaki
-// boş hacimden değil elemanların dağılımından hesapla (paralel eksen).
+// Katın ataletini elemanların dağılımından hesapla (paralel eksen).
 const extent=new Vector3();
 export function floorProperties(list){
   const center=new Vector3(),inertia=new Vector3();
@@ -101,13 +100,50 @@ function strength(e,support,hp){
 // Yatay yüzlerde köşeye kaymayı engellemek için küçük eğimleri yumuşat.
 export function firstContact(stories,W){
   const m=W.elements;
-  let height=Infinity,floor,index;
-  for(const [key,g] of stories){
+  let height=Infinity,floor,index,box;
+  for(const [key,part] of stories)for(const g of part.boxes||[part]){
     const y=m[1]*(m[1]>0?g.x0:g.x1)+m[5]*(m[5]>0?g.y0:g.y1)+m[9]*(m[9]>0?g.z0:g.z1)+m[13];
-    if(y<height){height=y;floor=g;index=key;}
+    if(y<height){height=y;floor=part;box=g;index=key;}
   }
   const edge=(a,b,s)=>(a+b-(b-a)*Math.max(-1,Math.min(1,s*16)))*.5;
-  const point=new Vector3(edge(floor.x0,floor.x1,m[1]),edge(floor.y0,floor.y1,m[5]),edge(floor.z0,floor.z1,m[9])).applyMatrix4(W);
+  const point=new Vector3(edge(box.x0,box.x1,m[1]),edge(box.y0,box.y1,m[5]),edge(box.z0,box.z1,m[9])).applyMatrix4(W);
   point.y=height;
   return {floor,index,point};
+}
+
+// Kopan bir katta tek kutu, L planının boş tarafında hayali temas yaratır.
+// İki eksende de bölmeyi dene. En az %16 boş hacim kazanılıyorsa böl.
+// Kat başına dört kutu sınırı yüksek yapılarda sorgu maliyetini sınırlıyor.
+export function floorBoxes(floor){
+  function bounds(list){
+    const g={x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity};
+    for(const e of list){
+      const h=outerHalf(e,extent),p=e.pos;
+      g.x0=Math.min(g.x0,p.x-h.x);g.x1=Math.max(g.x1,p.x+h.x);
+      g.y0=Math.min(g.y0,p.y-h.y);g.y1=Math.max(g.y1,p.y+h.y);
+      g.z0=Math.min(g.z0,p.z-h.z);g.z1=Math.max(g.z1,p.z+h.z);
+    }
+    return g;
+  }
+  const volume=g=>(g.x1-g.x0)*(g.y1-g.y0)*(g.z1-g.z0);
+  const output=[];
+  function split(box,list,depth){
+    let best=volume(box)*.84,pair;
+    if(depth && list.length>1){
+      for(const axis of ['x','z']){
+        if(box[axis+'1']-box[axis+'0']<4)continue;
+        const mid=(box[axis+'0']+box[axis+'1'])*.5;
+        const a=[],b=[];
+        for(const e of list)(e.pos[axis]<mid?a:b).push(e);
+        if(!a.length||!b.length)continue;
+        const left=bounds(a),right=bounds(b);
+        const cost=volume(left)+volume(right);
+        if(cost<best){pair=[[left,a],[right,b]];best=cost;}
+      }
+    }
+    if(pair)for(const [part,items] of pair)split(part,items,depth-1);
+    else output.push(box);
+  }
+  split(floor,floor.list,2);
+  return output;
 }

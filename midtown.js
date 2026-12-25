@@ -1,4 +1,4 @@
-import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=158';
+import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=159';
 // Şehir ışığı, cepheler ve Manhattan'ın uzak silueti. Yalnızca çizim verileri üretir.
 import { resource } from './resources.js';
 import { mapFromUrl } from './terrain.js?v=7';

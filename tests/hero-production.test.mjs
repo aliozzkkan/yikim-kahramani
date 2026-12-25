@@ -140,14 +140,14 @@ test('HDR ve temas gölgesi yüksek kalitede beş geçiş ekler ve alt kademede 
   assert.equal(basic.active,false);
 });
 
-test('Ses işçisi 41 sonlu, kırpılmayan örnek ve kahramana özgü tınılar üretir',async t=>{
+test('Ses işçisi 45 sonlu, kırpılmayan örnek ve kahramana özgü tınılar üretir',async t=>{
   const result={};
   globalThis.self={close(){}};
   globalThis.postMessage=m=>Object.assign(result,m);
   t.after(()=>{delete globalThis.self;delete globalThis.postMessage;});
   await import('../sound-bank.js');
   const {samples,rates}=result;
-  assert.equal(Object.keys(samples).length,41);
+  assert.equal(Object.keys(samples).length,45);
   let bytes=0;
   for(const [key,wave] of Object.entries(samples)){
     assert.ok(wave.every(v=>Number.isFinite(v) && Math.abs(v)<.92),key);

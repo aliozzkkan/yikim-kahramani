@@ -21,6 +21,8 @@ const sizes = {
   volta:  size(.330, .95, .92),
   vortex: size(.300, .95, .90),
   pulse:  size(.355, .95, .90),
+  esik:   size(.295,.93,.91),
+  hukum:  size(.430,.97,.98),
 };
 
 export function heroDimensions(id) {

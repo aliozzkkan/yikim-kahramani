@@ -4,17 +4,17 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Yıkım Kahramanı</title>
-<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Altı kahraman, üç şehir, Kırılma Hattı hikâyesi, Arena ve çok oyunculu savaşlar." />
+<meta name="description" content="Gerçek şehir haritalarında her kolonu ve tuğlası kırılabilen, tarayıcıda çalışan süper kahraman yıkım oyunu. Sekiz kahraman, üç şehir, Kırılma Hattı hikâyesi, Arena ve çok oyunculu savaşlar." />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Yıkım Kahramanı — her şey yıkılabilir" />
-<meta property="og:description" content="Hollywood, İstanbul ve Manhattan'da uç. Kırılma Hattı’nda üç şehri kurtar veya Arena'da savaş. Tarayıcıda oyna." />
+<meta property="og:description" content="Hollywood, İstanbul ve Manhattan'da sekiz kahramandan birini seç. Kırılma Hattı’nda üç şehri kurtar veya Arena'da savaş. Tarayıcıda oyna." />
 <meta property="og:image" content="https://aliozzkkan.github.io/yikim-kahramani/docs/menu.jpg" />
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<link rel="stylesheet" href="menu.css?v=158">
-<link rel="stylesheet" href="hud.css?v=158">
-<link rel="stylesheet" href="city-map.css?v=158">
+<link rel="stylesheet" href="menu.css?v=159">
+<link rel="stylesheet" href="hud.css?v=159">
+<link rel="stylesheet" href="city-map.css?v=159">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
 {
@@ -22,12 +22,12 @@
     "three": "./vendor/three.module.min.js",
     "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
     "three/addons/objects/Sky.js": "./vendor/Sky.js",
-    "./resources.js": "./resources.js?v=158",
-    "./city-visibility.js": "./city-visibility.js?v=158",
-    "./motion-view.js": "./motion-view.js?v=158",
-    "./fighters.js": "./fighters.js?v=158",
-    "./impact-fx.js": "./impact-fx.js?v=158",
-    "./soundscape.js": "./soundscape.js?v=158"
+    "./resources.js": "./resources.js?v=159",
+    "./city-visibility.js": "./city-visibility.js?v=159",
+    "./motion-view.js": "./motion-view.js?v=159",
+    "./fighters.js": "./fighters.js?v=159",
+    "./impact-fx.js": "./impact-fx.js?v=159",
+    "./soundscape.js": "./soundscape.js?v=159"
   }
 }
 </script>
@@ -55,6 +55,7 @@
         <button class="selectrow" id="mapSelect" data-dialog="maps">
           <i data-icon="map"></i><span><small id="mapCaption">HARİTA</small><b id="mapTitle"></b></span><i data-icon="next"></i>
         </button>
+        <label id="rivalRow" hidden><small>RAKİP</small><select id="rival" aria-label="Arena rakibi"><option value="">Üç dalga · Altı rakip</option></select></label>
         <div id="diffRow"><small>ZORLUK</small><button data-d="0">Kolay</button><button data-d="1">Normal</button><button data-d="2">Zor</button></div>
         <label id="nameRow"><small>OYUNCU ADI</small><input id="setName" maxlength="14" placeholder="Kahraman"></label>
         <button id="play" class="primary"><i data-icon="play"></i><strong>OYNA</strong><kbd>ENTER</kbd></button>
@@ -96,19 +97,19 @@
   <section id="pKeys">
       <div class="keys">
         <div class="k"><kbd>Fare</kbd></div><div>Etrafa bak, yön ver</div>
-        <div class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Uç</div>
-        <div class="k"><kbd>Boşluk</kbd><kbd>C</kbd></div><div>Yüksel / alçal</div>
-        <div class="k"><kbd>Shift</kbd></div><div>Hızlı uçuş (kolonları kırar)</div>
+        <div class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Hareket et</div>
+        <div class="k"><kbd>Boşluk</kbd><kbd>C</kbd></div><div id="keyMove"></div>
+        <div class="k"><kbd>Shift</kbd></div><div>Hızlan</div>
         <div class="k"><kbd>Sol tık</kbd></div><div>Süper yumruk</div>
-        <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div>Lazeri ateşlemek için basılı tut</div>
-        <div class="k"><kbd>B</kbd></div><div>Kahramanın özel gücü</div>
+        <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div id="keyWeapon"></div>
+        <div class="k"><kbd>B</kbd></div><div id="keyPower"></div>
         <div class="k"><kbd>J</kbd><kbd>K</kbd></div><div>Arena ve hikâyede J ile yumruk, K ile tekme. Üç yumruk da tekmeyle biter.</div>
         <div class="k"><kbd>G</kbd><kbd>X</kbd></div><div>Yakın rakibi G ile yakala. Tekrar G ile fırlat veya X ile yere çak.</div>
         <div class="k"><kbd>L</kbd></div><div>Hedefe kilitlen veya kilidi bırak. Oyun kolunda sağ çubuğa bas.</div>
         <div class="k"><kbd>Z</kbd></div><div>Arena ve hikâyede rakibe dön ve son anda kontra yap. Oyun kolunda yön tuşu sol.</div>
         <div class="k"><kbd>E</kbd></div><div>Şok dalgası</div>
         <div class="k"><kbd>X</kbd></div><div>Yere çakıl. Daha yüksekten dalarak etki alanını genişlet.</div>
-        <div class="k"><kbd>V</kbd></div><div>Süper hız 1× → 2× → 3× · Dördüncü basışta dur</div>
+        <div class="k"><kbd>V</kbd></div><div id="keyDash"></div>
         <div class="k"><kbd>Q</kbd></div><div>70 m içindeki insanları röntgenle gör</div>
         <div class="k"><kbd>G</kbd></div><div>Araba ya da insan tut / fırlat</div>
         <div class="k"><kbd>M</kbd></div><div>Şehir haritasını aç ve hedef işaretle</div>
@@ -117,8 +118,8 @@
         <div class="k"><kbd>F3</kbd></div><div>Performans bilgisini göster / gizle</div>
         <div class="k"><kbd>Esc</kbd></div><div>Menüye dön. Çevrimiçi maç devam eder.</div>
       </div>
-      <div class="note"><b>Oyun kolu</b> · Start ile başla. Sol çubuk uçuş, sağ çubuk bakış, A/B yüksel-alçal, X yumruk, Y şok dalgası, RT lazer, LT hızlı uçuş, RB süper hız, yön tuşu sağ özel güç, çubuğa basınca yere çakılma.</div>
-      <div class="note">Saldırılar, süper hız ve röntgen <b>enerji</b> harcar. Kısa bir molayla enerji yenilenir.</div>
+      <div class="note"><b>Oyun kolu</b> · Start ile başla. Sol çubuk hareket, sağ çubuk bakış, A/B sıçrama veya yükselme ve alçalma, X yumruk, Y şok dalgası, RT atış, LT hızlanma, RB taktik yetenek, yön tuşu sağ özel güç, çubuğa basınca yere çakılma.</div>
+      <div class="note">Saldırılar, taktik yetenekler ve röntgen <b>enerji</b> harcar. Kısa bir molayla enerji yenilenir.</div>
   </section>
   <section id="pSet">
       <div id="settings">
@@ -170,7 +171,7 @@
       <div id="cityStops"></div>
       <button id="mapRemove" hidden>İşareti kaldır</button>
     </aside>
-    <footer><b>Haritadan veya listeden hedef seç.</b><span>Konumun</span><span>Hasarlı yapı</span><span>Uçuş sınırı</span></footer>
+    <footer><b>Haritadan veya listeden hedef seç.</b><span>Konumun</span><span>Hasarlı yapı</span><span>Şehir sınırı</span></footer>
   </div>
 </dialog>
 <button id="mapOpen" aria-label="Şehir haritası"><svg viewBox="0 0 24 24"><path d="M2 5 9 2 15 5 22 2v17l-7 3-6-3-7 3ZM9 2v17m6 3V5"/></svg><span>Harita</span><kbd>M</kbd></button>
@@ -185,7 +186,7 @@
       <div id="energy"><div class="fill"></div></div>
     </div>
   </div>
-  <div id="readout"><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div><div id="parry" hidden><kbd>Z</kbd><span>Kontra</span><b></b></div></div>
+  <div id="readout"><div><kbd>F</kbd><span></span><b></b></div><div><kbd>V</kbd><span></span><b></b></div><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div><div id="parry" hidden><kbd>Z</kbd><span>Kontra</span><b></b></div></div>
   <div id="storyHUD" hidden><div id="directive"><strong></strong><span></span><i></i></div>
     <div id="chapterIntro" hidden><small></small><strong></strong><p></p></div>
     <div id="zonePointer" hidden></div><div id="bossBar" hidden><b></b><span></span><i></i></div>
@@ -195,5 +196,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=158"></script>
+<script type="module" src="menu.js?v=159"></script>
 </body></html>

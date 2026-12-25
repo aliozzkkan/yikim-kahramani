@@ -4,7 +4,7 @@
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=158';
+import {cinemaPass} from './cinema.js?v=159';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -16,10 +16,11 @@ import { createGameWorker, resource } from './resources.js';
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
 const MAP = mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=158';
-import { encounters } from './encounter-view.js?v=158';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=158';
+import { chapterFor,chapters } from './campaign.js?v=159';
+import { encounters } from './encounter-view.js?v=159';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=159';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
+const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=MODE==='arena'||STORY;
 const VSTYLE = settings.vstyle;
 let loaded, failed, simReady=false;
@@ -31,9 +32,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=158';
+import {skyCycle} from './sky-cycle.js?v=159';
 const DUSK = !TOON && settings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=158') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=159') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -105,7 +106,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID });
+  worker = createGameWorker({ harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -449,12 +450,12 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=158';
-import { expandCity } from './districts.js?v=158';
-import { parkTypes } from './park-props.js?v=158';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=158';
-import { zones, confine, fieldSize } from './flight-zone.js?v=158';
-import { perimeterView } from './perimeter-view.js?v=158';
+import { setupCityMap } from './city-map.js?v=159';
+import { expandCity } from './districts.js?v=159';
+import { parkTypes } from './park-props.js?v=159';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=159';
+import { zones, confine, fieldSize } from './flight-zone.js?v=159';
+import { perimeterView } from './perimeter-view.js?v=159';
 const zone=zones[MAP];
 const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
@@ -1244,7 +1245,9 @@ function buildGround() {
 }
 
 import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
-import {heroLight} from './heroes/light.js?v=158';
+import {heroLight} from './heroes/light.js?v=159';
+import {skillView} from './skill-view.js?v=159';
+const skills=skillView(scene,software);
 const signature=heroLight(scene,software?360:720);
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
 if (DUEL || MODE === 'cok') prepareFighters();
@@ -1344,8 +1347,8 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=158';
-import { fractures } from './fracture-fx.js?v=158';
+import { roadLights } from './street-light.js?v=159';
+import { fractures } from './fracture-fx.js?v=159';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
@@ -1357,7 +1360,7 @@ function updateDust(dt) {
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=158';
+import { makeTracers } from './ordnance.js?v=159';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1471,21 +1474,20 @@ const Sfx = (() => {
     windF = ctx.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 500; windF.Q.value = 0.7;
     windG = ctx.createGain(); windG.gain.value = 0;
     wn.connect(windF); windF.connect(windG); windG.connect(master);
-    const [base,pulse,depth,cutoff]={
-      solar:[121,31,12,2310],titan:[56,13,6,764],vega:[163,46,17,2910],
-      volta:[109,71,43,2280],vortex:[138,35,19,1790],pulse:[81,19,8,1560]
-    }[HERO_ID];
-    const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = base;
-    const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = base*2.012;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = pulse; const lfoG = ctx.createGain(); lfoG.gain.value = depth;
-    lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
-    const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = cutoff;
-    laserG = ctx.createGain(); laserG.gain.value = 0;
-    o1.connect(lf); o2.connect(lf); lf.connect(laserG); laserG.connect(master);
-    const hn = loopNoise(); const hf = ctx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 3500;
-    laserHiss = ctx.createGain(); laserHiss.gain.value = 0;
-    hn.connect(hf); hf.connect(laserHiss); laserHiss.connect(master);
-    o1.start(); o2.start(); lfo.start();
+    if(HERO_ID==='solar'){
+      const base=121,pulse=31,depth=12,cutoff=2310;
+      const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = base;
+      const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = base*2.012;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = pulse; const lfoG = ctx.createGain(); lfoG.gain.value = depth;
+      lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
+      const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = cutoff;
+      laserG = ctx.createGain(); laserG.gain.value = 0;
+      o1.connect(lf); o2.connect(lf); lf.connect(laserG); laserG.connect(master);
+      const hn = loopNoise(); const hf = ctx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 3500;
+      laserHiss = ctx.createGain(); laserHiss.gain.value = 0;
+      hn.connect(hf); hf.connect(laserHiss); laserHiss.connect(master);
+      o1.start(); o2.start(); lfo.start();
+    }
     setVolume(settings.volume);
     document.addEventListener('visibilitychange',()=>setVolume(settings.volume));
     if(MODE === 'gorev' || MODE === 'cok') {
@@ -1563,6 +1565,16 @@ const Sfx = (() => {
     init,
     get ready() { return !!ctx; },
     get stats() { return {...field?.stats, synthCount, volume:masterLevel, state:ctx?.state}; },
+    weapon(pos,id){
+      if(!ok('weapon-'+id,65))return;
+      const [a,b,l,weight]=({
+        titan:[134,36,.31,1],vega:[3400,1480,.085,.32],volta:[1190,125,.21,.51],
+        vortex:[835,53,.22,.6],pulse:[1940,256,.24,.49],esik:[367,1392,.36,.4],hukum:[202,39,.34,.95],
+      })[id];
+      tone({f0:a,f1:b,dur:l,gain:weight*.38,type:id==='esik'?'sine':'triangle',pos});
+      noise({type:'bandpass',freq:id==='titan'?435:2350,sweep:b*.78,q:.89,dur:l*.84,gain:weight*.58,pos});
+      if(id==='hukum'||id==='esik')tone({f0:a*2,f1:b*.81,dur:l*.67,gain:.13,delay:.048,pos});
+    },
     power(pos,heroId) {
       if (sample(heroId,pos)) return;
       tone({ f0:210, f1:720, type:'triangle', dur:.32, gain:.24, pos });
@@ -1595,7 +1607,7 @@ const Sfx = (() => {
     boom(pos,s=1,kind='boom') { if (sample(kind,pos,s) || !ok('boom',90)) return; noise({ dur: 1.6 * s, freq: 1800, sweep: 120, gain: 1, pos }); tone({ f0: 110, f1: 28, dur: 1.2 * s, gain: 1, pos }); noise({ dur: 2.5, freq: 300, gain: 0.5, pos, attack: 0.1, delay: 0.1 }); },
     slam() { if (sample('slam')) return; tone({ f0: 70, f1: 22, dur: 1.1, gain: 1 }); noise({ dur: 1.0, freq: 700, sweep: 90, gain: 0.9 }); },
     laser(on, intensity = 1) {
-      if (!ctx) return;
+      if (!laserG) return;
       const t = ctx.currentTime;
       laserG.gain.setTargetAtTime(on ? 0.16 : 0, t, 0.03);
       laserHiss.gain.setTargetAtTime(on ? 0.05 * intensity : 0, t, 0.03);
@@ -1875,7 +1887,7 @@ const QUALITY = [
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=158';
+import {frameBudget} from './frame-budget.js?v=159';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2850,7 +2862,13 @@ function playEffects(m){
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
   for (const f of m.fx) {
-    if(f[0]==='strike') {
+    if(f[0]==='gate'||f[0]==='ward')skills.add(f);
+    else if(f[0]==='impact'){
+      const at=_v.set(f[1],f[2],f[3]);
+      sparks.burst(at,Math.min(2.8,f[5]*.55),f[4]);
+      impacts.wave(f[1],f[2],f[3],f[5]);
+    }
+    else if(f[0]==='strike') {
       const at=_v.set(f[1],f[2],f[3]);
       Sfx.strike(at,f[5]);
       sparks.burst(at,f[5]==='kick'?2.3:1.1,f[4]);
@@ -3092,9 +3110,11 @@ function pollPad(dt) {
 // --- dokunmatik: solda uçuş çubuğu, sağda sürükleyerek bakış, düğmeler ---
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches && 'ontouchstart' in window;
 function buildTouch() {
+  const spec=heroById(HERO_ID);
+  const label=text=>text.toLocaleUpperCase('tr-TR');
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
-    [['punch', 'YUMRUK'], ['heat', 'LAZER'], ['slam', 'ŞOK'], ['dash', 'SÜPER HIZ'], ['pound', 'ÇAKIL'], ['up', '▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power','ÖZEL'],['grab','TUT'],['xray','RÖNTGEN'],...(DUEL?[['parry','KONTRA'],['kick','TEKME'],['lock','KİLİT']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+    [['punch', 'YUMRUK'], ['heat', label(spec.weapon.name)], ['slam', 'ŞOK'], ['dash',label(spec.dash)], ['pound', 'ÇAKIL'], ['up', spec.jump?(HERO_ID==='pulse'?'JET':'ZIPLA'):'▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power',label(spec.power)],['grab','TUT'],['xray','RÖNTGEN'],...(DUEL?[['parry','KONTRA'],['kick','TEKME'],['lock','KİLİT']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
   document.body.appendChild(root);
   const stick = root.querySelector('#tStick'), knob = stick.firstChild;
   let sid = null, lid = null, lx = 0, ly = 0;
@@ -3149,7 +3169,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster, heroById } from './roster.js';
+import { HEROES as mpRoster, heroById } from './roster.js?v=159';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3265,7 +3285,7 @@ async function startMultiplayer() {
   if (net || mp.starting) return;
   mp.starting = true;
   boardEl.hidden = false; boardEl.textContent = 'ÇOK OYUNCULU · Bağlanıyor…';
-  const { createNet, MotionBuffer } = await import('./net.js?v=8');
+  const { createNet, MotionBuffer } = await import('./net.js?v=159');
   mp.MotionBuffer = MotionBuffer;
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   mp.hero = Math.max(0, mpRoster.findIndex((h) => h.id === HERO_ID));
@@ -3426,7 +3446,7 @@ function drawPeer(r, s, dt, now) {
   motionGuard.peer(g.position,r.motion,r.type.id,s,now);
   confine(zone,g.position);
   const dist = g.position.distanceTo(pRender);
-  const laser = !!(s[9] & 2) && s[11] > 0;
+  const laser = r.type.id==='solar' && !!(s[9] & 2) && s[11] > 0;
   g.visible = dist < 450;
   r.label.visible = dist < 300;
   r.beams[0].visible = r.beams[1].visible = laser && g.visible;
@@ -3437,7 +3457,7 @@ function drawPeer(r, s, dt, now) {
   const yawRate = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3);
   r.roll += (THREE.MathUtils.clamp(-yawRate * 0.22, -0.7, 0.7) * blend - r.roll) * (1 - Math.exp(-6 * dt));
   g.rotation.set(s[8], yaw, r.roll, 'YXZ');
-  const state = { vel:[s[3],s[4],s[5]], tilt:s[8], hit: s[14], knock: s[9] & 8 ? 1 : 0, powerT: s[15] * 3, laser, held: !!(s[9] & 4) };
+  const state = { ground:!!r.type.jump && Math.abs(s[4])<.1,jumps:r.type.jump?0:undefined,vel:[s[3],s[4],s[5]], tilt:s[8], hit: s[14], knock: s[9] & 8 ? 1 : 0, powerT: s[15] * 3, laser, held: !!(s[9] & 4) };
   poseHero(dt, speed, blend, now / 1000 + r.phase, r.hero, s[10], state);
   const size = THREE.MathUtils.clamp(dist * 0.047, 0.7, 8);
   r.label.scale.set(4 * size, size, 1);
@@ -3552,6 +3572,11 @@ function checkEnd() {
         badge.textContent=earned?'★ Ustalık yıldızı kazandın':'☆ Ustalık hedefi · '+c.challenge;
         stats.append(badge);
       }
+    } else if(E.arena&&RIVAL){
+      h1.textContent=E.won?'ZAFER':'YENİLGİ';
+      const best=E.won?saveBest(['duel',MAP,HERO_ID,RIVAL,DIFF].join(':'),Math.round(E.time*100),true):null;
+      why.textContent=heroById(HERO_ID).name+'  /  '+heroById(RIVAL).name+'  ·  '+DIFF_NAMES[DIFF];
+      stats.textContent=E.counters+' kontra · '+fmtTime(E.time)+(best?.better?'  ·  Yeni rekor':'');
     } else if(E.arena) {
       h1.textContent=E.won ? 'ZAFER' : 'YENİLGİ';
       const category=`arena:${MAP}:${HERO_ID}:${DIFF}:${Number(E.dronesOn)}`;
@@ -3590,7 +3615,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=158';
+import { battleView } from './battle-view.js?v=159';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
@@ -3603,12 +3628,16 @@ function updateHud(dt) {
   updateHud.lastDash = st.player.dashLevel;
   const fps = Math.round(frames / hudT);
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
-  const velocity=`${Math.round(sp)} m/sn${st.player.dash ? ' · Süper hız ×'+st.player.dashLevel : ''}${st.player.held?' · Fırlat [G]':''}`;
+  const P=st.player,spec=heroById(P.hero);
+  const move=P.slowed?'Yavaşladı':P.dash?spec.dash+(P.hero==='solar'?' ×'+P.dashLevel:''):
+    P.hero==='pulse'?'Jet %'+Math.ceil(P.jet*100):P.hero==='vega'?'Sıçrayış ×'+P.jumps:spec.move;
+  const velocity=`${Math.round(sp)} m/sn · ${move}${st.player.held?' · Fırlat [G]':''}`;
   const title=STORY?chapterFor(MAP).city.toLocaleUpperCase('tr-TR')+'   /   '+fmtTime(G.elapsed)+'\n'+G.kills+' nakavt':
+    RIVAL?'DÜELLO   /   '+heroById(RIVAL).name.toLocaleUpperCase('tr-TR')+'\n'+fmtTime(G.elapsed)+' · '+G.counters+' kontra':
     MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt · ${fmtTime(G.elapsed)}`:
     MODE==='cok'?mpHudText(G):MODE==='gorev'?`KURTARMA   /   ${fmtTime(G.elapsed)}\nLois’in sesi ${clarityLabel(G.clarity)}`:
     (MODE==='yaris'?'YIKIM YARIŞI':'SERBEST YIKIM')+`\n${G.destroyed} bina · ${G.drones} dron`;
-  const progress=MODE==='arena' ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
+  const progress=MODE==='arena'&&!RIVAL ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
   hud.textContent=title+progress+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
     (hudDebug?`\n${fps} FPS · en uzun kare ${Math.round(worstFrame*1000)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
   frames = 0; hudT = 0; worstFrame = 0;
@@ -3773,7 +3802,7 @@ function frame(now) {
     frame.roll = (frame.roll || 0) + (THREE.MathUtils.clamp(-yawRate * 0.22, -0.7, 0.7) * blend - (frame.roll || 0)) * (1 - Math.exp(-6 * dt));
     hero.group.rotation.set(st ? st.player.tilt : 0, player.yaw, frame.roll, 'YXZ');
     hero.torso.scale.set(1 + 0.012 * Math.sin(nowS() * 2.1) * (1 - blend), 1, 1 + 0.02 * Math.sin(nowS() * 2.1) * (1 - blend));
-    const pose={...st?.player,laser:!!st?.laser?.on};
+    const pose={...st?.player,jumps:heroById(hero.id).jump?st?.player.jumps:undefined,laser:!!st?.laser?.on};
     if(hero.motion.castPending){
       pose.powerT=Math.max(pose.powerT,hero.id==='pulse'?2.84:.39);
       hero.motion.castPending=false;
@@ -3789,10 +3818,11 @@ function frame(now) {
     traffic?.(camera,dt,qual.level);
     battle.step(st,dt,nowS(),motionGuard);
     signature.begin();
-    if(hero.motion.cast || hero.motion.guard || hero.motion.fly || hero.motion.attack || hero.id==='volta')signature.draw(hero);
+    if(hero.motion.cast || hero.motion.guard || hero.motion.fly || hero.motion.attack || hero.motion.shot || ['volta','esik','hukum'].includes(hero.id))signature.draw(hero);
     for(const {h} of battle.bots.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     if(MODE==='cok')for(const {hero:h} of remotes.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     signature.finish();
+    skills.step(st,dt,nowS(),pRender,battle.bots,remotes);
     fightView?.draw(st,nowS(),battle);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
     if (seaU) seaU.uT.value = nowS();
@@ -3865,7 +3895,7 @@ initialMessages.length = 0;
 requestAnimationFrame(frame);
 
 window.__game = {
-  prof, battle, hero, signature, impacts, cinema, software, debris, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
+  prof, battle, hero, signature, skills, impacts, cinema, software, debris, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
   fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')

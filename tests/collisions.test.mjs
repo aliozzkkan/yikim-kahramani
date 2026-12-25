@@ -16,6 +16,9 @@ if (isMainThread) {
       worker.once('exit', code => code ? reject(Error('Worker exit ' + code)) : resolve());
     }));
   }
+  scenario('gate','Eşik iki yönde de sağlam cephe önünde durur',{hero:'esik'});
+  scenario('shell','Hüküm havanı giriş cephesini açar, çıkış cephesi korunur',{hero:'hukum'});
+  scenario('runRoof','Vortex hareketli çatı temasından sıçrayabilir',{hero:'vortex'});
   scenario('wall', 'Normal uçuşta cephe sağlam kalır ve karakteri durdurur');
   scenario('slide', 'Çapraz uçuşta duvar boyunca kayılır');
   scenario('parallel', 'Cepheye dokunmadan paralel uçuş hasar vermez');
@@ -68,8 +71,8 @@ if (isMainThread) {
     await send({ t: 'eval', src: 'return (' + fn + ')(S, ...' + JSON.stringify(args) + ')' });
     return result;
   }
-  async function tick({ keys = [], act = [], yaw = east, hz = 60, work = 0 } = {}) {
-    await send({ t: 'in', keys, locked: true, yaw, pitch: 0, act });
+  async function tick({ keys = [], act = [], heat = false,yaw = east, hz = 60, work = 0 } = {}) {
+    await send({ t: 'in', keys, locked: true, heat,yaw, pitch: 0, act });
     time += 1000 / hz;
     cost = work; elapsed = 0;
     const callback = next;
@@ -130,7 +133,30 @@ if (isMainThread) {
   function cut(p) {
     assert.ok(p.state !== 'static' || (p.glass === false && p.broken > 0), 'Sağlam cephe geçildi ' + JSON.stringify(p));
   }
-  if (id === 'hip') {
+  if(id==='gate'||id==='shell'){
+    await place([x-5,y,z]);
+    await place([x-5,y,z],0);
+    intact(await element());
+    if(id==='gate'){
+      await tick({act:['dash']});
+      assert.ok(state.player.pos[0]<x-.2 && state.player.pos[0]>x-2);
+      assert.ok(state.player.returnT);
+      intact(await element());
+      await tick({act:['dash']});
+      assert.ok(Math.abs(state.player.pos[0]-x+5)<.01);
+    }else{
+      await tick({heat:true});
+      await run(6);
+      cut(await element());
+      intact(await element('panel',otherX));
+    }
+  }else if(id==='runRoof'){
+    await place([x+4,roof+1.7,z]);
+    await run(15,{keys:['KeyW']});
+    assert.ok(state.player.ground,JSON.stringify({roof,pos:state.player.pos,vel:state.player.vel,jumps:state.player.jumps}));
+    await tick({keys:['KeyW','Space']});
+    assert.ok(state.player.vel[1]>38,JSON.stringify(state.player));
+  }else if (id === 'hip') {
     const { cx, cz, nz } = init.bspecs[bid];
     const ridge = roof + Math.min(5.5, (Math.min(nx, nz) * 4 + 1.1) * 0.3);
     await place([cx, ridge + 4, cz]);
@@ -311,6 +337,8 @@ if (isMainThread) {
   } else {
     const knock = id === 'knock', pz = z + (knock ? 2 : 0);
     await place([x - 4, y, pz]);
+    // Isınma sırasında Vortex yere iner. Hücuma tam sınanacak katın hizasından başla.
+    if(id==='vortex')await place([x-4,y,pz],0);
     if (knock) await remote('titan', { k: 'p', c: state.player.pos, f: [1, 0, 0] });
     else if (id === 'hook') await remote('vega', { k: 'b', h: 'vega', c: [otherX + 6, y, z], f: [-1, 0, 0], ends: [state.player.pos] });
     else await tick({ act: id === 'dash' ? ['dash', 'dash', 'dash'] : ['power'], hz: 20 });

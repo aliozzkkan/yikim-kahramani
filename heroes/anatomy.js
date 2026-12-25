@@ -1,6 +1,8 @@
 // Ölçüler mm. Dış zırh yerine eklem merkezleri ve elin dinlenme açısı.
 // Kürek kemiği, avuç, başparmak ve ayak bileği karaktere göre ayarlanır.
 const builds={
+  esik:   [219, 91,.91,.97,.18,1.19],
+  hukum:  [307,125,1.34,1.19,.62,.66],
   solar:  [244, 96,1.00,1.00,.33,.95],
   titan:  [346,138,1.71,1.29,.66,.55],
   vega:   [207, 91,.86,.94,.16,1.25],
@@ -115,7 +117,7 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   const k=1/Math.max(2.2,speed),gain=1-Math.exp(-dt*16);
   a.forward+=((-vx*Math.sin(yaw)-vz*Math.cos(yaw))*k-a.forward)*gain;
   a.side+=((vx*Math.cos(yaw)-vz*Math.sin(yaw))*k-a.side)*gain;
-  if(planted>.05)a.stride=(a.stride+Math.min(5,speed)*dt*3.92)%(2*Math.PI);
+  if(planted>.05)a.stride=(a.stride+Math.min(19,3.4*speed,10+.22*speed)*dt*(h.id==='titan'?.84:h.id==='vortex'?1.14:1))%(2*Math.PI);
   const travel=clamp(Math.hypot(a.forward,a.side));
   const standingY=-(state.soleDrop||1)+(.426+.399+.09-.012)*h.root.scale.y;
   const bend=clamp(.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
@@ -130,7 +132,7 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
       s*(.17*raised-.027*m.idle)*lean);
     const staff=h.id==='volta' && s===1;
     const closed=staff||state.held||state.grip||state.pound;
-    const open=(h.id==='pulse' && (state.laser||power>.3)) || (h.id==='volta' && !staff && power>.15);
+    const open=(m.shot>0 && ['esik','pulse','vega'].includes(h.id))||(h.id==='pulse' && (state.laser||power>.3)) || (h.id==='volta' && !staff && power>.15);
     const curl=closed?.94:open?.06:clamp(profile.rest+.95*reaching+.41*m.load+.2*fly+.28*power-.24*limp);
     a.curl[i]+=(curl-a.curl[i])*(state.preview?1:1-Math.exp(-dt*(reaching?52:22)));
     const grip=a.curl[i];
@@ -148,8 +150,8 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
     let footPitch=0,footRoll=-s*.07;
     if(planted){
       const step=s*Math.cos(a.stride);
-      const height=dy-.125*travel*Math.max(0,s*Math.sin(a.stride));
-      const front=-step*.195*a.forward,side=-step*.148*a.side;
+      const height=dy-(.12+.078*clamp(speed/20))*travel*Math.max(0,s*Math.sin(a.stride));
+      const front=-step*(.18+.128*clamp(speed/23))*a.forward,side=-step*.148*a.side;
       const reach=Math.min(.825,Math.hypot(height,front,side));
       const swingAngle=Math.atan2(front,height);
       const hip=Math.acos(clamp((reach*reach+.426**2-.399**2)/(2*reach*.426)));

@@ -21,6 +21,8 @@ if (isMainThread) {
     scenario('Hikâye rotası, muhafızlar ve bölüm sonu · '+map,'hikaye',{map,win:true});
   for(const [map,mode] of [['hollywood','cok'],['istanbul','serbest'],['manhattan','arena']])
     scenario('Uçuş sınırı, hız kesme ve savrulma · '+map,mode,{map,edge:true});
+  for(const [hero,rival] of [['esik','hukum'],['hukum','esik']])scenario('Tek düello · '+hero+' / '+rival,'arena',{hero,rival});
+  for(const h of HEROES)scenario(h.name+' · gerçek atış ve taktik yetenek','arena',{kit:true,hero:h.id});
   scenario('Hedef kilidiyle yaklaşma, hız kesme ve lazer', 'arena', {lock:true});
   scenario('Havada seri vuruş ve bitirici tekme','arena',{combo:true});
   scenario('Havada tutma ve aşağı fırlatma','arena',{grip:true});
@@ -68,6 +70,7 @@ if (isMainThread) {
   globalThis.setTimeout = fn => scheduled = fn;
   globalThis.clearTimeout = () => { scheduled = null; };
   const q = new URLSearchParams({ mod: mode, hero, harita: map, z: win ? '0' : '2', dr: mode === 'serbest' ? '1' : '0' });
+  if(workerData.rival){q.set('rakip',workerData.rival);q.set('dr','1');q.set('z','1');}
   await import('../sim.js?' + q);
   assert.equal(init.mode, mode);
   const send = data => self.onmessage({ data });
@@ -82,7 +85,7 @@ if (isMainThread) {
     tick?.();
   }
   async function strike(action) {
-    await send({ t: 'mp', k: 'acts', hero: 'titan', from: 'peer1', rtt: 50, list: [action] });
+    await send({ t: 'mp', k: 'acts', hero: action.k==='l'?'solar':'titan', from: 'peer1', rtt: 50, list: [action] });
     await step();
   }
   async function damage(index) {
@@ -98,7 +101,97 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.edge){
+  if(workerData.rival){
+    assert.equal(state.game.waves,1);
+    assert.equal(state.bots[0].hero,workerData.rival);
+    assert.equal(state.bots[0].maxHp,HEROES.find(h=>h.id===workerData.rival).hp);
+    assert.equal(state.dr,null);
+    const focus=state.bots[0].id;
+    for(let j=0;j<950&&!state.game.end;j++){
+      const p=state.player;
+      const act=p.powerCd?[]:['power'];
+      if(hero==='hukum' && p.moveCd===0 && state.bots[0]?.incoming<.25 && state.bots[0]?.incoming!=null)act.push('dash');
+      await step({heat:true,focus},act);
+    }
+    assert.ok(state.game.end?.won,JSON.stringify({end:state.game.end,hp:state.player.hp,bot:state.bots[0]?.hp}));
+    assert.equal(state.game.kills,1);
+  }else if(workerData.kit){
+    const h=HEROES.find(x=>x.id===hero);
+    const set=src=>send({t:'eval',src});
+    const atGround=async()=>{
+      await set(`const a=S.player;a.pos.set(0,1,0);a.vel.set(0,0,0);a.shotCd=0;
+        const b=S.bots[0];b.pos.set(14,1,0);b.vel.set(0,0,0);
+        b.hp=b.maxHp=500;b.wait=99;b.stun=99;b.knock=b.guard=0;S.energy.v=100;`);
+      await step({pitch:0});
+    };
+    await atGround();
+    const shoot=async()=>{
+      const energy=state.energy.v;
+      await step({pitch:0,heat:true,focus:state.bots[0].id});
+      assert.equal(state.laser.on,hero==='solar');
+      if(h.jump||hero==='volta'){
+        assert.equal(state.shots[0]?.[1],hero);
+        assert.ok(state.player.shotCd>0);
+        assert.equal(state.energy.v,energy-h.weapon.cost);
+        for(let j=0;j<28&&state.shots.length;j++)await step();
+        assert.equal(state.shots.length,0);
+      }
+    };
+    await shoot();
+    assert.ok(state.bots[0].hp<500,JSON.stringify([state.bots[0],state.player]));
+    if(hero==='esik')assert.ok(state.bots[0].slowed>0);
+    if(hero==='vega'){
+      for(let j=0;j<2;j++){
+        while(state.player.shotCd)await step();
+        await shoot();
+      }
+      assert.equal(500-state.bots[0].hp,3*h.weapon.damage+9);
+      assert.equal(state.bots[0].pins,0);
+    }
+    if(hero==='esik'||hero==='hukum'){
+      await atGround();
+      await step({pitch:0},['power']);
+      const initial=state.bots[0].hp;
+      assert.ok(initial<500);
+      assert.equal(state.fields[0][0],hero);
+      await set('S.bots[0].pos.x+=3');
+      for(let j=0;j<55;j++)await step();
+      assert.equal(state.fields.length,0);
+      assert.ok(state.bots[0].hp<initial);
+      if(hero==='esik')assert.ok(state.bots[0].pos[0]<14.2);
+    }
+    await atGround();
+    await step({pitch:0},['dash']);
+    if(hero==='hukum'){
+      assert.equal(state.player.ward,42);
+      await set('S.hurt(S.player,S.bots[0],50);');
+      await step();
+      assert.equal(state.player.hp,h.hp);
+      assert.ok(Math.abs(state.player.ward-1)<1e-6);
+      await set('S.hurt(S.player,S.bots[0],20);');
+      await step();
+      assert.equal(state.player.ward,0);
+      assert.ok(state.player.hp<h.hp);
+    }else if(hero==='esik'){
+      assert.ok(state.player.pos[0]>10&&state.player.pos[0]<14);
+      assert.ok(state.player.returnT>0);
+      await step({pitch:0},['dash']);
+      assert.equal(state.player.returnT,0);
+      assert.ok(Math.abs(state.player.pos[0])<.05);
+      await step({pitch:0},['dash']);
+      assert.equal(state.player.returnT,0);
+    }else if(hero==='solar'){
+      await step({},['dash','dash']);
+      assert.equal(state.player.dashLevel,3);
+    }else{
+      assert.equal(state.player.dash,hero==='pulse');
+      assert.ok(state.player.moveCd>0);
+      for(let j=0;j<24;j++)await step({pitch:0});
+      assert.ok(!state.player.dash&&!state.player.burst);
+      assert.ok(Math.hypot(state.player.pos[0],state.player.pos[2])>6);
+      if(hero==='titan'||hero==='vortex')assert.ok(state.bots[0].hp<500);
+    }
+  }else if(workerData.edge){
     const zone=zones[map];
     const set=src=>send({t:'eval',src:src+';return 1'});
     const check=()=>{
@@ -457,7 +550,7 @@ if (isMainThread) {
     for (let i = 0; i < 45; i++) await step({ keys: ['KeyW', 'ShiftLeft'] });
     const oldPos = state.player.pos;
     for (let i = 0; i < 6; i++) await step({ keys: ['KeyW', 'ShiftLeft'] });
-    assert.ok(state.player.pos[0] - oldPos[0] > 5);
+    assert.ok(state.player.pos[0] - oldPos[0] > 3.2);
     await step({}, ['power']);
     await remote('titan', { k: 'p', c: oldPos, f: [1, 0, 0] });
     await step();

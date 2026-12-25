@@ -1,4 +1,4 @@
-import {styles} from './index.js?v=158';
+import {styles} from './index.js?v=159';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -41,7 +41,8 @@ export function makeMotion(id){
       this.attack=attack;
       this.hand=hand;
       this.fly=fly;
-      this.idle=(1-fly)*(1-attack)*(1-this.cast);
+      this.shot=Math.sin(clamp((state.shotT||0)/.30)*Math.PI*.84);
+      this.idle=(1-fly)*(1-attack)*(1-this.cast)*(1-this.shot);
       this.bank=h.slip*.45+this.turn*.55;
       this.breath=Math.sin(t*style.tempo);
       this.brake=h.brake;
@@ -54,6 +55,31 @@ export function makeMotion(id){
       const mix=(1-limp)*(state.held||state.pound||state.grip||state.parry?0:1);
       if(!mix)return;
       if(!state.kick)style.move(this);
+      const leap=!state.ground && !state.planted && !state.knock && !state.pound && !state.dash && state.jumps!==undefined;
+      const jumping=leap?(.55+.45*clamp(Math.abs(vy)/17))*(1-this.cast):0;
+      const run=h.body.stand*clamp(Math.hypot(state.vel?.[0]||0,state.vel?.[2]||0)/13)*(1-this.cast);
+      const lift=clamp(.5+vy/28);
+      const heavy=id==='titan'||id==='hukum';
+      const free=(1-this.shot)*(1-attack);
+      this.rot('torso',-.16*run-.15*jumping+.18*this.shot,.18*run*Math.sin(h.body.stride));
+      this.rot('head',.1*run+.12*jumping);
+      for(const s of [-1,1]){
+        const pump=s*Math.cos(h.body.stride-.26)*run;
+        const high=s<0 ? .85 : id==='vega'?.55:-.34;
+        this.rot('leg'+s,jumping*(high+.35*lift));
+        this.rot('knee'+s,-jumping*(s<0?.87:.58));
+        this.rot('arm'+s,free*(pump*(heavy?.62:.94)+jumping*(heavy?1.54*lift-.53:.78*s*lift-.1)),
+          0,s*free*jumping*(id==='esik'?1.28-lift:.48*(1-lift)));
+        this.rot('elbow'+s,free*(run*.49+jumping*.29));
+        if(id==='hukum'&&s===-1&&state.ward)this.rot('arm-1',.78,.33,-.42);
+        if(id==='esik')this.rot('kit'+s,jumping*.46,0,this.shot*1.61*s);
+        if(id==='titan')this.rot('arm'+s,this.shot*(state.shotT>.21?1.1:-.24));
+        if(id==='hukum'||id==='pulse')this.rot('kit'+s,0,this.shot*s*1.25);
+      }
+      if(state.burst){
+        this.rot('torso',id==='titan'?-.64:-.26,id==='titan'?-.63:0,id==='vega'?.47:0);
+        this.rot('head',.29);
+      }
       if(attack || this.load || this.returning || kick)style.strike(this);
       // Kafa dönüşü önden başlatır, kalça ve bacaklar arkadan izler.
       this.rot('head',-.16*this.land,.32*this.turn,-.14*this.bank);

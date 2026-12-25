@@ -1,6 +1,7 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
-import {heroLight} from './heroes/light.js?v=158';
+import {heroById} from './roster.js?v=159';
+import {heroLight} from './heroes/light.js?v=159';
 import { makeHero, poseHero } from './fighters.js';
 
 let preview;
@@ -109,17 +110,21 @@ function createPreview(canvas,listenToMove) {
     time += dt;
     age+=dt;
     const phase=reduced.matches?.18:age%2.4;
-    const fly=mode==='flight'?1:0;
+    const leap=mode==='flight'&&heroById(actor.id).jump>0;
+    const fly=mode==='flight'&&!leap?1:0;
+    const arc=leap?Math.sin(phase*Math.PI/2.4):0;
+    actor.group.position.y=arc*.22;
     const turn=fly*Math.sin(time*1.91);
     actor.group.rotation.set(tilt-1.32*fly,yaw+.085*Math.sin(time*.82),.38*turn,'YXZ');
     const strike=mode==='strike',power=mode==='power';
     const at=strike?(reduced.matches?.078:phase%1.2):10;
     const punch=at<.3?1-at/.3:at>.44&&at<.72?1-(at-.44)/.28:0;
     const powerT=power?Math.max(0,(actor.id==='pulse'?3:.55)-phase*.58):0;
-    const speed=fly*(32+turn*9);
+    const speed=leap?20:fly*(32+turn*9);
     poseHero(dt,speed,fly,time,actor,punch,{
       preview:true,planted:mode==='idle'||(mode==='strike'&&at<.74),powerT,tilt:-1.32*fly,
-      vel:[-Math.sin(yaw)*speed,0,-Math.cos(yaw)*speed],
+      jumps:leap?0:undefined,thrust:leap&&actor.id==='pulse',
+      vel:[-Math.sin(yaw)*speed,leap?27*Math.cos(phase*Math.PI/2.4):0,-Math.cos(yaw)*speed],
       strike:at>.44?'uppercut':'jab',kick:at>.74?1.2-at:0,
     });
     shadow.visible=!close && mode==='idle';

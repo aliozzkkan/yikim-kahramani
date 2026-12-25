@@ -201,3 +201,11 @@ body.touch #tBtns [data-k=lock]{background:#115456cf}
   body.touch #chapterIntro small{font-size:.64rem}
   body.touch #chapterIntro p{font-size:.77rem;line-height:1.35}
 }
+#readout{gap:clamp(10px,1.3vw,23px)}
+#readout div{gap:0 .45rem;font-size:clamp(14px,1.2vw,19px)}
+@media(max-width:1180px){body:not(.touch) #readout{display:grid;grid-template-columns:repeat(3,auto);row-gap:.6rem}}
+@media(max-width:620px){body:not(.touch) #readout{grid-template-columns:repeat(2,auto)}}
+body.touch #tBtns button:is([data-k=dash],[data-k=heat],[data-k=power]){overflow-wrap:anywhere;line-height:1.06;padding:1px}
+@media(min-width:551px) and (max-width:1180px){
+  body:not(.touch) #mapOpen{bottom:calc(4vh + 116px)}
+}

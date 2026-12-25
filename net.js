@@ -1,5 +1,5 @@
 // WebSocket rölesi ve tarayıcılar arası yedek bağlantı.
-import { encodeState, decodeState, senderId, validEvent, validRound, validShips, validSnapshot } from './server/protocol.js';
+import { encodeState, decodeState, senderId, validEvent, validRound, validShips, validSnapshot } from './server/protocol.js?v=159';
 const page = globalThis.location;
 const params = new URLSearchParams(page?.search);
 const hosted = page?.origin === 'https://vps.appnor.io' && page.pathname.startsWith('/oyun/');
@@ -21,7 +21,7 @@ export async function createNet(opts) {
   // Adresi kullanıcı belirlediyse başka bir ağdaki lobiye katılma.
   if (!params.has('sunucu')) {
     try {
-      const { Net } = await import('./net-p2p.js?v=5');
+      const { Net } = await import('./net-p2p.js?v=159');
       return new Net(opts);
     } catch { console.warn('[net] WebRTC yüklenemedi, röle yeniden denenecek'); }
   }

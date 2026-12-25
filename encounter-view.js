@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {chapters, chapterFor, focusPoint} from './campaign.js?v=158';
+import {chapters, chapterFor, focusPoint} from './campaign.js?v=159';
 
 const $=id=>document.getElementById(id);
 const write=(node,s)=>{ if(node.textContent!==s)node.textContent=s; };
@@ -181,7 +181,7 @@ export function encounters(scene,camera,map,mode,player) {
       const txt=p.grip ? (touch?'TUT  Fırlat   /   ÇAKIL  Yere indir':'G  Fırlat    ·    X  Yere çak') :
         st.story?.inZone && lock<=0 ? (touch?'Çubuğu bırak   ·   KİLİT ile rakibe dön':'W’yi bırak   ·   L ile kilidi değiştir') :
         lock ? (touch?'Kilit etkin':'L   ·   Kilidi bırak') :
-        st.story?.target?(touch?'KİLİT  /  Çubukla ilerle':'L   Hedefe kilitlen    ·    W   Uç') :
+        st.story?.target?(touch?'KİLİT  /  Çubukla ilerle':'L   Hedefe kilitlen    ·    W   İlerle') :
         st.bots.length && st.game.elapsed<17 ? (touch?'Yaklaş ve üç kez vur':'L   Kilitlen    ·    J J K   Seri vuruş    ·    G   Yakala'):'';
       hint.hidden=!txt || !!st.story?.warning;
       if(txt)write(hint,txt);
