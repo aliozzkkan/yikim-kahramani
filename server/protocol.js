@@ -69,7 +69,7 @@ export function validAction(a) {
     case 'd': case 'k':
       return (a.k === 'k' || delta(a.dt)) && pos(a.a) && pos(a.b) &&
         Math.hypot(a.a[0] - a.b[0], a.a[1] - a.b[1], a.a[2] - a.b[2]) <= 100;
-    case 'b': return pos(a.c) && dir(a.f) && id(a.h) && Array.isArray(a.ends) && a.ends.length <= 3 && a.ends.every(pos);
+    case 'b': return pos(a.c) && dir(a.f) && id(a.h) && Array.isArray(a.ends) && a.ends.length <= (a.h==='volta'?5:3) && a.ends.every(pos);
     case 'ko': return id(a.by);
     case 'm': return pos(a.p) && velocity(a.v) && (a.a === undefined || (pos(a.a) &&
         Math.hypot(a.a[0] - a.p[0], a.a[1] - a.p[1], a.a[2] - a.p[2]) <= 16));

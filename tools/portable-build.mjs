@@ -9,7 +9,7 @@ const read = path => readFileSync(resolve(root, path), 'utf8');
 const mime = {
   '.woff2':'font/woff2', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
   '.webp':'image/webp', '.png':'image/png', '.bin':'application/octet-stream',
-  '.json':'application/json', '.wav':'audio/wav',
+  '.glb':'model/gltf-binary', '.json':'application/json', '.wav':'audio/wav',
 };
 const encode = path => readFileSync(resolve(root,path)).toString('base64');
 const data = path => 'data:' + mime[extname(path)] + ';base64,' + encode(path);
@@ -46,7 +46,7 @@ const packed = files.map(path =>
   `<script type="application/octet-stream" id="packed-${path}" data-mime="${mime[extname(path)]}">${encode(path)}</script>`);
 for (const [id,source] of [['sim',sim],['sound-bank',sound]])
   packed.push(`<script type="text/plain" id="packed-${id}">${source}</script>`);
-const notices = ['LICENSE','vendor/LICENSE.three','vendor/LICENSE.rapier','assets/fonts/LICENSE.barlow','assets/fonts/LICENSE.inter'];
+const notices = ['LICENSE','vendor/LICENSE.three','vendor/LICENSE.meshopt','vendor/LICENSE.rapier','assets/fonts/LICENSE.barlow','assets/fonts/LICENSE.inter'];
 packed.push(`<script type="text/plain" id="licences">${notices.map(read).join('\n')}</script>`);
 packed.push(`<script type="module">${menu}</script>`);
 

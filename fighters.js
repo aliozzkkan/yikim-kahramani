@@ -1,10 +1,10 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=160';
-import {styles} from './heroes/index.js?v=160';
-import {makeMotion} from './heroes/motion.js?v=160';
-import { heroById, HEROES } from './roster.js?v=160';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=161';
+import {styles} from './heroes/index.js?v=161';
+import {makeMotion} from './heroes/motion.js?v=161';
+import { heroById, HEROES } from './roster.js?v=161';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -822,7 +822,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const upper=state.strike==='uppercut'?1:0;
   const attack=(kickTime?0:1)*THREE.MathUtils.smoothstep(phase,0,contact)*(1-THREE.MathUtils.smoothstep(phase,contact+.095,1));
   const brace=clamp(state.windup||0);
-  const shot=Math.sin(clamp((state.shotT||0)/.30)*Math.PI*.84);
+  const shot=state.hook?1:Math.sin(clamp((state.shotT||0)/.30)*Math.PI*.84);
   const firing=Math.max(shot,tech?clamp(((state.powerT||0)-2.45)*4):cast);
   const strike=Math.max(attack,firing,riposte);
   const k=state.preview || !h.posed ? 1 : 1-Math.exp(-dt*(attack>.2?34:14));
@@ -845,6 +845,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
   for(const joint of h.kit)rotate(joint,0,0,0);
+  if(h.byName.rotor)h.byName.rotor.rotation.y+=dt*h.motion.shot*22;
   root.rotation.x=h.tumble+.24*kick+.06*grip;
   root.rotation.y=.57*coil;
   root.position.y+=kick*.09;

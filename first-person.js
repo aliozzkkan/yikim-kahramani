@@ -32,11 +32,20 @@ export function viewArms(scene,hero){
   scene.add(h.group);
   const axis=new T.Vector3(0,-1,0),aim=new T.Vector3(),point=new T.Vector3();
   const heavy=h.id==='titan',mage=h.id==='esik',staff=h.id==='volta';
+  let carry=0,release=0,holding=false;
+  const goal=new T.Vector3();
   let guard=0,phase=0,drop=0,turn=0,move=0;
   const curl=[.55,.55];
   return (visible,cam,dt,p,speed)=>{
     h.group.visible=visible;
-    if(!visible)return;
+    if(!visible){holding=false;carry=release=0;return;}
+    const car=p.heldCar>=0;
+    if(holding&&!car)release=1;
+    holding=car;
+    release=Math.max(0,release-dt*3.6);
+    carry+=((p.held?1:0)-carry)*(1-Math.exp(-dt*(car?17:12)));
+    const launch=Math.sin(Math.PI*release);
+    const fire=p.shotT>0&&h.id==='pulse'?Math.min(1,p.shotCd/.075):0;
     const m=hero.motion,k=1-Math.exp(-18*dt);
     guard+=((p.parry||p.ward?1:0)-guard)*k;
     drop+=(Math.min(1,(p.hit||0)*.62+(p.knock||0)+(p.stun||0)) -drop)*k;
@@ -50,11 +59,11 @@ export function viewArms(scene,hero){
     for(let i=0;i<2;i++){
       const side=i?1:-1, lead=m.hand===side,elbow=h.elbows[i],hand=h.hands[i];
       const punch=lead?m.attack:0,load=lead?m.load:0;
-      const cast=Math.max(m.cast*(i||mage||heavy?1:.55),m.shot*(i?1:.2),p.grip?.87:0);
+      const cast=Math.max(p.hook&&i?1:0,m.cast*(i||mage||heavy?1:.55),m.shot*(i?1:.2),p.grip?.87:0);
       const straight=Math.max(punch,cast,p.pound?1:0,m.fly*(i?.84:.25));
       const sweep=(p.strike==='uppercut'?punch:0);
       const pump=side*move*Math.cos(phase);
-      const grip=staff&&i?1:Math.max(punch,.79-.78*cast-.16*guard-.35*drop);
+      const grip=carry>.04||release>0?.11+.12*carry:staff&&i?1:Math.max(punch,.79-.78*cast-.16*guard-.35*drop);
       curl[i]+=(grip-curl[i])*(1-Math.exp(-dt*35));
       const fingers=h.body.limbs[i];
       for(let j=0;j<4;j++){
@@ -72,9 +81,21 @@ export function viewArms(scene,hero){
         -.059*load-.115*drop-.066*m.land-.05*m.kick+.021*pump;
       const z=-.34-.095*straight+.044*load+.023*guard+.02*pump;
       point.set((side*x+.024*turn-.13*m.sx)*ratio*zoom,y*zoom,z+.065*m.sz);
-      const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio);
-      const length=scale+straight*.45+guard*.18;
+      if(i){
+        point.z+=.038*fire;
+        point.y+=.022*fire;
+        if(staff)point.x+=.024*m.shot*Math.sin(phase*4);
+        if(p.hook)point.y+=.105;
+      }
+      if(h.id==='vega'&&m.cast)point.x-=side*.18*m.cast;
+      if(mage)point.y+=side*.053*m.cast*Math.sin(phase*3);
+      if(heavy)point.y+=.16*m.shot*Math.max(0,((p.shotT||0)-.13)/.17);
+      point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
+      point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
+      const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
+      const length=scale+straight*.45+guard*.18+carry*1.28+launch*.55;
       aim.set(-side*(.36+.19*guard-.16*straight)*ratio,.65-.51*straight+.16*guard+.15*sweep,-.65-.35*straight).normalize();
+      aim.lerp(goal.set(-side*.35,.95,-.25),carry).lerp(goal.set(-side*.36,.22,-1),launch).normalize();
       elbow.scale.set(scale,length,scale);
       hand.scale.y=scale/length;
       elbow.position.copy(point).addScaledVector(aim,-.255*length);
@@ -82,6 +103,11 @@ export function viewArms(scene,hero){
       elbow.rotateY(side*(.61+.92*punch-.45*cast+.35*guard));
       hand.rotation.set(-.16+.31*cast+.09*m.recoil,side*(.14+.39*guard),side*(.08+.18*load));
       if(staff && i)hand.rotation.x+=.4;
+      if(i)hand.rotation.x+=fire*.18;
+      hand.rotation.x+=(.53-hand.rotation.x)*carry;
+      hand.rotation.z+=side*.37*carry;
+      hand.rotation.y-=side*.67*carry;
+      if(i&&h.byName.rotor)h.byName.rotor.rotation.y+=dt*m.shot*22;
     }
   };
 }

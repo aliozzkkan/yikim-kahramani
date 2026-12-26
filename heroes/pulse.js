@@ -1,6 +1,19 @@
 // Pulse · omuz başına üç namlu, salvolu geri tepme ve koruma kafesi.
 export const tempo=1.88;
 export function build(m,j,s,{base,shell,light,trim}){
+  if(s===1){
+    m.joint('rotor',j.elbow1,89,-165,-9);
+    m.band(shell,0,31,0,54,112,54,10);
+    m.band(trim,0,-31,0,49,18,49,10);
+    m.band(base,0,-120,0,46,19,46,10);
+    m.band(light,0,-127,0,47,7,47,10);
+    for(let i=0;i<5;i++){
+      const x=29*Math.cos(i*1.257),z=29*Math.sin(i*1.257);
+      m.band(base,x,-96,z,13,147,13,8);
+      m.band(trim,x,-164,z,15,19,15,8);
+      m.band(light,x,-174,z,9,3,9,8);
+    }
+  }
   m.joint('kit'+s,j.torso,267*s,618,63);
   m.band(base,0,-16,0,68,88,74,8,.44);
   m.part(0,53,0,-Math.PI/2,0,0,()=>{
@@ -40,6 +53,10 @@ export function paint(e,m){
   for(const s of [-1,1]){
     e.on('kit'+s);
     if(m.cast)e.flare(0,.052,-.14,.26+.27*Math.sin(m.age*30)**4,m.cast);
+  }
+  if(m.shot){
+    e.on('rotor');
+    e.flare(0,-.19,0,.19+.11*m.cycle,m.shot*m.cycle);
   }
   if(!m.guard)return;
   e.on('root');

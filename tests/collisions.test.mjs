@@ -17,7 +17,7 @@ if (isMainThread) {
     }));
   }
   scenario('gate','Eşik iki yönde de sağlam cephe önünde durur',{hero:'esik'});
-  scenario('shell','Hüküm havanı giriş cephesini açar, çıkış cephesi korunur',{hero:'hukum'});
+  scenario('shell','Hüküm parça topu giriş cephesini açar, çıkış cephesi korunur',{hero:'hukum'});
   scenario('runRoof','Vortex hareketli çatı temasından sıçrayabilir',{hero:'vortex'});
   scenario('wall', 'Normal uçuşta cephe sağlam kalır ve karakteri durdurur');
   scenario('slide', 'Çapraz uçuşta duvar boyunca kayılır');
@@ -33,7 +33,7 @@ if (isMainThread) {
   scenario('column', '20 Hz hızlanmada iki konum arasındaki ince kolon');
   scenario('roof', '20 Hz düşey uçuşta sağlam döşeme geçilmez');
   scenario('dash', 'Üçüncü hız seviyesinde iki cephe de açılır');
-  scenario('vortex', 'Vortex hücumu iki cepheyi de deler', { hero: 'vortex' });
+  scenario('vortex', 'Vortex siklon dalışı iki cepheyi de deler', { hero: 'vortex' });
   scenario('hook', 'Vega kancasına yakalanan karakter iki cepheyi de açar');
   scenario('knock', 'Titan darbesiyle savrulma kolonları kırar ve ağa iletilir');
   scenario('remote', 'Uzaktaki hızlanma iki örnek arasındaki cepheyi deler');
@@ -341,10 +341,10 @@ if (isMainThread) {
     if(id==='vortex')await place([x-4,y,pz],0);
     if (knock) await remote('titan', { k: 'p', c: state.player.pos, f: [1, 0, 0] });
     else if (id === 'hook') await remote('vega', { k: 'b', h: 'vega', c: [otherX + 6, y, z], f: [-1, 0, 0], ends: [state.player.pos] });
-    else await tick({ act: id === 'dash' ? ['dash', 'dash', 'dash'] : ['power'], hz: 20 });
+    else await tick({ act: id === 'dash' ? ['dash', 'dash', 'dash'] : ['dash'], hz: 20 });
     await run(id === 'dash' ? 1 : 7, { hz: 20 });
     assert.ok(state.player.pos[0] > otherX + 1, 'Karakter çıkış cephesine ulaşmadı');
-    assert.ok(events.some(e => e.k === (id === 'dash' ? 'd' : 'k')));
+    assert.ok(events.some(e => e.k === (id === 'dash' ? 'd' : id==='vortex'?'v':'k')));
     if (knock) assert.notEqual((await element('col', x, pz)).state, 'static');
     else {
       cut(await element());

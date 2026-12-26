@@ -3,8 +3,9 @@
 // Fizik ve oyun mantığı sim.js (Web Worker) içinde ayrı iş parçacığında çalışır.
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
+import {carPose} from './carry.js?v=161';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=160';
+import {cinemaPass} from './cinema.js?v=161';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -15,12 +16,12 @@ import { createGameWorker, resource } from './resources.js';
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
-import {neighborhood,districtZone} from './neighborhood.js?v=160';
+import {neighborhood,districtZone} from './neighborhood.js?v=161';
 const BLOCK=sel.mode==='mahalle';
 const MAP = BLOCK?'hollywood':mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=160';
-import { encounters } from './encounter-view.js?v=160';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=160';
+import { chapterFor,chapters } from './campaign.js?v=161';
+import { encounters } from './encounter-view.js?v=161';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=161';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=BLOCK||MODE==='arena'||STORY;
@@ -34,9 +35,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=160';
+import {skyCycle} from './sky-cycle.js?v=161';
 const DUSK = !TOON && settings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=160') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=161') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -431,7 +432,7 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
-import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=160';
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=161';
 const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
 if (urban) urban.finishPanels(STATIC_MAT,MAP);
@@ -456,12 +457,12 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=160';
-import { expandCity } from './districts.js?v=160';
-import { parkTypes } from './park-props.js?v=160';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=160';
-import { zones, confine, fieldSize } from './flight-zone.js?v=160';
-import { perimeterView } from './perimeter-view.js?v=160';
+import { setupCityMap } from './city-map.js?v=161';
+import { expandCity } from './districts.js?v=161';
+import { parkTypes } from './park-props.js?v=161';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=161';
+import { zones, confine, fieldSize } from './flight-zone.js?v=161';
+import { perimeterView } from './perimeter-view.js?v=161';
 const zone=BLOCK?districtZone:zones[MAP];
 const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
@@ -630,7 +631,21 @@ function makeCarGeo() {
     }
     roof(prev[0],prev[2],prev[3]-.17,next[0],next[2],next[3]-.17,paint);
   }
-  roof(-2.18,.24,.76,2.18,.24,.76,rubber,-2);
+  const frameSteel=[0x636975,0,.58,.12],pan=[0x37404a,0,.62,.085];
+  roof(-2.18,.24,.76,2.18,.24,.76,pan,-2);
+  // Alt şasi, kutu kesitli traversler ve egzoz tüneli tek araç tamponunda.
+  for(const x of [-1.37,-.78,-.26,.26,.78,1.37]){
+    roof(x-.052,.164,.78,x+.052,.164,.78,frameSteel,-2);
+    for(const s of [-1,1]){
+      const X=x+s*.052;
+      quad([X,.164,-.78],[X,.164,.78],[X,.24,.78],[X,.24,-.78],rubber,s);
+    }
+  }
+  for(const z of [-.61,.16,.61]){
+    const w=z===.16?.055:.089;
+    quad([-2,.141,z-w],[2,.141,z-w],[2,.141,z+w],[-2,.141,z+w],z===.16?chrome:frameSteel,-2);
+    for(const s of [-1,1])flank(s,-2,.14,(z+s*w)*s,2,.244,(z+s*w)*s,dark);
+  }
   // A, B ve C sütunları, parçalı kapı camları ve ön/arka camlar.
   const windows=[
     [-1.58,-.98],[-1.27,-.88],[-.26,-.27],[-.16,-.16],[1.03,.41],[1.14,.49],
@@ -1252,8 +1267,8 @@ function buildGround() {
 }
 
 import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
-import {heroLight} from './heroes/light.js?v=160';
-import {skillView} from './skill-view.js?v=160';
+import {heroLight} from './heroes/light.js?v=161';
+import {skillView} from './skill-view.js?v=161';
 const skills=skillView(scene,software);
 const signature=heroLight(scene,software?360:720);
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
@@ -1354,8 +1369,8 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=160';
-import { fractures } from './fracture-fx.js?v=160';
+import { roadLights } from './street-light.js?v=161';
+import { fractures } from './fracture-fx.js?v=161';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
@@ -1367,7 +1382,7 @@ function updateDust(dt) {
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=160';
+import { makeTracers } from './ordnance.js?v=161';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1596,10 +1611,21 @@ const Sfx = (() => {
       tone({f0:82,f1:36,dur:.51,delay,gain:.13*scale/(1+path/28)});
     },
     weapon(pos,id){
-      if(!ok('weapon-'+id,65))return;
+      if(!ok('weapon-'+id,58))return;
+      if(id==='pulse'){
+        noise({type:'highpass',freq:1450,sweep:450,dur:.051,gain:.33,pos});
+        tone({f0:248,f1:61,dur:.079,gain:.32,pos});
+        noise({freq:4700,q:4,dur:.029,gain:.18,delay:.031,pos});
+        return;
+      }
+      if(id==='volta'){
+        tone({f0:760,f1:123,dur:.146,gain:.1,type:'sawtooth',pos});
+        noise({freq:3140,sweep:720,q:1.8,dur:.126,gain:.26,pos});
+        return;
+      }
       const [a,b,l,weight]=({
-        titan:[134,36,.31,1],vega:[3400,1480,.085,.32],volta:[1190,125,.21,.51],
-        vortex:[835,53,.22,.6],pulse:[1940,256,.24,.49],esik:[367,1392,.36,.4],hukum:[202,39,.34,.95],
+        titan:[134,36,.31,1],vega:[3400,1480,.085,.32],
+        vortex:[835,53,.22,.6],esik:[367,1392,.36,.4],hukum:[202,39,.34,.95],
       })[id];
       tone({f0:a,f1:b,dur:l,gain:weight*.38,type:id==='esik'?'sine':'triangle',pos});
       noise({type:'bandpass',freq:id==='titan'?435:2350,sweep:b*.78,q:.89,dur:l*.84,gain:weight*.58,pos});
@@ -1918,7 +1944,7 @@ const QUALITY = [
 ];
 if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=105;q.fog=[54,315];});
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=160';
+import {frameBudget} from './frame-budget.js?v=161';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2679,6 +2705,7 @@ function flushPropView(view) {
     attr.needsUpdate=true;
   }
 }
+const gripMatrix=new THREE.Matrix4();
 function updatePropViews(force) {
   camera.getWorldPosition(_pc);
   const moved = _pc.distanceToSquared(propCam)>9 || Math.abs(propRot.dot(camera.quaternion))<.9999 || camera.aspect!==propAspect || Math.abs(camera.fov-propFov)>1;
@@ -2691,7 +2718,9 @@ function updatePropViews(force) {
   const r2 = propDist * propDist;
   const detail2 = [110,78,52,34][qual.level] ** 2;
   for (const pv of propViews) {
-    if (!pv.dirty && !moved && !force) continue;
+    const carry=pv.view.name==='car'&&camMode==='pov' ? st?.player.heldCar??-1 : -1;
+    if (!pv.dirty && !moved && !force && carry<0 && !pv.carried) continue;
+    pv.carried=carry>=0;
     pv.dirty = false;
     pv.shadows?.();
     const sm = pv.src.instanceMatrix.array, sc = pv.src.instanceColor.array;
@@ -2712,7 +2741,8 @@ function updatePropViews(force) {
       if (!propFrustum.intersectsSphere(propSphere)) continue;
       const view = pv.far && dist > (tree?r2:detail2) ? pv.far : pv.view;
       const vm=view.instanceMatrix.array, vc=view.instanceColor.array, n=view.count++;
-      for (let k = 0; k < 16; k++) vm[n * 16 + k] = sm[o + k];
+      if(i===carry)carPose(gripMatrix,camera).toArray(vm,n*16);
+      else for (let k = 0; k < 16; k++) vm[n * 16 + k] = sm[o + k];
       vc[n * 3] = sc[i * 3]; vc[n * 3 + 1] = sc[i * 3 + 1]; vc[n * 3 + 2] = sc[i * 3 + 2];
     }
     flushPropView(pv.view);
@@ -2896,7 +2926,7 @@ function playEffects(m){
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
   for (const f of m.fx) {
-    if(f[0]==='gate'||f[0]==='ward')skills.add(f);
+    if(skills.add(f))continue;
     else if(f[0]==='impact'){
       const at=_v.set(f[1],f[2],f[3]);
       sparks.burst(at,Math.min(2.8,f[5]*.55),f[4]);
@@ -2917,7 +2947,7 @@ function playEffects(m){
       const origin=new THREE.Vector3(f[1],f[2],f[3]);
       Sfx.power?.(origin,f[4]);
       sparks.burst(origin,1.25,heroById(f[4]).color);
-      impacts.wave(origin.x,origin.y,origin.z,f[4]==='titan'?23:5);
+      impacts.wave(origin.x,origin.y,origin.z,f[4]==='titan'?38:5);
     }
     else if (f[0] === 'ring') spawnRing(new THREE.Vector3(f[1], f[2], f[3]));
     else if (f[0] === 'sonic') spawnSonic(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]));
@@ -3205,7 +3235,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster, heroById } from './roster.js?v=160';
+import { HEROES as mpRoster, heroById } from './roster.js?v=161';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3321,7 +3351,7 @@ async function startMultiplayer() {
   if (net || mp.starting) return;
   mp.starting = true;
   boardEl.hidden = false; boardEl.textContent = 'ÇOK OYUNCULU · Bağlanıyor…';
-  const { createNet, MotionBuffer } = await import('./net.js?v=160');
+  const { createNet, MotionBuffer } = await import('./net.js?v=161');
   mp.MotionBuffer = MotionBuffer;
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   mp.hero = Math.max(0, mpRoster.findIndex((h) => h.id === HERO_ID));
@@ -3656,7 +3686,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=160';
+import { battleView } from './battle-view.js?v=161';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
@@ -3750,7 +3780,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: { dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=160';
+import {viewArms} from './first-person.js?v=161';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -3771,7 +3801,7 @@ function updateCameraView(dt) {
     camTarget.copy(camera.position).add(f);
     fightView?.aimPoint(st,f,camTarget);
     camera.lookAt(camTarget);
-    camera.fov += (80 + Math.min(speed * 0.2, 22) - camera.fov) * (1 - Math.exp(-4 * dt));
+    camera.fov += (74 + Math.min(speed * .13, 11) - (st?.player.held?2:0) - camera.fov) * (1 - Math.exp(-4 * dt));
     camera.updateProjectionMatrix();
     sun.position.copy(pRender).addScaledVector(SUN_DIR, 350); sun.target.position.copy(pRender);
     return;
@@ -3875,7 +3905,7 @@ function frame(now) {
     for(const {h} of battle.bots.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     if(MODE==='cok')for(const {hero:h} of remotes.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     signature.finish();
-    skills.step(st,dt,nowS(),pRender,battle.bots,remotes);
+    skills.step(st,dt,nowS(),pRender,battle.bots,remotes,camMode==='pov'?camera:null);
     fightView?.draw(st,nowS(),battle);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
     if (seaU) seaU.uT.value = nowS();

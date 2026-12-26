@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=160';
-import {heroById} from './roster.js?v=160';
+import {chapterFor} from './campaign.js?v=161';
+import {heroById} from './roster.js?v=161';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -80,11 +80,14 @@ export function battleView(scene,camera,heroId,mode,map){
     if(!st)return;
     const P=st.player, G=st.game;
     cooldown(slam,P.slamCd);cooldown(power,P.powerCd);
-    cooldown(weapon,P.shotCd);
+    const rapid=roster.weapon.period>0&&roster.weapon.period<.1;
+    const shooting=rapid&&P.shotT>.19&&P.shotCd<.1;
+    cooldown(weapon,P.hook||shooting?0:P.shotCd);
     cooldown(dash,P.returnT||P.ward?0:P.moveCd);
     const status=P.returnT?'Geri dön '+P.returnT.toFixed(1):P.ward?'Kalkan '+Math.ceil(P.ward):'';
     if(status)write(dash.lastElementChild,status);
-    if(st.laser?.on)write(weapon.lastElementChild,'Ateş');
+    if(P.hook)write(weapon.lastElementChild,'Bağlı');
+    if(shooting||st.laser?.on)write(weapon.lastElementChild,'Ateş');
     const blocked=Math.max(P.knock,P.stun,P.respawn);
     if(blocked){
       for(const row of [weapon,dash,power,slam]){
@@ -92,7 +95,7 @@ export function battleView(scene,camera,heroId,mode,map){
         write(row.lastElementChild,'Bekle');
       }
     }
-    if(touchWeapon)touchWeapon.classList.toggle('cool',!!blocked||P.shotCd>0);
+    if(touchWeapon)touchWeapon.classList.toggle('cool',!!blocked||(!P.hook&&!shooting&&P.shotCd>0));
     if(touchDash){
       write(touchDash,status||(P.moveCd?P.moveCd.toFixed(1)+' sn':dashText));
       touchDash.classList.toggle('cool',!!blocked||!!P.moveCd&&!P.returnT);

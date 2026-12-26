@@ -1,4 +1,4 @@
-import {styles} from './index.js?v=160';
+import {styles} from './index.js?v=161';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -58,7 +58,8 @@ export function makeMotion(id){
       this.attack=attack;
       this.hand=hand;
       this.fly=fly;
-      this.shot=Math.sin(clamp((state.shotT||0)/.30)*Math.PI*.84);
+      this.shot=state.hook?1:Math.sin(clamp((state.shotT||0)/.30)*Math.PI*.84);
+      this.cycle=clamp((state.shotCd||0)/.075)**2;
       this.idle=(1-fly)*(1-attack)*(1-this.cast)*(1-this.shot);
       this.bank=h.slip*.45+this.turn*.55;
       this.breath=Math.sin(t*style.tempo);
@@ -92,6 +93,34 @@ export function makeMotion(id){
         if(id==='esik')this.rot('kit'+s,jumping*.46,0,this.shot*1.61*s);
         if(id==='titan')this.rot('arm'+s,this.shot*(state.shotT>.21?1.1:-.24));
         if(id==='hukum'||id==='pulse')this.rot('kit'+s,0,this.shot*s*1.25);
+      }
+      const fire=this.shot,shock=fire*this.cycle;
+      if(id==='pulse'){
+        this.rot('arm1',.21*shock,-.12*fire,.09*fire);
+        this.rot('elbow1',.13*shock);
+        this.rot('torso',.08*shock,-.32*fire);
+      }else if(id==='volta'){
+        this.rot('arm-1',fire*1.13,0,-.28*fire);
+        this.rot('hand1',-.49*fire,.17*fire*Math.sin(t*37));
+        this.rot('torso',-.12*fire,.31*fire);
+      }else if(id==='vega'){
+        const hang=state.hook?1:0;
+        this.rot('arm1',.72*hang,.19*fire);
+        this.rot('torso',.35*hang,0,this.bank*hang*.64);
+        this.rot('leg1',-.63*hang);
+        this.rot('knee-1',-.91*hang);
+        for(const s of [-1,1])this.rot('arm'+s,this.cast,.83*s*this.cast,.64*s*this.recoil);
+      }else if(id==='hukum'){
+        this.rot('torso',.33*fire,.28*fire);
+        this.rot('elbow1',.42*fire);
+        this.rot('arm-1',1.09*fire,.41*fire);
+      }else if(id==='vortex'){
+        this.rot('torso',-.32*fire,fire*.72*Math.sin(11*(state.shotT||0)));
+        this.rot('arm-1',.68*fire,0,-.86*fire);
+        this.rot('hand1',0,1.8*fire);
+      }else if(id==='esik'){
+        this.rot('arm-1',.91*fire,0,-.52*fire);
+        this.rot('hand-1',0,1.27*fire);
       }
       if(state.burst){
         this.rot('torso',id==='titan'?-.64:-.26,id==='titan'?-.63:0,id==='vega'?.47:0);

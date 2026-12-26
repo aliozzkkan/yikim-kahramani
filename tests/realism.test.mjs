@@ -176,3 +176,53 @@ test('Yandan gelen isabet omzu doğru yöne iter ve sönümlenir',()=>{
     assert.ok(Math.abs(recoil(-1,30)-recoil(1,120))<.03);
   }
 });
+
+test('POV araç tutuşunda iki el birlikte kalkar ve fırlatınca aşağı iner',()=>{
+  for(const {id} of HEROES){
+    const scene=new Scene(),camera=new PerspectiveCamera(74,1.6,.1,400),h=makeHero(id);
+    const draw=viewArms(scene,h),mesh=scene.children[0].children[0];
+    const state={hp:100,maxHp:150,ground:true,vel:[0,0,0]};
+    const wrists=mesh.skeleton.bones.filter(b=>/^hand-?1$/.test(b.name));
+    assert.equal(wrists.length,2);
+    function settle(held){
+      Object.assign(state,{held,heldCar:held?0:-1});
+      for(let i=0;i<36;i++){
+        poseHero(1/60,0,0,i/60,h,0,state);
+        draw(true,camera,1/60,state,0);
+      }
+      scene.updateMatrixWorld();
+      return wrists.map(b=>b.getWorldPosition(new Vector3()));
+    }
+    const idle=settle(false),lift=settle(true),released=settle(false);
+    for(let i=0;i<2;i++){
+      assert.ok(lift[i].y>idle[i].y+.23,id);
+      assert.ok(lift[i].y>released[i].y+.23,id);
+      assert.ok(lift[i].z<-.3&&lift[i].x*(i?1:-1)>.19,id);
+    }
+    h.dispose();
+  }
+});
+
+test('Titan bazaltı iki malzemeli ve Meshopt blokları çözülebiliyor',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {MeshoptDecoder}=await import('../vendor/meshopt_decoder.module.js');
+  await MeshoptDecoder.ready;
+  const data=await readFile(new URL('../assets/boulder.glb',import.meta.url));
+  assert.equal(data.toString('ascii',0,4),'glTF');
+  const end=20+data.readUInt32LE(12);
+  const model=JSON.parse(data.toString('utf8',20,end));
+  assert.equal(model.materials.length,2);
+  assert.ok(model.extensionsRequired.includes('EXT_meshopt_compression'));
+  let blocks=0;
+  for(const view of model.bufferViews){
+    const chunk=view.extensions?.EXT_meshopt_compression;
+    if(!chunk)continue;
+    const start=end+8+(chunk.byteOffset||0);
+    const bytes=data.subarray(start,start+chunk.byteLength);
+    const target=new Uint8Array(view.byteLength);
+    MeshoptDecoder.decodeGltfBuffer(target,chunk.count,chunk.byteStride,bytes,chunk.mode,chunk.filter);
+    assert.ok(target.some(Boolean));
+    blocks++;
+  }
+  assert.ok(blocks>=2);
+});

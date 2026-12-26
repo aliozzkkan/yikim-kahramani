@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import { zones, contains } from '../flight-zone.js';
-import { HEROES } from '../roster.js';
+import { HEROES, skillRules } from '../roster.js';
 import { bridgeApproaches } from '../terrain.js';
 
 if (isMainThread) {
@@ -201,7 +201,8 @@ if (isMainThread) {
       await step({pitch:0,heat:true,focus:state.bots[0].id});
       assert.equal(state.laser.on,hero==='solar');
       if(h.jump||hero==='volta'){
-        assert.equal(state.shots[0]?.[1],hero);
+        if(hero==='volta')assert.ok(state.fx.some(f=>f[0]==='arc'));
+        else assert.equal(state.shots[0]?.[1],hero);
         assert.ok(state.player.shotCd>0);
         assert.equal(state.energy.v,energy-h.weapon.cost);
         for(let j=0;j<28&&state.shots.length;j++)await step();
@@ -212,21 +213,34 @@ if (isMainThread) {
     assert.ok(state.bots[0].hp<500,JSON.stringify([state.bots[0],state.player]));
     if(hero==='esik')assert.ok(state.bots[0].slowed>0);
     if(hero==='vega'){
-      for(let j=0;j<2;j++){
-        while(state.player.shotCd)await step();
-        await shoot();
-      }
-      assert.equal(500-state.bots[0].hp,3*h.weapon.damage+9);
-      assert.equal(state.bots[0].pins,0);
+      assert.ok(Math.abs(500-state.bots[0].hp-h.weapon.damage*skillRules.titan.armor)<1e-6);
+      assert.ok(state.bots[0].vel[0]<0);
+      assert.ok(!state.player.hook);
+      await set("S.player.pos.set(0,18,0);S.player.shotCd=0;");
+      for(let j=0;j<18&&!state.player.hook;j++)await step({pitch:-.7,heat:true});
+      assert.ok(state.player.hook);
+      for(let j=0;j<7;j++)await step({pitch:-.7,heat:true});
+      assert.ok(state.player.vel[0]>4);
+      await step();
+      assert.ok(!state.player.hook);
     }
-    if(hero==='esik'||hero==='hukum'){
+    if(hero==='pulse'||hero==='volta'){
+      for(let j=0;j<24;j++)await step({pitch:0,heat:true,focus:state.bots[0].id});
+      assert.ok(500-state.bots[0].hp>=h.weapon.damage*4);
+    }
+    if(hero==='titan'){
+      await set('S.hurt(S.player,S.bots[0],50)');
+      await step();
+      assert.ok(Math.abs(state.player.hp-(h.hp-50*.82*skillRules.titan.armor))<.01);
+    }
+    if(hero==='esik'||hero==='hukum'||hero==='vortex'){
       await atGround();
       await step({pitch:0},['power']);
       const initial=state.bots[0].hp;
       assert.ok(initial<500);
       assert.equal(state.fields[0][0],hero);
       await set('S.bots[0].pos.x+=3');
-      for(let j=0;j<55;j++)await step();
+      for(let j=0;j<86;j++)await step();
       assert.equal(state.fields.length,0);
       assert.ok(state.bots[0].hp<initial);
       if(hero==='esik')assert.ok(state.bots[0].pos[0]<14.2);
@@ -234,18 +248,20 @@ if (isMainThread) {
     await atGround();
     await step({pitch:0},['dash']);
     if(hero==='hukum'){
-      assert.equal(state.player.ward,42);
+      assert.equal(state.player.ward,60);
       await set('S.hurt(S.player,S.bots[0],50);');
       await step();
       assert.equal(state.player.hp,h.hp);
-      assert.ok(Math.abs(state.player.ward-1)<1e-6);
-      await set('S.hurt(S.player,S.bots[0],20);');
+      assert.ok(Math.abs(state.player.ward-19)<1e-6);
+      await set('S.hurt(S.player,S.bots[0],30);');
       await step();
       assert.equal(state.player.ward,0);
       assert.ok(state.player.hp<h.hp);
     }else if(hero==='esik'){
       assert.ok(state.player.pos[0]>10&&state.player.pos[0]<14);
-      assert.ok(state.player.returnT>0);
+      assert.ok(state.player.returnT>4);
+      assert.deepEqual(state.player.anchor,[0,1,0]);
+      assert.ok(state.player.exit[0]>10);
       await step({pitch:0},['dash']);
       assert.equal(state.player.returnT,0);
       assert.ok(Math.abs(state.player.pos[0])<.05);
@@ -609,10 +625,12 @@ if (isMainThread) {
     assert.ok(state.bots[0].hp < initial);
     if(hero==='pulse'){
       assert.deepEqual(state.fx.filter(f=>f[0]==='bolt').map(f=>f[8]),[0,1,2]);
-      assert.equal(initial-state.bots[0].hp,40);
+      assert.ok(Math.abs(initial-state.bots[0].hp-skillRules.pulse.hits[0]*skillRules.titan.armor)<1e-6);
     }
     assert.ok(state.fx.some(f => f[0] === 'power' && f[4] === hero));
-    assert.ok(state.player.powerCd > 0);
+    if(hero==='volta')assert.ok(state.fx.some(f=>f[0]==='storm'));
+    if(hero==='titan')assert.ok(state.fx.some(f=>f[0]==='fault'&&f[4]===38));
+    assert.ok(state.player.powerCd > 7);
     await step({}, ['power']);
     assert.equal(state.fx.some(f => f[0] === 'power'), false);
     assert.equal(state.energy.v, 88);
@@ -632,7 +650,7 @@ if (isMainThread) {
     await remote('vortex',strike);
     await remote('vortex',strike);
     await step();
-    assert.equal(state.player.hp,hp-53/4);
+    assert.equal(state.player.hp,hp-skillRules.vortex.hits[0]/4);
     for (let i = 0; i < 185; i++) await step();
     const [x, y, z] = state.player.pos;
     await remote('vega', { k: 'b', h: 'vega', c: [x, y + 55, z], f: [0, -1, 0], ends: [[x, y, z]] });
@@ -666,7 +684,8 @@ if (isMainThread) {
     }
     assert.ok(f.reduce((d, axis, i) => d + axis * (state.player.pos[i] - before[i]), 0) > 40);
     assert.ok(touched.size >= 2, `Hasar alan bina sayısı ${touched.size}`);
-    for (let i = 0; i < 3; i++) { await punch(); await step(); }
+    const lethalHits=Math.ceil(state.player.hp/HEROES.find(h=>h.id==='titan').damage);
+    for (let i = 0; i < lethalHits; i++) { await punch(); await step(); }
     assert.ok(state.mpe.some(m => m.k === 'ko' && m.by === 'peer1'));
     assert.ok(state.player.respawn > 0);
     for (let i = 0; i < 185; i++) await step();

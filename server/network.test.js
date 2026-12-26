@@ -160,3 +160,10 @@ test('iki istemci, eski JSON yolu, tur devri, hedefli eşitleme ve PvP', { timeo
   assert.ok(b.isHost());
   assert.equal((await (await fetch(url.replace('ws:', 'http:') + '/lobiler')).json()).lobiler.istanbul, 2);
 });
+
+test('Volta beş hedefi zincirler, altıncı hedef ve fazla füze reddedilir',()=>{
+  const chain=(h,n)=>validEvent('act',[{k:'b',h,c:origin,f:forward,ends:Array.from({length:n},(_,i)=>[i,3,4])}]);
+  assert.equal(chain('volta',5),true);
+  assert.equal(chain('volta',6),false);
+  assert.equal(chain('pulse',4),false);
+});
