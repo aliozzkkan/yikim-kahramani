@@ -1,10 +1,10 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=159';
-import {styles} from './heroes/index.js?v=159';
-import {makeMotion} from './heroes/motion.js?v=159';
-import { heroById, HEROES } from './roster.js?v=159';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=160';
+import {styles} from './heroes/index.js?v=160';
+import {makeMotion} from './heroes/motion.js?v=160';
+import { heroById, HEROES } from './roster.js?v=160';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -923,6 +923,20 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     const chamber=lead ? .77*coil+1.08*kick+.98*fly*kick:-.71*coil;
     rotate(legs[i],chamber+knee+.28*attack*h.hand*s+.55*crouch-.12*h.surge+limp*(lead ? .88:.25),-.085*s,s*((heavy ? .22:.11)*hover+.095*limp));
     rotate(knees[i],(lead?-.95*coil+1.34*kick:-.69*coil)-(lead?(quick?1.28:.54):.13)*hover-.083*fly-.66*limp-.7*crouch,0,0);
+  }
+  // Baş ve bilekler göğüsten kısa bir gecikmeyle savrulur. Kanaldaki
+  // hız, yön değiştirirken önce boyun ve köprücük kemiğine yansır.
+  const {sx,sz,vx,vz}=h.motion;
+  const balance=state.knock?.45:1;
+  root.position.x=balance*.14*sx;
+  root.position.z=balance*.12*sz;
+  torso.rotation.z-=sx*k;
+  torso.rotation.x+=sz*k;
+  head.rotation.z+=k*(sx*.48+vx*.028);
+  head.rotation.x-=k*(sz*.35+vz*.032);
+  for(let i=0;i<2;i++){
+    elbows[i].rotation.x+=k*(Math.abs(sx)*.58-.32*sz);
+    hands[i].rotation.z+=k*(sx*.3-vx*.027);
   }
   bodyPose(h,state,dt,k,fly,limp,kick);
   const fx=h.mesh.material.userData;

@@ -35,7 +35,7 @@ async function bundle(name) {
 
 const [menu,sim,sound] = await Promise.all(['menu','sim','sound-bank'].map(bundle));
 const files = ['city.json','istanbul.json','manhattan.json',
-  'docs/capitol-records.jpg','docs/istanbul-bogaz.jpg','docs/manhattan-midtown.jpg'];
+  'docs/kul-meydani.jpg','docs/capitol-records.jpg','docs/istanbul-bogaz.jpg','docs/manhattan-midtown.jpg'];
 for (const folder of ['assets','assets/art','sounds']) {
   for (const entry of readdirSync(resolve(root,folder),{withFileTypes:true})) {
     if (entry.isFile() && mime[extname(entry.name)] && !entry.name.endsWith('.svg'))

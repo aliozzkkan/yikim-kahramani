@@ -4,20 +4,20 @@
 // Çizim nesneleri yerine "veri modelleri" (DataMesh) kullanılır; değişen satırlar
 // her adımda ana iş parçacığına gönderilir.
 // =====================================================================
-import { legs } from './locomotion.js?v=159';
-import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=159';
-import { parkTypes, parkFurniture } from './park-props.js?v=159';
-import { expandCity } from './districts.js?v=159';
-import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=159';
-import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=159';
+import { legs } from './locomotion.js?v=160';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=160';
+import { parkTypes, parkFurniture } from './park-props.js?v=160';
+import { expandCity } from './districts.js?v=160';
+import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=160';
+import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=160';
 import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
-import {massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact} from './structural.js?v=159';
+import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact} from './structural.js?v=160';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=7';
-import { heroById,skillRules,projectileDamage,armorFactor } from './roster.js?v=159';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=159';
-import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=159';
+import { heroById,skillRules,projectileDamage,armorFactor } from './roster.js?v=160';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=160';
+import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=160';
 
 await RAPIER.init();
 
@@ -69,18 +69,20 @@ class DataMesh {
 // Çizim/ses/parçacık çağrıları ana iş parçacığına olay olarak gider
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
-const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'hikaye'].includes(m) ? m : 'gorev'; })();
-const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = MODE === 'arena' || STORY;
+import { neighborhood, districtZone, spawns, safeRadius, circle } from './neighborhood.js?v=160';
+const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye'].includes(m) ? m : 'gorev'; })();
+const BLOCK=MODE==='mahalle';
+const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = BLOCK || MODE === 'arena' || STORY;
 // zorluk (z=0 kolay, 1 normal, 2 zor) ve düşman dronları (dr=0 kapalı)
 const _prm = new URL(import.meta.url).searchParams;
-const MAP = mapFromUrl(import.meta.url);
+const MAP = BLOCK?'hollywood':mapFromUrl(import.meta.url);
 const chapter=chapterFor(MAP), chapterIndex=chapters.indexOf(chapter);
 const rank=heroRank(STORY?_prm.get('xp'):0);
 const campaign={stage:'intro',index:0,charge:0,burst:0,warning:null,route:[]};
 const DIFF = Math.round(Math.max(0, Math.min(2, +(_prm.get('z') ?? 1) || 0)));
 const rivalId=_prm.get('rakip');
 const RIVAL=MODE==='arena' && heroById(rivalId).id===rivalId?rivalId:null;
-const DRONES_ON = _prm.get('dr') !== '0' && !MP && !RIVAL;
+const DRONES_ON = !BLOCK && _prm.get('dr') !== '0' && !MP && !RIVAL;
 const RACE_T = 120;
 // Kimin hareketi işleniyor: 'me' bu oyuncu, 'remote' başka oyuncu, 'env' çökme/zincirleme olaylar (son hasarı vereni sayar)
 let curActor = 'env';
@@ -149,6 +151,7 @@ const GEO = { col: null, beam: null, slab: null };
 // 'colI' / 'beamI' / 'slabI': binanın içinde kalan (cepheden görünmeyen) kolon, kiriş ve döşemeler.
 // Ayrı havuzda durdukları için çizim tarafı uzaktaki hasarsız binalarda bunları hiç çizmez.
 const STATIC_TYPES = ['col', 'beam', 'slab', 'colI', 'beamI', 'slabI', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
+if(BLOCK)STATIC_TYPES.push('marquee');
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASSC = new THREE.Color(0xdff0ff), FIRE = new THREE.Color(0xff6a1a), SMOKE = new THREE.Color(0x3a3634);
@@ -157,8 +160,8 @@ const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASS
 // Fizik dünyası + arazi
 // =====================================================================
 // Gerçek Hollywood haritası (OpenStreetMap verisinden üretilmiş city.json)
-const zone=zones[MAP];
-const CITY = expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
+const zone=BLOCK?districtZone:zones[MAP];
+const CITY = BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
 const TERR = makeTerrain(CITY);
 const approaches = bridgeApproaches(CITY);
 const terrainH = TERR.terrainH;
@@ -640,9 +643,49 @@ function* constructGen(B) {
         const mp = new THREE.Vector3((wmin.x + wmax.x) / 2, (wmin.y + wmax.y) / 2, out * 0.06).applyQuaternion(quat).add(pos);
         e.decos.push({ m: 'metal', slot: addInst(B, 'metal', mp, quat, new THREE.Vector3(0.08, gh, 0.12), B.colors.metal) });
       }
-      if(st.sign && !j && (Math.floor((Math.abs(quat.y)>.5?pos.z-z0:pos.x-x0)/S)&1)===0){
+      if(!BLOCK && st.sign && !j && (Math.floor((Math.abs(quat.y)>.5?pos.z-z0:pos.x-x0)/S)&1)===0){
         const label=new THREE.Vector3(0,h*.5-.245,out*.21).applyQuaternion(quat).add(pos);
         e.decos.push({m:'metal',slot:addInst(B,'metal',label,quat,new THREE.Vector3(pw*.97,.508,.116),B.colors.sign)});
+      }
+      if(BLOCK){
+        const axis=quat===Y90,front=CITY.buildings[B.id].front;
+        const principal=out*(axis?Math.sin(front):Math.cos(front))>.9;
+        const bay=Math.floor((axis?pos.z-z0:pos.x-x0)/S);
+        const dark=C(0x243138),rim=C(B.id%2?0xc99862:0xe5d1aa);
+        const part=(m,x,y,z,w,dy,d,color,q=quat)=>{
+          const at=V3(x,y,out*z).applyQuaternion(quat).add(pos);
+          e.decos.push({m,slot:addInst(B,m,at,q,V3(w,dy,d),color)});
+        };
+        if(!j){
+          // İnce doğrama, kapı kolu, lambri ve kat boyunca uzanan saçak.
+          for(const s of [-1,1]){
+            part('metal',s*.88,0,.11,.054,2.27,.14,dark);
+            part('metal',s*1.69,0,.12,.119,2.65,.2,rim);
+          }
+          part('metal',0,.43,.12,pw,.062,.14,dark);
+          part('metal',.74,-.36,.19,.04,.52,.061,rim);
+          part('deco',0,-1.17,.17,pw,.29,.18,dark);
+          part('metal',0,1.58,.31,4,.23,.73,dark);
+          part('deco',0,1.68,.69,4,.042,.049,rim);
+          if(bay===1 || (principal&&bay===3)){
+            part('marquee',0,1.08,.3,3.55,.68,.19,new THREE.Color().setRGB(B.id,0,0));
+          }
+        }else if(principal){
+          part('metal',0,-1.34,.24,4,.11,.38,rim);
+          if((bay===0||bay===3)&&B.id%2===0){
+            // Yangın kaçış platformu ve kat merdiveni.
+            part('metal',0,-1.29,.73,3.57,.105,1.41,dark);
+            part('metal',0,-.32,1.37,3.57,.055,.06,dark);
+            for(let n=-3;n<=3;n++)part('metal',n*.56,-.79,1.37,.036,.98,.036,dark);
+            for(const s of [-1,1])part('metal',1.06+s*.29,.25,1.46,.045,3.2,.06,dark);
+            for(let n=0;n<8;n++)part('metal',1.06,n*.4-1.16,1.46,.56,.04,.06,dark);
+          }
+          if(j===ny-1){
+            part('deco',0,1.66,.17,4,.36,.8,dark);
+            part('metal',0,1.89,.21,4,.11,1.1,rim);
+            if(B.id>=16&&bay===1)part('marquee',0,2.58,.06,4.8,1.23,.24,new THREE.Color().setRGB(B.id,0,0));
+          }
+        }
       }
       if (st.awning) {
         const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), out * 0.38);
@@ -1114,6 +1157,13 @@ function specFor(b) {
     return foot;
   };
   const base = { x0, z0, nx, nz, ny, kind, name: b.name, colors: colorsFor() };
+  if(BLOCK){
+    const i=CITY.buildings.indexOf(b);
+    base.colors.awning=C([0x922620,0x0b554a,0x1a3541,0xc06722][i%4]);
+    base.colors.wall=C([0xdca975,0xbac4c6,0xead4b2,0xbc7058,0x9ca9a6][i%5]);
+    base.colors.brick=C(i%3?0x924836:0x704137);
+    return {...base,foot:flatFoot(),facade:b.facade,ground:'store',roofGear:.48,balc:.42};
+  }
   if (b.lm) return { ...base, lm: b.lm, ...LM_SPEC[b.lm](b) };
   if (MAP === 'manhattan') {
     // Times Square çevresi: cephelerde dev renkli ekranlar
@@ -1351,7 +1401,7 @@ function nearbyRay(o, d, len, pad = 0) {
   return nearbyBounds(Math.min(o.x, x) - pad, Math.min(o.z, z) - pad, Math.max(o.x, x) + pad, Math.max(o.z, z) + pad);
 }
 function loadCity() {
-  for (const L of LANDMARKS) {
+  for (const L of BLOCK?[]:LANDMARKS) {
     let b;
     if (L.add) { b = { ...L.add }; CITY.buildings.push(b); }
     else { b = CITY.buildings.find((q) => q.name === L.name); if (!b) continue; Object.assign(b, L.set); }
@@ -1961,6 +2011,7 @@ function makeChunk(B, elems) {
     }
   }
   chunkBounds(c);
+  c.lastSweep=new THREE.Matrix4();
   chunkMatrix(c, _m).toArray(chunkM, slot * 16); chunkTabDirty = true;
   return c;
 }
@@ -2057,10 +2108,80 @@ function crushBelow(c,dv,low) {
   shake = Math.max(shake, Math.min(1.2, dv / 25) * Math.max(0, 1 - camera.position.distanceTo(low) / 80));
 }
 // Karede ezilerek moloza dönen eleman bütçesi: aynı anda onlarca blok düşerken iş karelere yayılır
+// Yanal devrilme. Rapier her katı bir gövde üzerinde taşır. Kırılabilen
+// yapıların hücre dizinini yalnızca bloğun geçtiği hacimde sorgula.
+const sweptOld={center:V3(0,0,0),half:V3(0,0,0)},sweptNew={center:V3(0,0,0),half:V3(0,0,0)};
+const sweptW=new THREE.Matrix4(),oldInv=new THREE.Matrix4(),newInv=new THREE.Matrix4();
+let sideBudget=0;
+function sideImpact(c){
+  const W=chunkMatrix(c,sweptW),prev=c.lastSweep;
+  if(!prev){c.lastSweep=W.clone();return;}
+  if(!sideBudget)return;
+  const center=c.body.worldCom(),v=c.body.linvel(),spin=c.body.angvel();
+  const r=Math.hypot(c.lx1-c.lx0,c.lmax-c.lmin,c.lz1-c.lz0);
+  if(Math.hypot(v.x,v.z)+r*Math.hypot(spin.x,spin.y,spin.z)<1.4){
+    prev.copy(W);return;
+  }
+  oldInv.copy(prev).invert();newInv.copy(W).invert();
+  let peak=0,at,dir,spent=0;
+  const inertia=c.body.principalInertia();
+  const available=.5*(c.body.mass()*(v.x*v.x+v.y*v.y+v.z*v.z)+
+    inertia.x*spin.x**2+inertia.y*spin.y**2+inertia.z*spin.z**2);
+  const budget=available*.32;
+  sweep:for(const floor of c.st.values()){
+    const {center:p,half:h}=projectFloor(floor,prev,sweptOld);
+    const {center:q,half:k}=projectFloor(floor,W,sweptNew);
+    const left=Math.min(p.x-h.x,q.x-k.x),right=Math.max(p.x+h.x,q.x+k.x);
+    const back=Math.min(p.z-h.z,q.z-k.z),front=Math.max(p.z+h.z,q.z+k.z);
+    const bottom=Math.min(p.y-h.y,q.y-k.y),top=Math.max(p.y+h.y,q.y+k.y);
+    for(const B of nearbyBounds(left,back,right,front)){
+      if(B===c.B||!B.built||bottom>B.maxY||top<0)continue;
+      for(let j=0;j<B.byStory.length;j++){
+        if(!B.nStatic[j]||B.stTop[j]<bottom||B.stLo[j]-B.stRad[j]>top)continue;
+        for(const e of B.byStory[j]){
+          if(e.state!=='static'||c.impacted?.has(e))continue;
+          if(!sideBudget||!crushLeft||spent>=budget)break sweep;
+          sideBudget--;
+          if(!sweptMember(e,oldInv,newInv,floor.boxes))continue;
+          const velocity=pointVelocity(e.pos,center,v,spin);
+          const speed=velocity.length();
+          if(speed<2)continue;
+          // İndirgenmiş kütle ile temas enerjisi. Aynı kolon bloğun içinde
+          // birkaç kare kalsa bile tek çarpışma olarak sayılır.
+          const mass=massOf(e);
+          const energy=Math.min(budget-spent,.5*floor.mass*mass/(floor.mass+mass)*speed*speed);
+          if(energy<1)continue;
+          (c.impacted??=new Set()).add(e);
+          spent+=energy;
+          B.touched=true;
+          if(e.type!=='panel')damageMember(e,energy*1.65);
+          if(e.type==='panel'?energy>=8:e.hp<=0){
+            B.supportDirty=true;
+            shatterElem(e,crushLeft>116,velocity.clone().clampLength(0,16));
+            crushLeft--;
+          }
+          if(energy>peak){peak=energy;at=e.pos;dir=velocity.normalize();}
+        }
+      }
+    }
+  }
+  prev.copy(W);
+  if(peak){
+    const force=Math.min(2.4,Math.sqrt(spent/330));
+    const impulse=Math.min(c.body.mass()*1.5,spent/Math.max(3,Math.hypot(v.x,v.y,v.z)));
+    c.body.applyImpulseAtPoint(dir.multiplyScalar(-impulse),at,true);
+    if(dustLeft>0&&spent>12){
+      dustLeft--;
+      Sfx.crack(at);Sfx.rumble(at,force);
+      out.fx.push(['collapse',at.x,at.y,at.z,2+force*2,force]);
+      shake=Math.max(shake,force*.38*Math.max(0,1-camera.position.distanceTo(at)/60));
+    }
+  }
+}
 let crushLeft = 0, dustLeft = 0;
 function updateChunks(dt) {
   tickStress(dt);
-  crushLeft = 140; dustLeft = 2;
+  crushLeft = 140; dustLeft = 2; sideBudget=2200;
   let tq = 0, tb = 0, tc = 0, breaks = 0, fragments=220;          // karede en fazla 8 blok kırılır (kalanı sonraki karede)
   for (const c of chunks) {
     c.age += dt;
@@ -2073,6 +2194,7 @@ function updateChunks(dt) {
       continue;
     }
     const v = c.body.linvel();
+    if(!c.B.spec.bridge && crushLeft && sideBudget)sideImpact(c);
     const dv = Math.hypot(v.x - c.prevV.x, v.y - c.prevV.y, v.z - c.prevV.z);
     c.prevV.set(v.x, v.y, v.z);
     const sp = Math.hypot(v.x, v.y, v.z);
@@ -2464,14 +2586,15 @@ function wakeArea(center, r) {
 const START = MAP === 'istanbul' ? { p: [-610, 42, -235], yaw: -1.62 } : MAP === 'manhattan' ? { p: [-399, 15, -285], yaw: Math.PI } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
 // İlk arena çatışmasını çatıların altına, sokağa yaklaştır.
 if (ARENA) START.p[1] = MAP === 'hollywood' ? 7.5 : MAP === 'manhattan' ? 11 : 12;
-const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
+if(BLOCK){START.p=[0,1.1,spawns[0][1]];START.yaw=0;}
+const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
 // ---------------------------------------------------------------------
 // Dövüş. Oyuncu ve bot aynı hasarı, zırhı, yetenekleri ve savrulmayı kullanır.
 // Ağda darbe, hedefin kendi bilgisayarında son konum geçmişiyle sınanır.
 // ---------------------------------------------------------------------
 const bots = [];
 let peers = [], spawnSlot = 0, botSerial = 0;
-const arena = { wave: 0, waves: 3, waveT: 0, kills: 0, counters: 0 };
+const arena = { wave: 0, waves: BLOCK?1:3, radius:86, feed:[], waveT: 0, kills: 0, counters: 0 };
 if(STORY)arena.waves=2;
 if(RIVAL)arena.waves=1;
 const history = Array.from({ length: 18 }, () => ({ t: -1, pos: new THREE.Vector3() }));
@@ -2480,7 +2603,7 @@ function initFighter(a, id, hpScale = 1) {
   const spec = heroById(id);
   Object.assign(a, {
     spec, hero: spec.id, hp: Math.round(spec.hp * hpScale), maxHp: Math.round(spec.hp * hpScale),
-    hit: 0, knock: 0, powerCd: 0, powerT: 0, respawn: 0, invuln: 0,
+    hit: 0, hitSeq:0, impactX:0, impactZ:0, knock: 0, powerCd: 0, powerT: 0, respawn: 0, invuln: 0,
     jumpHeld:false,jumps:spec.jumps,jet:1,grace:.09,lift:false,thrust:false,land:0,landedOnce:false,
     moveCd:0,returnT:0,anchor:null,burst:null,ward:0,wardT:0,slowed:0,shotCd:0,shotT:0,pins:new Map(),
     contact: false, blocked: 0, recovery: 0, guard: 0, stun: 0, charge: 0, ko: 0, windup: 0, wallT: 0,
@@ -2517,7 +2640,7 @@ function fighterState(a) {
   if(support&&!onDeck)landings.delete(a);
   const dimensions=heroDimensions(a.hero);
   const clearance=a.pos.y-terrainH(a.pos.x,a.pos.z);
-  return { hero: a.hero, hp: a.hp, maxHp: a.maxHp, powerCd: a.powerCd, powerT: a.powerT, hit: a.hit,
+  return { hero: a.hero, hp: a.hp, maxHp: a.maxHp, powerCd: a.powerCd, powerT: a.powerT, hit: a.hit, hitSeq:a.hitSeq,impactX:a.impactX,impactZ:a.impactZ,
     jumps:a.spec.jump?a.jumps:undefined,jet:a.jet,thrust:a.thrust,land:a.land,moveCd:a.moveCd,ward:a.ward,wardT:a.wardT,returnT:a.returnT,
     anchor:a.returnT?a.anchor.toArray():null,slowed:a.slowed,shotT:a.shotT,shotCd:a.shotCd,burst:a.burst?.left||0,pins:a.pins.get(null)?.count||0,
     ground:clearance<1.14||!!onDeck,
@@ -2656,15 +2779,16 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
   if (a.hp <= 0 || a.invuln || game.state !== 'play') return false;
   const armor = a.hero === 'pulse' && a.powerT > 0;
   const hard = a.hero === 'titan';
-  const isBotAttack = ARENA && a === player;
+  const isBotAttack = ARENA && a === player && by!=='zone';
   if (isBotAttack && deflect(by, damage)) return false;
   if (isBotAttack) {
     parry.open=0;
     if(melee.held)releaseRival(false);
     melee.time=melee.chain=0;
   }
-  const scale = isBotAttack ? (RIVAL?[.58,.82,1]:[.38,.58,.82])[DIFF] : 1;
-  let incoming=damage*scale*(armor?armorFactor(a.powerT):1);
+  const scale = isBotAttack ? ((RIVAL||BLOCK)?[.58,.82,1]:[.38,.58,.82])[DIFF] : 1;
+  const crowd=BLOCK && by!=='zone'?.74:1;
+  let incoming=damage*crowd*scale*(armor?armorFactor(a.powerT):1);
   if(a.ward>0){
     const absorbed=Math.min(a.ward,incoming);
     a.ward-=absorbed;
@@ -2673,8 +2797,12 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
     if(!incoming)return false;
   }
   a.hp=Math.max(0,a.hp-incoming);
+  if(BLOCK && by!=='zone'){
+    a.attacker=by||player;
+    a.attackedAt=game.elapsed;
+  }
   a.recovery = 5;
-  if (a.hit <= 0 || speed) {
+  if ((a.hit <= 0 || speed) && by!=='zone') {
     spawnParticles(a.pos, speed ? 15 : 5, SPARK, 9, 0.45, 6);
     if (a === player) {
       const jolt = speed ? 0.8 : 0.23;
@@ -2682,6 +2810,15 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
       if (MP) pvpHit = Math.max(pvpHit, jolt);
     }
     a.hit = 1;
+    if(by!=='zone'){
+      const source=by?.pos||(a===player?null:player.pos);
+      const dx=dir?.x??(source?a.pos.x-source.x:0);
+      const dz=dir?.z??(source?a.pos.z-source.z:0);
+      const force=Math.min(1,.25+incoming/55+speed/310)/Math.max(.01,Math.hypot(dx,dz));
+      a.impactX=(dx*Math.cos(a.yaw)-dz*Math.sin(a.yaw))*force;
+      a.impactZ=(dx*Math.sin(a.yaw)+dz*Math.cos(a.yaw))*force;
+      a.hitSeq++;
+    }
   }
   if (stun && !armor) {
     a.stun = Math.max(a.stun, stun);
@@ -2703,6 +2840,13 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
   }
   if (a.stun || a.knock) { a.burst=null; a.windup = 0; a.attack = null; }
   if (a.hp === 0) {
+    if(BLOCK){
+      const killer=by==='zone'?(game.elapsed-a.attackedAt<4?a.attacker:null):by||player;
+      if(killer)killer.ko++;
+      if(killer===player){arena.kills++;addScore(600);}
+      arena.feed.unshift({from:killer?.hero,to:a.hero,at:game.elapsed});
+      arena.feed.length=Math.min(arena.feed.length,3);
+    }
     if (melee.held===a) releaseRival(false);
     if (a === player) {
       if (MP) {
@@ -2719,9 +2863,7 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
         }
       } else finishArena(false);
     } else {
-      arena.kills++;
-      player.ko++;
-      addScore(600);
+      if(!BLOCK){arena.kills++;player.ko++;addScore(600);}
       a.fallT = Math.min(0.65, a.knock);
     }
     spawnParticles(a.pos, 45, C(a.spec.color), 16, 1.1, 8);
@@ -2942,12 +3084,13 @@ function castPower(a, f, aim = null) {
   a.burst=null;
   a.powerCd = a.spec.cooldown*(a===player?rank.recharge:a.boss && campaign.rage ? .68:1);
   a.powerT = a.hero === 'pulse' ? skillRules.pulse.guardTime : 0.55;
-  const points = aim ? [aim] : targetPoints(a, f, [...bots, ...peers, ...drones]);
+  const multi=aim && BLOCK && (a.hero==='pulse'||a.hero==='volta');
+  const points = multi ? targetPoints(a,f,victimsFor(a)) : aim ? [aim] : targetPoints(a, f, [...bots, ...peers, ...drones]);
   if (a === player) {
     mpEmit({ k: 'b', c: a.pos.toArray(), f: f.toArray(), h: a.hero, ends: points.map(p => p.toArray()) });
     shake = Math.max(shake, 0.7);
   }
-  applyPower(a, a === player ? null : a, a.spec, a.pos, f, points, a === player ? bots : [player]);
+  applyPower(a, a === player ? null : a, a.spec, a.pos, f, points, victimsFor(a));
 }
 // Boğaz'ın büyük kısmı köprünün sınır kutusu içinde. Köprü için sadece gerçek
 // taşıyıcıları, gökdelenler için bulunduğumuz katın kademeli planını denetle.
@@ -2983,7 +3126,7 @@ function clearSpawn(p, opponent = false) {
       if (bots.some(b => b.hp > 0 && b.pos.distanceToSquared(pos) < 36)) continue;
       const line = pos.clone().sub(player.pos), distance = line.length();
       if (distance < 9) continue;
-      if (!clearShot(player.pos, line.normalize(), distance)) {
+      if (!BLOCK && !clearShot(player.pos, line.normalize(), distance)) {
         fallback ||= pos.clone();
         continue;
       }
@@ -3028,7 +3171,7 @@ function updateCombat(dt) {
     sample.t = nowS(); sample.pos.copy(player.pos);
     sample.hero = player.hero; sample.yaw = player.yaw; sample.tilt = player.tilt;
   }
-  if ((ARENA || MP) && player.hp > 0 && !player.recovery) player.hp = Math.min(player.maxHp, player.hp + dt * (MP ? 9 : 4));
+  if (!BLOCK && (ARENA || MP) && player.hp > 0 && !player.recovery) player.hp = Math.min(player.maxHp, player.hp + dt * (MP ? 9 : 4));
 }
 function finishArena(won) {
   if (game.state !== 'play') return;
@@ -3036,12 +3179,22 @@ function finishArena(won) {
   if (won) Sfx.win(); else Sfx.lose();
   Sfx.laser(false);
   const stars = won ? 1 + Number(arena.counters>=3) + Number(game.elapsed<=120) : 0;
-  game.endInfo = { arena: true, story:STORY, stage:campaign.stage, maxChain:melee.max, health:player.hp/player.maxHp, won, stars, dronesOn:DRONES_ON, wave: arena.wave, kills: arena.kills, counters: arena.counters, drones: game.dronesDown || 0,
+  game.endInfo = { arena: true, place:1+bots.filter(b=>b.hp>0).length, story:STORY, stage:campaign.stage, maxChain:melee.max, health:player.hp/player.maxHp, won, stars, dronesOn:DRONES_ON, wave: arena.wave, kills: arena.kills, counters: arena.counters, drones: game.dronesDown || 0,
     time: game.elapsed, elapsed: game.elapsed, score: Math.round(score.pts) };
 }
 function spawnWave() {
   const wave = ++arena.wave;
   const order = ['titan','solar','esik','hukum','vega','volta','vortex','pulse'];
+  if(BLOCK){
+    order.filter(id=>id!==player.hero).forEach((id,i)=>{
+      const [x,z]=spawns[i+1];
+      const b=opponent(id,V3(x,3,z),[.82,1,1.12][DIFF],i);
+      b.wait=.85+i*.14;
+      b.powerCd=3+i*.97;
+      b.yaw=Math.atan2(x,z);
+    });
+    return;
+  }
   if(wave===3 && Math.random()<.5)order.push(...order.splice(3,2));
   const other = order.filter(id => id !== player.hero);
   const f = lookDir(), right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
@@ -3214,16 +3367,56 @@ function clearShot(from, f, d) {
 }
 // Karar ile saldırı arasında nişan noktası kilitlenir. Yana kaçmak ve engelin
 // arkasına geçmek işe yarar. Farklı sınıflar farklı mesafelerde baskı kurar.
+function victimsFor(source){
+  if(!source||source===player)return bots;
+  return BLOCK?[player,...bots.filter(b=>b!==source)]:[player];
+}
+function chooseRival(b,dt){
+  if(b.attack){
+    if(b.attack.target.hp>0)return b.attack.target;
+    b.attack=null;b.windup=0;
+  }
+  if(b.target?.hp>0 && (b.seek-=dt)>0)return b.target;
+  b.seek=.32+.03*b.id;
+  let best=Infinity, next=null;
+  for(const t of victimsFor(b)){
+    if(t.hp<=0)continue;
+    const ray=t.pos.clone().sub(b.pos),distance=ray.length();
+    let cost=distance+(clearShot(b.pos,ray.normalize(),distance)?0:24);
+    if(t===b.target)cost*=.8;
+    if(t===b.attacker && game.elapsed-b.attackedAt<3)cost*=.55;
+    if(cost<best){best=cost;next=t;}
+  }
+  return b.target=next;
+}
+function closeCircle(dt){
+  arena.radius=safeRadius(game.elapsed);
+  arena.countdown=Math.max(0,Math.ceil(circle.start-game.elapsed));
+  const phase=game.elapsed>=circle.final?3:arena.radius<=15?2:arena.countdown?0:1;
+  if(phase && phase!==arena.phase){arena.phase=phase;Sfx.circle(phase);}
+  if(arena.radius>85)return;
+  for(const a of [...bots,player]){
+    const d=Math.hypot(a.pos.x,a.pos.z,a.pos.y-2);
+    const outside=d>arena.radius;
+    if(a===player)arena.outside=outside;
+    if(outside||phase===3){
+      const loss=phase===3?.16:.055;
+      hurt(a,'zone',a.maxHp*dt*loss);
+    }
+  }
+}
 function updateBot(b, dt) {
   fighterTimers(b, dt);
   if (b.caught) {followGrip(b,dt);return;}
   b.punchAnim = Math.max(0, b.punchAnim - dt * 4);
   if (moveKinetic(b, dt)) { b.tilt = b.knock ? 0.8 : -1.45; return; }
   if (b.hp <= 0) return;
-  const v = player.pos.clone().sub(b.pos);
+  const target=BLOCK?chooseRival(b,dt):player;
+  if(!target)return;
+  const v = target.pos.clone().sub(b.pos);
   const d = v.length(), f = v.normalize();
   if (d > 380) {
-    b.pos.copy(clearSpawn(player.pos.clone().addScaledVector(lookDir(), 75), true));
+    b.pos.copy(clearSpawn(target.pos.clone().addScaledVector(lookDir(), 75), true));
     b.vel.set(0, 0, 0); b.attack = null; b.windup = 0; b.wait = 1.5;
     return;
   }
@@ -3246,8 +3439,13 @@ function updateBot(b, dt) {
   for (const other of bots) if (other !== b && other.hp > 0 && b.pos.distanceToSquared(other.pos) < 25) {
     travel.addScaledVector(b.pos.clone().sub(other.pos).normalize(), 7);
   }
+  if(BLOCK && arena.radius<65){
+    const r=Math.hypot(b.pos.x,b.pos.z);
+    if(r>arena.radius*.72)travel.lerp(V3(-b.pos.x,0,-b.pos.z).normalize().multiplyScalar(18),Math.min(.94,(r-arena.radius*.72)*.16));
+    if(b.pos.y>arena.radius*.6)travel.y=-14;
+  }
   if (b.attack || b.stun) travel.set(0, 0, 0);
-  if(RIVAL&&b.hero==='esik'&&!b.moveCd&&b.hit>.25&&!b.stun&&!b.attack){
+  if((RIVAL||BLOCK)&&b.hero==='esik'&&!b.moveCd&&b.hit>.25&&!b.stun&&!b.attack){
     const from=b.pos.clone();
     slideFighter(b,side.clone().multiplyScalar(b.turn*8).addScaledVector(f,-6));
     constrainActor(zone,b);
@@ -3259,7 +3457,7 @@ function updateBot(b, dt) {
   if(b.slowed)travel.multiplyScalar(.58);
   if(b.spec.jump){
     travel.y=0;travel.clampLength(0,b.spec.boost);
-    const leap=!b.stun&&!b.attack&&(player.pos.y>b.pos.y+12||b.blocked>.28);
+    const leap=!b.stun&&!b.attack&&(target.pos.y>b.pos.y+12||b.blocked>.28);
     walk(b,travel,dt,leap,false);
   }else{
   b.vel.lerp(travel.clampLength(0,b.spec.boost), 1 - Math.exp(-dt * 8));
@@ -3282,17 +3480,17 @@ function updateBot(b, dt) {
     if (b.wait > 0 || d > 70) return;
     const power = !b.powerCd && (b.hero !== 'titan' || d < 19);
     const strike = d < 5.7;
-    if (!power && !strike && melee && d < 32 && Math.abs(player.pos.y-b.pos.y)<4.5) return;
-    const aim = player.pos.clone().addScaledVector(player.vel, [0.02, 0.09, 0.16][DIFF]);
+    if (!power && !strike && melee && d < 32 && Math.abs(target.pos.y-b.pos.y)<4.5) return;
+    const aim = target.pos.clone().addScaledVector(target.vel, [0.02, 0.09, 0.16][DIFF]);
     const duration = (power ? 0.95 : strike ? 0.46 : 0.7) * [1.2, 1, 0.85][DIFF];
-    b.attack = { aim, power, strike, duration };
+    b.attack = { target, aim, power, strike, duration };
     return;
   }
   const { aim, power, strike, duration } = b.attack;
   b.windup = Math.min(1, b.windup + dt / duration);
   if (b.windup < 1) return;
   b.attack = null; b.windup = 0;
-  b.wait = (RIVAL?.42+Math.random()*.45:1.45 + Math.random() * 0.85) * [1.3, 1, 0.82][DIFF];
+  b.wait = (BLOCK?.85+Math.random()*.6:RIVAL?.42+Math.random()*.45:1.45 + Math.random() * 0.85) * [1.3, 1, 0.82][DIFF];
   b.punchAnim = 1;
   const line = aim.clone().sub(b.pos), dist = line.length();
   line.normalize();
@@ -3305,16 +3503,23 @@ function updateBot(b, dt) {
   if (power) castPower(b, line, aim);
   else if (strike) {
     const center = b.pos.clone().addScaledVector(line, 2.4);
-    if (meleeHits([player], b, b.spec, center, line)) remoteImpact(center, 2.4, 'punch', line, 115);
+    if (meleeHits(BLOCK?victimsFor(b):[target], b, b.spec, center, line)) remoteImpact(center, 2.4, 'punch', line, 115);
   } else if(b.hero!=='solar')fireWeapon(b,line);
   else {
     bolt(b.pos, aim, b.spec.color);
-    if (shotHit(player, b.pos, line, dist, 0.65)) hurt(player, b, b.spec.beam * 0.49);
+    for(const victim of BLOCK?victimsFor(b):[target])
+      if (shotHit(victim, b.pos, line, dist, 0.65)) hurt(victim, b, b.spec.beam * 0.49);
   }
 }
 function updateArena(dt) {
   if (!ARENA || game.state !== 'play') return;
   game.elapsed += dt;
+  if(BLOCK){
+    closeCircle(dt);
+    if((game.destT-=dt)<=0){updateDestruction();game.destT=.6;}
+    if(game.state!=='play')return;
+    if(!bots.some(b=>b.hp>0)){finishArena(true);return;}
+  }
   if (STORY) { playChapter(dt); if(!bots.length || game.state!=='play')return; }
   if (!bots.length) {
     if (arena.wave === arena.waves) { finishArena(true); return; }
@@ -3632,7 +3837,7 @@ function fireWeapon(a,dir){
   const f=dir.clone(),o=a.pos.clone();
   // Hedef kilidinde yalnız merminin yerçekimi telafi edilir. Hareketli
   // bir hedef atıştan sonra hâlâ kaçabilir.
-  const target=a===player?focusTarget():player.pos;
+  const target=a===player?focusTarget():BLOCK?a.target?.pos:player.pos;
   if(target){
     const d=target.distanceTo(o);
     if(a===player && d>.01)f.copy(target).sub(o).normalize();
@@ -3682,7 +3887,7 @@ function shotDamage(s,victims,direct){
 }
 function shotStep(s,dt){
   const {spec,p,v,by}=s,w=spec.weapon;
-  const victims=by===null?bots:[player];
+  const victims=victimsFor(by);
   v.y-=w.gravity*dt*.5;
   const f=v.clone().normalize(),len=Math.min(s.left,v.length()*dt);
   v.y-=w.gravity*dt*.5;
@@ -3975,7 +4180,7 @@ function walk(a,want,dt,up,down,tap=false){
   if(fall>19 && supported(a) && v.y>=-.01){
     a.land=.32;
     if(a.hero==='titan'&&fall>30 && a.landedOnce){
-      quake(a.pos,a===player?null:a,a===player?bots:[player]);
+      quake(a.pos,a===player?null:a,victimsFor(a));
       if(a===player)mpEmit({k:'q',c:a.pos.toArray()});
     }else{
       out.fx.push(['dust',a.pos.x,a.pos.y-.94,a.pos.z,Math.min(4,fall*.054)]);
@@ -5224,10 +5429,15 @@ loadCity();
 // Köprüde kapalı bir kat hacmi yok. İlk harekette gerçek tabliye ve halatlar hazır olsun.
 if (CITY.bridge) constructBuilding(buildings.find(B => B.spec.bridge));
 // Önce hareketli araçlara yer ayır. Hollywood otoparkları tüm kapasiteyi doldurabiliyor.
-const drivers=streetDrivers();
-placeStreetProps();
-placeBillboards();
-if (MAP === 'hollywood') placeSign();
+const drivers=BLOCK?[]:streetDrivers();
+if(BLOCK){
+  for(const {type,x,z,yaw,scale} of CITY.props)
+    addProp(type,V3(x,.05,z),yaw,scale,type==='car'?C(pick(CAR_COLORS)):null);
+}else{
+  placeStreetProps();
+  placeBillboards();
+  if (MAP === 'hollywood') placeSign();
+}
 for(const {type,x,z,yaw,scale} of parkFurniture(CITY.sites))addProp(type,V3(x,.05,z),yaw,scale);
 spawnShips();
 if (MODE === 'gorev') placeRescue();
@@ -5356,7 +5566,7 @@ function ruinTick() {
 }
 if (MODE === 'serbest') game.state = 'free';
 if (MODE === 'yaris') game.lale = null;
-placeResidents(600);
+if(!BLOCK)placeResidents(600);
 makeCivMeshes();
 const buildMs = performance.now() - tBuild;
 
@@ -5446,7 +5656,7 @@ function postState() {
     shots:shots.map(s=>[s.id,s.spec.id,...s.p.toArray(),...s.v.toArray()]),
     fields:fields.map(g=>[g.spec.id,...g.p.toArray(),g.t,g.index]),
     bots: bots.map(b => ({ ...fighterState(b), id: b.id, boss:!!b.boss, caught:!!b.caught, pos: b.pos.toArray(), vel: b.vel.toArray(),
-      yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack ? (1-b.windup)*b.attack.duration : null,
+      mine:b.attacker===player && game.elapsed-b.attackedAt<.55,yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack && (!BLOCK||b.attack.target===player) ? (1-b.windup)*b.attack.duration : null,
       attackType: b.boss && campaign.warning ? 'Alan saldırısı' : !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
     story: STORY ? {...campaign,route:undefined} : null,
     player: { ...fighterState(player), grip:melee.grip, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, chain:melee.chain, chainTime:melee.time, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
@@ -5626,7 +5836,7 @@ self.onmessage = async (e) => {
     if ('hero' in m && (game.state === 'intro' || (game.state === 'free' && !inp.locked))) initFighter(player, m.hero);
     if ('maxFreePieces' in m) maxFreePieces = m.maxFreePieces;
     if ('buildR' in m) { BUILD_R = m.buildR; UNBUILD_R = m.buildR + 55; }
-    if ('civilians' in m) { if (m.civilians) spawnCivilians(); else clearCivilians(); }
+    if ('civilians' in m) { if (!BLOCK && m.civilians) spawnCivilians(); else clearCivilians(); }
   } else if (m.t === 'mp') {
     if (m.k === 'acts') applyRemote(m.list, m.from, m.hero, m.rtt);
     else if (m.k === 'peers') peers = m.list.map(p => ({

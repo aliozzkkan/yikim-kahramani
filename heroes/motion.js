@@ -1,4 +1,4 @@
-import {styles} from './index.js?v=159';
+import {styles} from './index.js?v=160';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -12,6 +12,7 @@ export function makeMotion(id){
       'leg-1','leg1','knee-1','knee1','kit-1','kit1'])channels[name]=new Float32Array(3);
   const poses=Object.values(channels);
   const m={
+    sx:0,sz:0,vx:0,vz:0,impact:0,
     channels,style,turn:0,yaw:null,fall:0,land:0,age:10,cast:0,attack:0,
     rot(name,x=0,y=0,z=0){
       const r=channels[name];
@@ -19,6 +20,22 @@ export function makeMotion(id){
     },
     update(h,dt,t,state,fly,attack,limp,hand,phase,contact,kick){
       for(const xyz of poses)xyz.fill(0);
+      // Darbe tek karelik bir hız değişimidir. Sönümlü yay çözümünü
+      // doğrudan zamanda örnekle, düşük kare hızında da kararlı kalır.
+      const mass=h.body.profile.arm;
+      if(state.hitSeq && state.hitSeq!==this.impact){
+        this.impact=state.hitSeq;
+        this.vx=Math.max(-10,Math.min(10,this.vx+9*state.impactX/mass));
+        this.vz=Math.max(-10,Math.min(10,this.vz+8*state.impactZ/mass));
+      }
+      const w=15/Math.sqrt(mass),decay=Math.exp(-w*.67*dt);
+      const sn=Math.sin(dt*w),cs=Math.cos(dt*w),damp=.67*w;
+      const x0=this.sx,z0=this.sz;
+      const ux=(this.vx+damp*x0)/w,uz=(this.vz+damp*z0)/w;
+      this.sx=(this.sx*cs+ux*sn)*decay;
+      this.sz=(this.sz*cs+uz*sn)*decay;
+      this.vx=(ux*cs-x0*sn)*w*decay-damp*this.sx;
+      this.vz=(uz*cs-z0*sn)*w*decay-damp*this.sz;
       const yaw=h.group.rotation.y;
       const delta=this.yaw===null?0:yaw-this.yaw;
       this.yaw=yaw;

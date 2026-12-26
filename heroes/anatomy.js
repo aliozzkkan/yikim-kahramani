@@ -108,7 +108,7 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   const planted=a.stand*alive;
   // Bel göğüs dönüşüne ters yönde eşlik eder, bakış hedefte kalır.
   ease(waist,(-.074*m.breath*m.idle-.15*m.land+.076*m.brake)*lean,
-    (-.22*swing*m.hand-.16*m.bank-.18*kick)*lean,-.095*m.bank*lean);
+    (-.22*swing*m.hand-.16*m.bank-.18*kick)*lean,-.095*m.bank*lean-.22*m.sx);
   ease(neck,.075*m.breath*m.idle*lean,.13*m.turn*lean,-.09*m.bank*lean);
   // Adım boyu ve fazı yer hızına bağlı. Yan adımda diz havaya kalkar,
   // karşı kol öne gelir. Havalanırken stride etkisini bırak.
@@ -120,7 +120,11 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   if(planted>.05)a.stride=(a.stride+Math.min(19,3.4*speed,10+.22*speed)*dt*(h.id==='titan'?.84:h.id==='vortex'?1.14:1))%(2*Math.PI);
   const travel=clamp(Math.hypot(a.forward,a.side));
   const standingY=-(state.soleDrop||1)+(.426+.399+.09-.012)*h.root.scale.y;
-  const bend=clamp(.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
+  const shift=Math.sin(a.stride)*travel*planted;
+  h.root.position.x+=.036*shift+.04*a.side*planted;
+  waist.rotation.z-=.039*shift;
+  waist.rotation.y+=.09*shift*a.forward;
+  const bend=clamp(.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
   // İki parçalı bacağın hedefe ulaşması için kosinüs teoremi.
   const dy=.825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
   h.root.position.y+=planted*(standingY-(.825-dy)*h.root.scale.y-h.root.position.y);

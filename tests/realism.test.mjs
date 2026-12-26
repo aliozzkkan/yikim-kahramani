@@ -123,3 +123,56 @@ test('Kopan L planında boş köşe çarpışma ve ilk temas noktası üretmez',
   assert.ok(p.x<.1||p.z<.1);
   assert.equal(floorBoxes({...g,list:[...list,slab(2,2)]}).length,1);
 });
+
+import {sweptMember,projectFloor} from '../structural.js';
+import {viewArms} from '../first-person.js';
+import {Scene,PerspectiveCamera} from '../vendor/three.module.min.js';
+
+test('Hızlı yatay göçmede ince duvarı yakala, açıklığı koru',()=>{
+  const member={pos:new Vector3(),half:new Vector3(.12,1,.12),quat:new Quaternion()};
+  const boxes=[{x0:-.2,x1:.2,y0:-1,y1:1,z0:-4,z1:-1},{x0:-.2,x1:.2,y0:-1,y1:1,z0:1,z1:4}];
+  const start=new Matrix4().makeTranslation(-3,0,0),end=new Matrix4().makeTranslation(3,0,0);
+  assert.equal(sweptMember(member,start,end,boxes),false);
+  member.pos.z=2;
+  assert.ok(sweptMember(member,start,end,boxes));
+  const out=projectFloor(boxes[0],new Matrix4().makeRotationY(Math.PI/2),{center:new Vector3(),half:new Vector3()});
+  assert.ok(Math.abs(out.half.x-1.5)<1e-6&&Math.abs(out.half.z-.2)<1e-6);
+});
+
+test('Sekiz kahramanın birinci şahıs iskeleti ayrı çalışıyor',()=>{
+  for(const {id} of HEROES){
+    const scene=new Scene(),camera=new PerspectiveCamera(80,1.45,.1,400),h=makeHero(id);
+    const count=h.mesh.geometry.index.count;
+    const draw=viewArms(scene,h);
+    const view=scene.children[0],m=view.children[0];
+    assert.ok(m.geometry.index.count>500 && m.geometry.index.count<count*.8);
+    for(const punch of [0,.82,.2,0]){
+      const p={hp:85,maxHp:150,parry:punch===0?.3:0,ground:true,vel:[1,0,0]};
+      poseHero(.016,1,0,1,h,punch,p);
+      draw(true,camera,.016,p,1);
+      scene.updateMatrixWorld();
+      assert.ok(m.skeleton.bones.every(b=>b.matrixWorld.elements.every(Number.isFinite)));
+    }
+    draw(false,camera,.016,{},0);
+    assert.equal(view.visible,false);
+    assert.equal(h.mesh.geometry.index.count,count);
+    h.dispose();
+  }
+});
+
+test('Yandan gelen isabet omzu doğru yöne iter ve sönümlenir',()=>{
+  for(const {id} of HEROES){
+    const recoil=(side,hz)=>{
+      const h=makeHero(id,{lite:true}),step=1/hz;
+      const pose={ground:true,hitSeq:1,impactX:side,impactZ:.2};
+      let peak=0;
+      for(let i=0;i<hz;i++){
+        poseHero(step,0,0,i*step,h,0,pose);
+        if(i<hz*.2)peak=Math.max(peak,side*h.motion.sx);
+      }
+      assert.ok(peak>.1&&Math.abs(h.motion.sx)<.002);
+      h.dispose();return peak;
+    };
+    assert.ok(Math.abs(recoil(-1,30)-recoil(1,120))<.03);
+  }
+});

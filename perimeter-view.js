@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {sides,warningLevel} from './flight-zone.js?v=159';
+import {sides,warningLevel} from './flight-zone.js?v=160';
 
 // Yakında beliren çizgiler dünya koordinatlarına sabitlenir. Kaplama yalnız
 // kahramanın yakın çevresinde görünür, kentin geri kalanını örtmez.
@@ -56,7 +56,7 @@ export function perimeterView(scene,zone,cue=document.getElementById('returnCue'
     for(let i=0;i<sides.length;i++){
       const {axis,key,sign}=sides[i];
       const distance=Math.max(0,(zone[key]-pos[axis])*sign);
-      const level=warningLevel(distance,vel[axis]*sign);
+      const level=width<200?Math.max(0,1-distance/Math.min(19,7+Math.max(0,vel[axis]*sign)*.22)):warningLevel(distance,vel[axis]*sign);
       const wall=walls[i];
       wall.visible=level>0;
       wall.material.uniforms.intensity.value=level;

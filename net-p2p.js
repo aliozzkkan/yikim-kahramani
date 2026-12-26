@@ -3,7 +3,7 @@
 // Sunucu yok: tarayıcılar birbirini herkese açık Nostr röleleri üzerinden bulur, sonra tüm oyun verisi
 // doğrudan tarayıcıdan tarayıcıya (WebRTC) akar. Her haritanın tek lobisi var, en fazla 10 kişi.
 // =====================================================================
-import { validEvent, validRound, validSnapshot, validShips } from './server/protocol.js?v=159';
+import { validEvent, validRound, validSnapshot, validShips } from './server/protocol.js?v=160';
 const { joinRoom } = await import('https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm');
 
 const APP_ID = 'aliozzkkan/yikim-kahramani';

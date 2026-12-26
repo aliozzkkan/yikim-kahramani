@@ -253,3 +253,5 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
   #setup:has(#rivalRow:not([hidden])) h1{font-size:12vh;margin-bottom:2vh}
   #setup:has(#rivalRow:not([hidden])) .choices{gap:1vh}
 }
+#mapSelect:disabled {opacity:1;cursor:default}
+#mapSelect:disabled>i:last-child {display:none}

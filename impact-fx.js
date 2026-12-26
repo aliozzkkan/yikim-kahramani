@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {blasts,detonation} from './detonation.js?v=159';
+import {blasts,detonation} from './detonation.js?v=160';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.

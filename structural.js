@@ -147,3 +147,46 @@ export function floorBoxes(floor){
   split(floor,floor.list,2);
   return output;
 }
+
+// Düşen katın yerel kutusunu dünya eksenlerine izdüşür. Köşe başına
+// dönüşüm yerine her eksende üç yarı uzunluğun izdüşümü yeterli.
+export function projectFloor(box,matrix,out){
+  const m=matrix.elements;
+  const x=(box.x1-box.x0)*.5,y=(box.y1-box.y0)*.5,z=(box.z1-box.z0)*.5;
+  out.center.set(box.x0+x,box.y0+y,box.z0+z).applyMatrix4(matrix);
+  out.half.set(Math.abs(m[0])*x+Math.abs(m[4])*y+Math.abs(m[8])*z,
+    Math.abs(m[1])*x+Math.abs(m[5])*y+Math.abs(m[9])*z,
+    Math.abs(m[2])*x+Math.abs(m[6])*y+Math.abs(m[10])*z);
+  return out;
+}
+
+// Sabit parçanın merkezini düşen katın koordinatlarında iki örnek
+// arasında süpür. Bir veya iki adımda ince bir duvar tamamen geçilebilir.
+// İki uçtaki yerel izdüşümün büyüğünü kullanarak parçanın kalınlığını koru.
+const from=new Vector3(),to=new Vector3(),half=new Vector3();
+export function sweptMember(e,previous,current,boxes){
+  const h=outerHalf(e,half);
+  from.copy(e.pos).applyMatrix4(previous);
+  to.copy(e.pos).applyMatrix4(current);
+  const a=previous.elements,b=current.elements;
+  for(const box of boxes){
+    let enter=0,exit=1;
+    for(let i=0;i<3;i++){
+      const pad=Math.max(Math.abs(a[i])*h.x+Math.abs(a[i+4])*h.y+Math.abs(a[i+8])*h.z,
+        Math.abs(b[i])*h.x+Math.abs(b[i+4])*h.y+Math.abs(b[i+8])*h.z);
+      const x=from.getComponent(i),dx=to.getComponent(i)-x;
+      const lo=(i===0?box.x0:i===1?box.y0:box.z0)-pad;
+      const hi=(i===0?box.x1:i===1?box.y1:box.z1)+pad;
+      if(Math.abs(dx)<1e-7){
+        if(x<lo||x>hi){exit=-1;break;}
+      }else{
+        const t0=(lo-x)/dx,t1=(hi-x)/dx;
+        enter=Math.max(enter,Math.min(t0,t1));
+        exit=Math.min(exit,Math.max(t0,t1));
+        if(enter>exit)break;
+      }
+    }
+    if(enter<=exit)return true;
+  }
+  return false;
+}

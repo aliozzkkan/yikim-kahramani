@@ -1,6 +1,6 @@
 // Ses bütçesi: malzeme sesleri 8, ağır çarpışmalar 14 kanala kadar çıkabilir.
 // Son dört kanal oyuncu darbeleri ve yetenekler için ayrıldı.
-import {effectsFor} from './effect-library.js?v=159';
+import {effectsFor} from './effect-library.js?v=160';
 const LIGHT = 8, HEAVY = 14, PRIORITY = 18;
 const effects = {
   // kazanç, yinelenme aralığı (sn), kanal sınırı, referans uzaklığı (m)

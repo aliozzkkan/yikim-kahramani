@@ -209,3 +209,9 @@ body.touch #tBtns button:is([data-k=dash],[data-k=heat],[data-k=power]){overflow
 @media(min-width:551px) and (max-width:1180px){
   body:not(.touch) #mapOpen{bottom:calc(4vh + 116px)}
 }
+#districtFeed {position:fixed;right:2vw;top:3vh;text-align:right;pointer-events:none;z-index:4}
+#districtFeed div {width:fit-content;margin:0 0 4px auto;padding:6px 10px 6px 20px;background:linear-gradient(90deg,transparent,#0b1425db 20%);border-right:3px solid var(--accent);font:700 13px system-ui;color:#fff;white-space:pre}
+.menu #districtFeed,.finished #districtFeed {display:none}
+@media(max-width:700px){#districtFeed{top:13vh}#districtFeed div{font-size:10px;padding-block:3px}}
+body:not(.touch) #combatHint,body:not(.touch) #danger {bottom:calc(4vh + 82px)}
+@media(max-width:1180px){body:not(.touch) #combatHint,body:not(.touch) #danger{bottom:calc(4vh + 125px)}}

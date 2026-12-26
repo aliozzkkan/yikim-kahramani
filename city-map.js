@@ -1,6 +1,6 @@
 import {bridgeApproaches} from './terrain.js?v=7';
-import {zones,areaLabel,contains} from './flight-zone.js?v=159';
-import {paintSite} from './recreation.js?v=159';
+import {zones,areaLabel,contains} from './flight-zone.js?v=160';
+import {paintSite} from './recreation.js?v=160';
 
 // Plan şehir ve simülasyon verilerinden yalnızca M açıldığında çizilir.
 // Sahne ağacını taramaz, uçuş boyunca yeni doku ya da ek kamera gerektirmez.
@@ -22,12 +22,15 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   }else if(map==='manhattan'){
     add('Times Square',-399,-285);
     add('Bryant Park',-28,42);
+  }else if(city.neighborhood){
+    add('Kül Meydanı',0,0);
+    for(const b of city.buildings.slice(16))add(b.name,b.x0+b.nx*2,b.z0+b.nz*2);
   }else add('Hollywood Bulvarı',0,0);
   for (const {cx,cz,spec:b} of blocks) if(b.lm && b.lm!=='bridge' && b.name)add(b.name,cx,cz);
 
   places.push(...city.sites);
-  const zone=zones[map],{minX,minZ,maxX,maxZ}=zone;
-  $('cityScale').textContent='Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
+  const zone=city.neighborhood?city.bounds:zones[map],{minX,minZ,maxX,maxZ}=zone;
+  $('cityScale').textContent=city.neighborhood?'120 × 120 m  /  38 m tavan':'Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
   const midX=(minX+maxX)*.5,midZ=(minZ+maxZ)*.5;
   const dist=p=>Math.hypot(player.pos.x-p.x,player.pos.z-p.z);
   let goal=null, hover=-1, scale=1, width=0, height=0, pins=[];
@@ -65,7 +68,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     const dx=maxX-minX,dz=maxZ-minZ;
     g.beginPath();g.rect(minX,minZ,dx,dz);g.clip();
     g.fillStyle='#131f2b';g.fillRect(minX,minZ,dx,dz);
-    if(map==='hollywood'){
+    if(map==='hollywood'&&!city.neighborhood){
       g.fillStyle='#274339';g.fillRect(minX,minZ,dx,city.bounds.minZ-minZ);
       g.lineWidth=1/scale;g.strokeStyle='#496555';
       for(let i=0;i<8;i++){
@@ -158,6 +161,17 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
       ctx.beginPath();ctx.arc(px,py,r,0,2*Math.PI);
       ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();
     };
+    if(city.neighborhood&&match){
+      ctx.save();
+      ctx.beginPath();ctx.rect(u(minX),v(minZ),120*scale,120*scale);ctx.clip();
+      if(match.game.radius<85){
+        ctx.beginPath();ctx.arc(u(0),v(0),scale*match.game.radius,0,Math.PI*2);
+        ctx.lineWidth=2;ctx.strokeStyle='#58e3ee';ctx.stroke();
+        ctx.rect(0,0,width,height);ctx.fillStyle='#dd462e52';ctx.fill('evenodd');
+      }
+      for(const b of match.bots)if(b.hp>0)dot(u(b.pos[0]),v(b.pos[2]),4,'#ff634b','#190b0b');
+      ctx.restore();
+    }
     if(goal){
       const tx=u(goal.x),ty=v(goal.z);
       ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);
@@ -188,7 +202,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     goal=p;dest.hidden=!goal;toggle(padActive);
     update();
   }
-  $('cityTitle').textContent=titles[map];
+  $('cityTitle').textContent=city.neighborhood?'Kül Meydanı':titles[map];
   $('onlineMap').hidden=!online;
   const list=$('cityStops');
   places.forEach((p,i)=>{
@@ -292,10 +306,12 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     else if(by)items[(at+by+items.length)%items.length].focus();
   }
   let last=-1;
-  function update(){
+  let match;
+  function update(st){
+    match=st;
     if(!goal||dialog.open)return;
     const d=Math.round(dist(goal));
-    if(d<23){goal=null;dest.hidden=true;return;}
+    if(d<(city.neighborhood?3:23)){goal=null;dest.hidden=true;return;}
     const angle=Math.atan2(goal.x-player.pos.x,player.pos.z-goal.z)+player.yaw;
     arrow.style.transform=`rotate(${angle}rad)`;
     if(last!==d||target.dataset.name!==goal.name){

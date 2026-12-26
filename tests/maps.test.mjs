@@ -112,3 +112,22 @@ test('Yol şeritleri kamera dönünce eksiksiz ve aynı sırada geri gelir',()=>
     assert.deepEqual(Array.from(g.index.array.subarray(0,600)),indices.filter((_,i)=>Math.floor(i/6)%2===side));
   }
 });
+
+import {neighborhood,districtZone,safeRadius,spawns} from '../neighborhood.js';
+test('Kül Meydanı · sokaklar, doğma noktaları, tavan ve çember',()=>{
+  const city=neighborhood();
+  assert.deepEqual(city,neighborhood());
+  assert.equal(new Set(city.buildings.map(b=>b.name)).size,20);
+  assert.equal(new Set(spawns.map(([x,z])=>x+','+z)).size,8);
+  for(const b of city.buildings){
+    assert.ok(b.ny*3.2<districtZone.ceiling);
+    const x1=b.x0+4*b.nx,z1=b.z0+4*b.nz;
+    assert.ok(x1<=60 && z1<=60 && b.x0>=-60 && b.z0>=-60);
+    for(const [x,z] of spawns)assert.ok(x<b.x0-1.5||x>x1+1.5||z<b.z0-1.5||z>z1+1.5);
+    for(const a of city.buildings)if(b!==a)
+      assert.ok(a.x0>=x1||a.z0>=z1||a.x0+a.nx*4<=b.x0||a.z0+a.nz*4<=b.z0);
+  }
+  assert.equal(safeRadius(15),86);
+  assert.equal(safeRadius(60),5);
+  assert.equal(safeRadius(160),5);
+});

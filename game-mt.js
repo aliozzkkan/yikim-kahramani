@@ -4,7 +4,7 @@
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=159';
+import {cinemaPass} from './cinema.js?v=160';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -15,13 +15,15 @@ import { createGameWorker, resource } from './resources.js';
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
-const MAP = mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=159';
-import { encounters } from './encounter-view.js?v=159';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=159';
+import {neighborhood,districtZone} from './neighborhood.js?v=160';
+const BLOCK=sel.mode==='mahalle';
+const MAP = BLOCK?'hollywood':mapFromUrl(location.href);
+import { chapterFor,chapters } from './campaign.js?v=160';
+import { encounters } from './encounter-view.js?v=160';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=160';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
-const STORY=MODE==='hikaye', DUEL=MODE==='arena'||STORY;
+const STORY=MODE==='hikaye', DUEL=BLOCK||MODE==='arena'||STORY;
 const VSTYLE = settings.vstyle;
 let loaded, failed, simReady=false;
 export const ready = new Promise((resolve,reject) => {loaded = resolve; failed = reject;});
@@ -32,9 +34,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=159';
+import {skyCycle} from './sky-cycle.js?v=160';
 const DUSK = !TOON && settings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=159') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=160') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -429,6 +431,9 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=160';
+const drawDistrict=BLOCK?districtView(scene):null;
+if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
 if (urban) urban.finishPanels(STATIC_MAT,MAP);
 const bridgeView=MAP==='istanbul'?await import('./bridge-view.js'):null;
 bridgeView?.detailBridge(STATIC_MAT);
@@ -437,6 +442,7 @@ STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT
 
 // Gerçek harita (OpenStreetMap) + arazi (simülasyonla aynı formül: terrain.js)
 async function loadCity() {
+  if(BLOCK)return neighborhood();
   let response;
   try { response=await fetch(resource(mapFile(MAP))); }
   catch (err) { throw startupError('city',err); }
@@ -450,13 +456,13 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=159';
-import { expandCity } from './districts.js?v=159';
-import { parkTypes } from './park-props.js?v=159';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=159';
-import { zones, confine, fieldSize } from './flight-zone.js?v=159';
-import { perimeterView } from './perimeter-view.js?v=159';
-const zone=zones[MAP];
+import { setupCityMap } from './city-map.js?v=160';
+import { expandCity } from './districts.js?v=160';
+import { parkTypes } from './park-props.js?v=160';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=160';
+import { zones, confine, fieldSize } from './flight-zone.js?v=160';
+import { perimeterView } from './perimeter-view.js?v=160';
+const zone=BLOCK?districtZone:zones[MAP];
 const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
 let decorations, streetDetails, navigatorMap, traffic;
@@ -914,7 +920,7 @@ const sm01 = (t) => THREE.MathUtils.smoothstep(t, 0, 1);
 
 function buildHillCity() {
   const la=MAP==='hollywood';
-  const MAXH=software?3600:11500, MAXT=software?1700:5800, R=3300;
+  const MAXH=BLOCK?300:software?3600:11500, MAXT=BLOCK?130:software?1700:5800, R=BLOCK?365:3300;
   const parcels=new Set();
   const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), imposters.material, MAXH);
   if(urban) walls.geometry.setAttribute('style',new THREE.InstancedBufferAttribute(Float32Array.from({length:MAXH},(_,i)=>4+i%4),1));
@@ -926,15 +932,15 @@ function buildHillCity() {
   const noiseG = (x, z) => Math.sin(x * 0.006 + 1.3) * Math.cos(z * 0.0055 + 0.4) + 0.5 * Math.sin(x * 0.017 - z * 0.013);
   let nh = 0, nt = 0;
   const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), m = new THREE.Matrix4();
-  for (let tries = 0; tries < 160000 && (nh < MAXH || nt < MAXT); tries++) {
+  for (let tries = 0; tries < (BLOCK?1800:160000) && (nh < MAXH || nt < MAXT); tries++) {
     const a = rng2() * Math.PI * 2, rr = Math.sqrt(rng2()) * R;
     let x=Math.cos(a)*rr,z=Math.sin(a)*rr;
     // Hollywood'da ufuktaki bloklar da bulvarın ızgarasını takip etsin.
     if(la){
-      if(z<CB.minZ)continue;
+      if(!BLOCK&&z<CB.minZ)continue;
       const i=Math.round(x/33),j=Math.round(z/29);
       x=i*33;z=j*29;
-      if(i%5===0 || j%4===0 || (software && (Math.abs(x)>2550||z>2070)))continue;
+      if(!BLOCK && (i%5===0 || j%4===0 || (software && (Math.abs(x)>2550||z>2070))))continue;
       const id=i*512+j;
       if(parcels.has(id))continue;
       parcels.add(id);
@@ -1197,7 +1203,7 @@ function buildGround() {
     detailStreets(scene,streets,MAP,initialTier);
     urban.shade(wm.material);
     urban.crossings(scene, streets);
-    distantTraffic = urban.distantCars(scene, streets);
+    if(!BLOCK)distantTraffic = urban.distantCars(scene, streets);
   }
   if (outlook) {
     outlook.districts(scene,zone);
@@ -1208,7 +1214,7 @@ function buildGround() {
   for (const P of CITY.blvd) for (const side of [-1, 1]) starL.push({ pts: P, w: 1.9, off: side * 11.4 });
   const sm2 = new THREE.Mesh(ribbon(starL, 0.06, 1.9), groundMat(ROAD_TEX.stars, 5)); sm2.receiveShadow = true; scene.add(sm2);
   // arazi (şehrin dışı: kuzeyde Hollywood tepeleri)
-  const TS = CITY.water ? 7000 : 7200, TN = CITY.water ? (software?160:280) : (software?114:208);   // İstanbul: tepeler ufka kadar uzansın
+  const TS = BLOCK?1200:CITY.water ? 7000 : 7200, TN = BLOCK?42:CITY.water ? (software?160:280) : (software?114:208);   // İstanbul: tepeler ufka kadar uzansın
   const geo = new THREE.PlaneGeometry(TS, TS, TN, TN).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
   const dry = new THREE.Color(0.36, 0.3, 0.17), green = new THREE.Color(0.14, 0.19, 0.08), rock = new THREE.Color(0.3, 0.27, 0.22);
@@ -1226,6 +1232,7 @@ function buildGround() {
   const terr = new THREE.Mesh(indexTerrain(geo), paintSurface(stdMat({ vertexColors: true, roughness: 1 }), 'terrain'));
   terr.receiveShadow = true;
   scene.add(terr);
+  if(BLOCK){plaza(scene);buildHillCity();return;}
   const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), stdMat({ color: 0xffffff, roughness: 1, flatShading: true }), 5000);
   let n = 0;
   for (let i = 0; i < 16000 && n < 5000; i++) {
@@ -1245,8 +1252,8 @@ function buildGround() {
 }
 
 import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
-import {heroLight} from './heroes/light.js?v=159';
-import {skillView} from './skill-view.js?v=159';
+import {heroLight} from './heroes/light.js?v=160';
+import {skillView} from './skill-view.js?v=160';
 const skills=skillView(scene,software);
 const signature=heroLight(scene,software?360:720);
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
@@ -1347,8 +1354,8 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=159';
-import { fractures } from './fracture-fx.js?v=159';
+import { roadLights } from './street-light.js?v=160';
+import { fractures } from './fracture-fx.js?v=160';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
@@ -1360,7 +1367,7 @@ function updateDust(dt) {
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=159';
+import { makeTracers } from './ordnance.js?v=160';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1565,6 +1572,29 @@ const Sfx = (() => {
     init,
     get ready() { return !!ctx; },
     get stats() { return {...field?.stats, synthCount, volume:masterLevel, state:ctx?.state}; },
+    circle(phase){
+      noise({type:'bandpass',freq:1100,sweep:215,dur:.55,gain:.2,attack:.015});
+      tone({f0:phase===1?360:650,f1:135,dur:.42,type:'triangle',gain:.16});
+    },
+    streetEcho(p,scale){
+      if(!ok('streetEcho',135))return;
+      // İlk yansımayı en kısa açık cephe yolu ile yaklaşıkla.
+      const at=camera.position,straight=p.distanceTo(at);
+      let path=Infinity;
+      for(const B of allB){
+        if(B.touched)continue;
+        const {x0,z0,nx,nz,ny}=B.spec;
+        const x=THREE.MathUtils.clamp((p.x+at.x)*.5,x0,x0+nx*S);
+        const z=THREE.MathUtils.clamp((p.z+at.z)*.5,z0,z0+nz*S);
+        const y=Math.min((p.y+at.y)*.5,ny*H);
+        const dist=Math.hypot(x-p.x,y-p.y,z-p.z)+Math.hypot(x-at.x,y-at.y,z-at.z);
+        if(dist>straight+3 && dist<path)path=dist;
+      }
+      if(path>115)return;
+      const delay=(path-straight)/343;
+      noise({type:'bandpass',freq:720,q:.68,sweep:115,dur:.42,delay,gain:.34*scale/(1+path/30),attack:.013});
+      tone({f0:82,f1:36,dur:.51,delay,gain:.13*scale/(1+path/28)});
+    },
     weapon(pos,id){
       if(!ok('weapon-'+id,65))return;
       const [a,b,l,weight]=({
@@ -1886,8 +1916,9 @@ const QUALITY = [
   { name: 'Düşük', pr: .9, shadow: 1024, shR: 82, shEvery: 3, pieces: 160, buildR: 105, prop: 130, fog: [210, 1050] },
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
+if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=105;q.fog=[54,315];});
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=159';
+import {frameBudget} from './frame-budget.js?v=160';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2281,6 +2312,7 @@ function writeResidents() {
   resDirty = true;
 }
 function compactResidents() {
+  if(!residentData.length)return;
   if (!resBody) return;
   camera.getWorldPosition(_pc);
   if (!resDirty && _pc.distanceToSquared(resCam) < 25) return;
@@ -2507,7 +2539,7 @@ function readLayouts(m){
 // parça olarak çizilmez. Aralık seçimi sadece LOD değişiminde yenilenir.
 function updateInteriorVis(){
   const pos=camera.position;
-  const radius=software && qual.level===3 ? 0 : [125,65,40,25][qual.level];
+  const radius=BLOCK?[95,65,38,22][qual.level]:software && qual.level===3 ? 0 : [125,65,40,25][qual.level];
   for(const c of drawCells.values()) {c.blocks.length=0;c.interior=false;}
   for(const i of builtSet){
     const b=allB[i], spec=b.spec;
@@ -2630,6 +2662,7 @@ function makePropView(d, geo, mat, farGeo) {
     far.castShadow=false;
   }
   const pv = { src, view, far, dirty: true, radius: d.info.ptype==='car'?4:16 };
+  if(BLOCK && view.name==='car')pv.shadows=tireShadows(scene,src);
   src.userData.pv = pv;
   propViews.push(pv);
   return src;
@@ -2660,6 +2693,7 @@ function updatePropViews(force) {
   for (const pv of propViews) {
     if (!pv.dirty && !moved && !force) continue;
     pv.dirty = false;
+    pv.shadows?.();
     const sm = pv.src.instanceMatrix.array, sc = pv.src.instanceColor.array;
     const tree=pv.view.name==='palm';
     const radius2=tree ? Math.max(r2,[650,520,380,300][qual.level]**2)
@@ -2778,7 +2812,7 @@ function onInit(m) {
   player.pos.fromArray(m.player.pos); pRender.copy(player.pos);
   player.yaw = m.player.yaw; player.pitch = m.player.pitch;
   camera.position.set(player.pos.x - 8, player.pos.y + 2, player.pos.z);
-  if (settings.civilians) worker.postMessage({ t: 'set', civilians: true });
+  if (!BLOCK && settings.civilians) worker.postMessage({ t: 'set', civilians: true });
   applyQuality(initialTier);
 
   cityVisuals?.refreshLight(renderer, SUN_DIR, performance.now());
@@ -2913,6 +2947,7 @@ function playEffects(m){
     const pos=V(s[1]);
     if(s[0]==='boom' && pos){
       impacts.blast(pos,s[2],s[3]);
+      if(BLOCK)Sfx.streetEcho(pos,s[2]||1);
       debris.impact(pos.x,pos.y,pos.z,6,s[2]||1);
       sparks.burst(pos,Math.min(3,1.4*(s[2]||1)));
     }
@@ -3114,7 +3149,7 @@ function buildTouch() {
   const label=text=>text.toLocaleUpperCase('tr-TR');
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
-    [['punch', 'YUMRUK'], ['heat', label(spec.weapon.name)], ['slam', 'ŞOK'], ['dash',label(spec.dash)], ['pound', 'ÇAKIL'], ['up', spec.jump?(HERO_ID==='pulse'?'JET':'ZIPLA'):'▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power',label(spec.power)],['grab','TUT'],['xray','RÖNTGEN'],...(DUEL?[['parry','KONTRA'],['kick','TEKME'],['lock','KİLİT']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+    [['punch', 'YUMRUK'], ['heat', label(spec.weapon.name)], ['slam', 'ŞOK'], ['dash',label(spec.dash)], ['pound', 'ÇAKIL'], ['up', spec.jump?(HERO_ID==='pulse'?'JET':'ZIPLA'):'▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power',label(spec.power)],['grab','TUT'],['xray','RÖNTGEN'],...(DUEL?[['parry','KONTRA'],['kick','TEKME'],['lock','KİLİT']]:[]),...(BLOCK?[['cam','KAMERA']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
   document.body.appendChild(root);
   const stick = root.querySelector('#tStick'), knob = stick.firstChild;
   let sid = null, lid = null, lx = 0, ly = 0;
@@ -3144,6 +3179,7 @@ function buildTouch() {
     b.addEventListener('touchstart', (e) => {
       e.preventDefault(); e.stopPropagation();
       if (k === 'pause') pauseGame();
+      else if(k==='cam')cycleCam();
       else if(k==='lock') fightView.toggle(st);
       else if (k === 'heat') vHeat = true;
       else if (k in HOLD) vkeys.add(HOLD[k]);
@@ -3169,7 +3205,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster, heroById } from './roster.js?v=159';
+import { HEROES as mpRoster, heroById } from './roster.js?v=160';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3285,7 +3321,7 @@ async function startMultiplayer() {
   if (net || mp.starting) return;
   mp.starting = true;
   boardEl.hidden = false; boardEl.textContent = 'ÇOK OYUNCULU · Bağlanıyor…';
-  const { createNet, MotionBuffer } = await import('./net.js?v=159');
+  const { createNet, MotionBuffer } = await import('./net.js?v=160');
   mp.MotionBuffer = MotionBuffer;
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   mp.hero = Math.max(0, mpRoster.findIndex((h) => h.id === HERO_ID));
@@ -3555,7 +3591,12 @@ function checkEnd() {
     setPlaying(false, true);
     const el = document.getElementById('endscreen');
     const h1 = el.querySelector('h1'), why = el.querySelector('.why'), stats = el.querySelector('.stats');
-    if(E.story) {
+    if(BLOCK){
+      h1.textContent=E.won?'MEYDAN SENİN':E.place+'. SIRA';
+      why.textContent='Kül Meydanı  ·  '+DIFF_NAMES[DIFF]+'  ·  '+heroById(HERO_ID).name;
+      const best=E.won?saveBest(['mahalle',HERO_ID,DIFF].join(':'),Math.round(E.time*100),true):null;
+      stats.textContent=E.kills+' nakavt · '+E.counters+' kontra · '+fmtTime(E.time)+(best?.better?'  ·  Yeni rekor':'');
+    }else if(E.story) {
       const c=chapterFor(MAP);
       const prize=finishChapter(E);
       h1.textContent=E.won ? (c===chapters[2]?'ŞEHİRLER AYDINLANDI':'BÖLÜM TAMAM') : 'SİNYAL KESİLDİ';
@@ -3615,7 +3656,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=159';
+import { battleView } from './battle-view.js?v=160';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
@@ -3632,7 +3673,8 @@ function updateHud(dt) {
   const move=P.slowed?'Yavaşladı':P.dash?spec.dash+(P.hero==='solar'?' ×'+P.dashLevel:''):
     P.hero==='pulse'?'Jet %'+Math.ceil(P.jet*100):P.hero==='vega'?'Sıçrayış ×'+P.jumps:spec.move;
   const velocity=`${Math.round(sp)} m/sn · ${move}${st.player.held?' · Fırlat [G]':''}`;
-  const title=STORY?chapterFor(MAP).city.toLocaleUpperCase('tr-TR')+'   /   '+fmtTime(G.elapsed)+'\n'+G.kills+' nakavt':
+  const title=BLOCK?'KÜL MEYDANI   /   '+(G.leftBots+1)+' KİŞİ\n'+G.kills+' nakavt · '+fmtTime(G.elapsed)+' · '+(G.countdown?'Çember '+G.countdown+' sn':G.phase===3?'Son düello':Math.ceil(G.radius)+' m'):
+    STORY?chapterFor(MAP).city.toLocaleUpperCase('tr-TR')+'   /   '+fmtTime(G.elapsed)+'\n'+G.kills+' nakavt':
     RIVAL?'DÜELLO   /   '+heroById(RIVAL).name.toLocaleUpperCase('tr-TR')+'\n'+fmtTime(G.elapsed)+' · '+G.counters+' kontra':
     MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt · ${fmtTime(G.elapsed)}`:
     MODE==='cok'?mpHudText(G):MODE==='gorev'?`KURTARMA   /   ${fmtTime(G.elapsed)}\nLois’in sesi ${clarityLabel(G.clarity)}`:
@@ -3708,7 +3750,9 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: { dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-let camMode = 'third';
+import {viewArms} from './first-person.js?v=160';
+let arms;
+let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
 function updateCameraView(dt) {
   if (window.__camOverride) { if (typeof window.__camOverride === 'function') window.__camOverride(camera, player); return; }
@@ -3717,7 +3761,13 @@ function updateCameraView(dt) {
   cameraImpulse(dt);
   hero.group.visible = camMode !== 'pov';
   if (camMode === 'pov') {
+    frame.cameraReady=false;followPos.copy(pRender);
     camera.position.copy(pRender).addScaledVector(UP,.75).addScaledVector(f,.25).add(camKick);
+    if(settings.shake){
+      const stride=Math.min(1,speed/12)*hero.body.stand;
+      camera.position.y+=.018*stride*Math.cos(hero.body.stride*2)-.088*hero.motion.land;
+      camera.position.addScaledVector(f,.025*hero.motion.attack-.048*hero.motion.sz);
+    }
     camTarget.copy(camera.position).add(f);
     fightView?.aimPoint(st,f,camTarget);
     camera.lookAt(camTarget);
@@ -3810,8 +3860,11 @@ function frame(now) {
     poseHero(dt,speed,blend,nowS(),hero,punchAnim,pose);
     if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
+    if(camMode==='pov' && !arms)arms=viewArms(scene,hero);
+    arms?.(camMode==='pov',camera,dt,pose,speed);
     if(skyUpdate)climate=skyUpdate(Math.min(.25,rawMs*.001),qual.level,camera.position.y<WATER_Y && CITY.water,playing(),Sfx);
-    navigatorMap.update();
+    if(st)drawDistrict?.(st.game);
+    navigatorMap.update(BLOCK?st:null);
     showPerimeter(pRender,frameVelocity,player.yaw);
     decorations?.update(now*.001);
     streetDetails?.update(camera,dt,qual.level);

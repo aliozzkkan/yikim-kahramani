@@ -1,7 +1,7 @@
-import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=159';
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=160';
 import { resource } from './resources.js';
-import { HEROES, heroById } from './roster.js?v=159';
-import {zones,areaLabel} from './flight-zone.js?v=159';
+import { HEROES, heroById } from './roster.js?v=160';
+import {zones,areaLabel} from './flight-zone.js?v=160';
 import { mapFromUrl } from './terrain.js?v=7';
 
 const $ = id => document.getElementById(id);
@@ -13,6 +13,7 @@ const maps = {
 };
 const modes = {
   hikaye:['Kırılma Hattı','Hikâye · Üç şehri karanlıktan kurtar. Bölüm sonu rakiplerini yen, kahramanını güçlendir.'],
+  mahalle: ['Mahalle arenası', 'Kül Meydanı · Birinci şahıs. Yedi bot birbirine ve sana karşı. Çember daralırken son ayakta kalan ol.'],
   arena: ['Arena', 'Bire bir düello için rakibini seç veya üç dalgada altı kahramanı yen.'],
   cok: ['Çok oyunculu', 'Şehirde en fazla 10 oyuncuyla savaş. Lois’i ilk kurtaran 100, rakibini deviren 50 puan alır.'],
   gorev: ['Kurtarma görevi', 'Lois’i yardım çağrısının yönünden bul. Bulunduğu kat çökerse görev biter. Kulaklık önerilir.'],
@@ -21,6 +22,7 @@ const modes = {
 };
 const icons = {
   hikaye:'M3 7l9-5 9 5v6l-9 9-9-9zM6 9l6-3 6 3-6 8z',
+  mahalle:'M2 21V9h6V3h8v9h6v9zM11 7h2m-2 4h2M5 13h1m-1 4h1m12-1h1M11 21v-5h2v5',
   arena:'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6m-2 4 4 4M14 8l3-4 4-1-1 4-4 4M11 14l-5 5-2-2 5-5M3 14l7 7m-4-3-4 4',
   map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6 3V5',
   next:'M9 5l7 7-7 7', close:'M5 5l14 14M19 5 5 19',play:'M5 2l16 10L5 22z',
@@ -54,6 +56,7 @@ $('rival').onchange=()=>{sel.rival=$('rival').value;refreshMenu();};
 const profile=()=>readProgress(read(campaignKey),sel.hero);
 export function career(){return profile();}
 function selectChapter(){
+  if(sel.mode==='mahalle')sel.map='hollywood';
   const available=profile().open;
   if(sel.mode==='hikaye' && chapters.indexOf(chapterFor(sel.map))>=available)
     sel.map=chapters[available-1].map;
@@ -96,7 +99,7 @@ for (const [i,h] of HEROES.entries()) {
   $('portraits').append(b);
 }
 function pick(group,id) {
-  if(group==='map') sel.map=id; else {sel.mode=id; if(id==='hikaye')sel.map=chapters[profile().open-1].map;}
+  if(group==='map') sel.map=id; else {sel.mode=id;if(id==='mahalle')sel.map='hollywood'; if(id==='hikaye')sel.map=chapters[profile().open-1].map;}
   panel.close();refreshMenu();
 }
 const records=read('yikim.best');
@@ -160,9 +163,15 @@ export function refreshMenu(){
   }
   const badge=progress.badges & (1<<chapters.indexOf(chapter));
   $('mapTitle').textContent=story?(badge?'★ ':'')+chapter.title:maps[sel.map][0];$('mapSelect').style.setProperty('--map',city(sel.map));
+  $('mapSelect').disabled=sel.mode==='mahalle';
+  if(sel.mode==='mahalle'){
+    $('mapTitle').textContent='Kül Meydanı';
+    $('mapCaption').textContent='120 × 120 M  /  8 SAVAŞÇI';
+    $('mapSelect').style.setProperty('--map','url("'+resource('docs/kul-meydani.jpg')+'")');
+  }
   for (const el of document.querySelectorAll('.card')) el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map);
   for (const el of document.querySelectorAll('[data-d]')) el.classList.toggle('on',+el.dataset.d===sel.diff);
-  $('diffRow').hidden=!['gorev','arena','hikaye'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
+  $('diffRow').hidden=!['gorev','arena','hikaye','mahalle'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
   $('lobbyRow').hidden=sel.mode!=='cok';
   $('leave').hidden=!game;
   $('play').querySelector('strong').textContent=game ? applied===volatile()?'DEVAM ET':'YENİ OYUN':'OYNA';
@@ -176,7 +185,7 @@ let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js?v=159');
+    viewer ??= await import('./showcase.js?v=160');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
@@ -202,7 +211,7 @@ for (const b of document.querySelectorAll('[data-d]')) b.onclick=()=>{sel.diff=+
 let lobbyTimer;
 async function poll(){
   if(!panel.open||$('lobbyRow').hidden||$('maps').hidden) return;
-  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=159');
+  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=160');
   const result=await fetchLobbies();
   $('lobbyRow').textContent=result ? Object.keys(maps).map(id=>`${maps[id][0]} ${result[id]||0}/${MAX_USERS}`).join(' · ') : 'Lobi bilgisi alınamadı';
   clearTimeout(lobbyTimer);lobbyTimer=setTimeout(poll,5000);
@@ -263,7 +272,7 @@ async function listenToMove(id,mode){
   const ctx=openAudio(),request=previewRequest;
   if(!ctx)return;
   try{
-    const {effectsFor}=await import('./effect-library.js?v=159');
+    const {effectsFor}=await import('./effect-library.js?v=160');
     const samples=await effectsFor(ctx);
     if(request!==previewRequest || document.hidden || sel.hero!==id || !settings.volume)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -340,9 +349,9 @@ export async function play(usingPad=false){
   openAudio();
   if(game){game.resumeGame(usingPad);return;}
   loading=true;applied=volatile();
-  $('loading').hidden=false;$('loading').querySelector('h2').textContent=maps[sel.map][0];
+  $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=159');
+    game=await import('./game-mt.js?v=160');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

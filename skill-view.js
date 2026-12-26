@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {heroById} from './roster.js?v=159';
-import {heroLight} from './heroes/light.js?v=159';
+import {heroById} from './roster.js?v=160';
+import {heroLight} from './heroes/light.js?v=160';
 
 // Geçit, çekim alanı, kalkan ve mermi izleri aynı ışık tamponunu paylaşır.
 // Kaya ve havan çekirdekleri dönerek ilerleyen katı, örneklenmiş gövdelerdir.

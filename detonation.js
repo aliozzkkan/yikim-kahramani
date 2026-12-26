@@ -24,7 +24,8 @@ void main(){
   n.xy=roll*n.xy;
   float bulge=sin(dot(n,vec3(7.,2.,3.))+a)*cos(dot(n,vec3(1.,8.,5.))-a);
   float shell=step(3.5,info.z);
-  vec3 offset=n*(1.+bulge*mix(.114,.016,shell));
+  float boil=sin(dot(n,vec3(14.,5.,8.))-a*2.7)*cos(dot(n,vec3(2.,16.,11.))+a);
+  vec3 offset=n*(1.+bulge*mix(.158,.016,shell)+boil*.064*(1.-shell));
   offset.y*=info.w;
   vec4 wp=vec4(centerScale.xyz+offset*centerScale.w,1.);
   field=n+vec3(info.y*6.,-t*.65,0.);
@@ -57,7 +58,8 @@ void main(){
       float fine=texture2D(cloud,field.xy*1.73+field.z*.52+vec2(curl,f)*.51).r;
     #endif
     float density=1.22*(f-.5)+1.14*(curl-.5)+.85*(fine-.5);
-    float heat=clamp(1.08-t*1.46+density*1.25-edge*.41,0.,1.);
+    float core=smoothstep(.02,.8,face);
+    float heat=clamp(.94-t*1.51+density*1.19-edge*.62+core*.12,0.,1.);
     float ash=.04+.09*max(.0,field.y+.44)+.23*max(0.,density+.23);
     vec3 smoke=vec3(.73,.72,.74)*ash;
     vec3 flame=mix(vec3(.61,.018,.001),vec3(1.6,.28,.004),smoothstep(.06,.64,heat));
@@ -67,7 +69,10 @@ void main(){
     }
     col=mix(smoke,flame,smoothstep(.032,.38,heat));
     col=mix(col,vec3(2.12,1.31,.54),smoothstep(.81,1.,heat));
-    alpha=(1.-smoothstep(.51,.995,t))*smoothstep(.08,.63,face+density*.61)*.93;
+    float breakup=smoothstep(-.39,.12,density+face*.47-t*.41);
+    float rim=1.-smoothstep(.035,.11,abs(heat-.38));
+    col+=vec3(.62,.13,.008)*rim*(1.-t);
+    alpha=(1.-smoothstep(.51,.995,t))*smoothstep(.08,.73,face+density*.61)*breakup*.91;
   }
   gl_FragColor=vec4(col,alpha);
   #include <colorspace_fragment>
@@ -101,7 +106,7 @@ export function detonation(scene,camera,noise,software){
       b.rise=s*spec.rise*(.58+seed*.55);
       b.seed=i?seed:spec.heat===1?1:.12;
       b.kind=i?spec.heat:4;
-      b.size=s*(!i?12:i===1?3.4:1.33+seed*1.55);
+      b.size=s*(!i?12:i===1?2.94:1.13+seed*1.36);
       b.delay=i>1?seed*.104:0;
       b.stretch=i?.83+seed*.56:kind==='kinetic'?.61:1;
       b.life=b.duration=i?spec.duration*(.73+seed*.43):.47;

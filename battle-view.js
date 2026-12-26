@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=159';
-import {heroById} from './roster.js?v=159';
+import {chapterFor} from './campaign.js?v=160';
+import {heroById} from './roster.js?v=160';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -56,7 +56,7 @@ function mount(b,scene,chapter){
   return {h,tag,initial:true,lastHp:b.maxHp};
 }
 export function battleView(scene,camera,heroId,mode,map){
-  const duel=mode==='arena'||mode==='hikaye',chapter=chapterFor(map);
+  const duel=mode==='mahalle'||mode==='arena'||mode==='hikaye',chapter=chapterFor(map);
   const bots=new Map(), active=duel||mode==='cok';
   const roster=heroById(heroId), hp=el('hpValue'), life=el('health'), damage=el('damage'), msg=el('roundMsg');
   const [weapon,dash,slam,power,parry]=el('readout').children;
@@ -107,7 +107,7 @@ export function battleView(scene,camera,heroId,mode,map){
     write(hp,Math.ceil(P.hp)+' / '+P.maxHp);
     life.firstChild.style.transform=`scaleX(${P.hp/P.maxHp})`;
     damage.style.opacity=Math.max(P.hit*.82,P.hp<.22*P.maxHp?.32:0);
-    const hint= P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
+    const hint= G.outside?'Çemberin dışındasın · Meydana dön':G.phase===3 && mode==='mahalle'?'Son düello · Can azalıyor':P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
       G.waveT>0 ? `Sonraki dalga · ${Math.ceil(G.waveT)}` :
       P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : '';
     write(msg,hint || (P.counter>0?'Kontra · Şok dalgası hazır':P.parry>0?'Savunma':''));
@@ -137,7 +137,7 @@ export function battleView(scene,camera,heroId,mode,map){
       }
       actor.contact=b.contact;
       g.rotation.set(b.tilt,b.yaw,0,'YXZ');
-      if (b.hp<actor.lastHp){
+      if (b.hp<actor.lastHp && (mode!=='mahalle'||b.mine)){
         markUntil=now+.17;
         marker.classList.toggle('ko',b.hp<=0);
       }
@@ -152,6 +152,9 @@ export function battleView(scene,camera,heroId,mode,map){
       tag.hidden=b.hp<=0;
       if(tag.hidden)continue;
       const distance=camera.position.distanceTo(g.position);
+      if(mode==='mahalle' && b.incoming===null && distance>31 && !tag.classList.contains('locked')){
+        tag.hidden=true;continue;
+      }
       locate(tag,g.position,camera,distance);
       const soon=b.incoming!==null && b.incoming<=.36;
       alert ||= soon;
@@ -159,7 +162,7 @@ export function battleView(scene,camera,heroId,mode,map){
       tag.classList.toggle('imminent',soon);
       tag.style.setProperty('--windup',b.windup);
       write(tag.lastChild,b.attackType);
-      write(tag.firstChild,`${b.windup>.15?'! ':''}${b.boss?chapter.boss:heroById(b.hero).name} · ${Math.round(distance)} m`);
+      write(tag.firstChild,`${b.incoming!==null&&b.windup>.15?'! ':''}${b.boss?chapter.boss:heroById(b.hero).name} · ${Math.round(distance)} m`);
       tag.children[1].value=b.hp/b.maxHp;
     }
     const ready=alert&&!P.parryCd&&!unavailable;

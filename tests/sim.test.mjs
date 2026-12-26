@@ -17,6 +17,11 @@ if (isMainThread) {
       worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
     }));
   }
+  const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
+  for(const id of matchHeroes)
+    scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
+  scenario('Devrilen kat karşı bloğa çarpar ve uzaktaki binayı korur','mahalle',{impact:true});
+  for(const win of [false,true])scenario('Kül Meydanı · '+(win?'son kalan':'çember ve sıralama'),'mahalle',{win,hero:'esik'});
   for(const map of ['hollywood','istanbul','manhattan'])
     scenario('Hikâye rotası, muhafızlar ve bölüm sonu · '+map,'hikaye',{map,win:true});
   for(const [map,mode] of [['hollywood','cok'],['istanbul','serbest'],['manhattan','arena']])
@@ -70,6 +75,7 @@ if (isMainThread) {
   globalThis.setTimeout = fn => scheduled = fn;
   globalThis.clearTimeout = () => { scheduled = null; };
   const q = new URLSearchParams({ mod: mode, hero, harita: map, z: win ? '0' : '2', dr: mode === 'serbest' ? '1' : '0' });
+  if(workerData.fullMatch)q.set('z','1');
   if(workerData.rival){q.set('rakip',workerData.rival);q.set('dr','1');q.set('z','1');}
   await import('../sim.js?' + q);
   assert.equal(init.mode, mode);
@@ -101,7 +107,72 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.rival){
+  if(workerData.fullMatch){
+    let peak=0,broken=0;
+    for(let tick=0;tick<9600&&!state.game.end;tick++){
+      const p=state.player,dist=b=>Math.hypot(...b.pos.map((x,i)=>x-p.pos[i]));
+      const target=state.bots.filter(b=>b.hp>0).sort((a,b)=>dist(a)-dist(b))[0];
+      if(!target){await step();continue;}
+      const [dx,dy,dz]=target.pos.map((x,i)=>x-p.pos[i]);
+      const act=[];
+      if(!p.powerCd)act.push('power');
+      if(!p.moveCd && target.incoming!=null)act.push('dash');
+      if(tick%25===0 && dist(target)<5)act.push('punch');
+      await step({focus:target.id,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),heat:true},act);
+      peak=Math.max(peak,state.stats.chunks);broken=Math.max(broken,state.game.destroyed);
+      for(const b of state.bots)assert.ok(b.pos.every(Number.isFinite)&&Math.abs(b.pos[0])<=60&&Math.abs(b.pos[2])<=60&&b.pos[1]<=38);
+    }
+    assert.ok(state.game.end);
+    assert.equal(state.game.end.place,state.game.leftBots+1);
+    assert.equal(state.game.end.won,state.game.leftBots===0);
+    assert.ok(state.game.kills<=7-state.game.leftBots);
+    console.log('Tam maç',hero,Math.round(state.game.elapsed),'sn, sıra',state.game.end.place,'nakavt',state.game.kills,'en çok blok',peak,'yıkılan',broken);
+  }else if(workerData.impact){
+    await send({t:'eval',src:`
+      const [a,b,,far]=S.buildings;
+      for(const B of [a,b,far])S.ensureBuilt(B);
+      const e=a.byStory[2].filter(e=>e.state==='static');
+      const c=S.makeChunk(a,e);
+      c.body.setLinvel({x:0,y:0,z:-32},true);
+      c.body.setAngvel({x:.24,y:.04,z:0},true);
+      S.step(21);
+      return [b.touched,far.touched,b.elems.filter(e=>e.state!=='static').length,b.supportDirty];`});
+    assert.equal(probe[0],true);
+    assert.equal(probe[1],false);
+    assert.ok(probe[2]>0);
+    assert.equal(probe[3],true);
+  }else if(mode==='mahalle'){
+    const run=src=>send({t:'eval',src});
+    assert.equal(new Set([hero,...state.bots.map(b=>b.hero)]).size,8);
+    assert.equal(state.dr,null);
+    assert.equal(state.game.waves,1);
+    await run('return [S.buildings.length,S.residents.length,S.bots.filter(b=>b.target&&b.target!==S.player).length]');
+    assert.deepEqual(probe.slice(0,2),[20,0]);
+    assert.ok(probe[2]>=4,JSON.stringify(probe));
+    for(let i=0;i<360;i++)await step();
+    assert.ok(state.bots.some(b=>b.hp<b.maxHp));
+    assert.equal(state.game.kills,0);
+    await run('const [a,b]=S.bots;S.hurt(a,b,500); return [b.ko,S.arena.kills]');
+    assert.deepEqual(probe,[1,0]);
+    await run('S.player.pos.set(70,50,72);S.player.vel.set(100,100,100);S.game.elapsed=56;');
+    await step();
+    const [x,y,z]=state.player.pos;
+    assert.ok(x<=60 && y<=38 && z<=60);
+    assert.ok(state.game.outside);
+    if(win){
+      await run('for(const b of S.bots) S.hurt(b,null,500);');
+      await step();
+      assert.ok(state.game.end.won);
+      assert.equal(state.game.end.place,1);
+      assert.ok(state.game.kills>0 && state.game.kills<=6);
+    }else{
+      const place=state.game.leftBots+1;
+      await run('S.player.hp=.01;S.player.invuln=0;S.game.elapsed=76;');
+      await step();
+      assert.equal(state.game.end.place,place);
+      assert.equal(state.game.end.won,false);
+    }
+  }else if(workerData.rival){
     assert.equal(state.game.waves,1);
     assert.equal(state.bots[0].hero,workerData.rival);
     assert.equal(state.bots[0].maxHp,HEROES.find(h=>h.id===workerData.rival).hp);

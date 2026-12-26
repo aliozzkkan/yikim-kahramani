@@ -2,7 +2,7 @@
 // collider'ların yüklenmesini veya sonraki world.step() çağrısını bekleme.
 import * as THREE from './vendor/three.module.min.js';
 import RAPIER from './vendor/rapier.es.js';
-import {heroDimensions, makeCapsule, setHeroCapsule} from './hero-hitbox.js?v=159';
+import {heroDimensions, makeCapsule, setHeroCapsule} from './hero-hitbox.js?v=160';
 
 // İleri hız sıfırı geçerken işaret değiştiren bir açı karakteri ters
 // çevirebilir. Yana ve geriye süzülüşü düşey eksene yakın tut.

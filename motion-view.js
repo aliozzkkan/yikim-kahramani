@@ -2,7 +2,7 @@
 // Bu katman simülasyona konum yazmaz. Bir açıklıktan gerçek geçiş veya
 // savrulma, enkaz güncellemesiyle aynı fizik karesinde görüntüye gelir.
 import * as THREE from './vendor/three.module.min.js';
-import { makeCapsule, setHeroCapsule } from './hero-hitbox.js?v=159';
+import { makeCapsule, setHeroCapsule } from './hero-hitbox.js?v=160';
 import { bridgeApproaches } from './terrain.js?v=6';
 
 const cell = v => Math.floor(v / 32);
