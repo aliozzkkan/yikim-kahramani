@@ -63,8 +63,19 @@ export function viewArms(scene,hero){
       const straight=Math.max(punch,cast,p.pound?1:0,m.fly*(i?.84:.25));
       const sweep=(p.strike==='uppercut'?punch:0);
       const pump=side*move*Math.cos(phase);
+      // Blender'daki omuz ve dirsek hareketini nişangâhı açık bırakacak
+      // şekilde kamera uzayına yansıt. Araç taşıma ve karşı hamle öncelikli.
+      const pose=heavy?hero.titanPose:null;
+      const weight=(pose?.weight||0)*(1-guard)*(1-drop)*(1-carry);
+      const upper=weight&&pose.joints['arm'+side],fore=weight&&pose.joints['elbow'+side];
+      const lift=upper?Math.min(1,Math.max(0,upper.x*.48))*weight:0;
+      const roll=fore?Math.sin(fore.x-.74)*weight:0;
+      const ram=pose?.name==='Ram'?Math.max(0,roll):0;
+      const castStone=pose?.name==='Cast'?lift:0;
+      const fault=pose?.name==='Fault'?pose.bend*weight:0;
       const grip=carry>.04||release>0?.11+.12*carry:staff&&i?1:Math.max(punch,.79-.78*cast-.16*guard-.35*drop);
-      curl[i]+=(grip-curl[i])*(1-Math.exp(-dt*35));
+      const close=Math.max(grip,fault,.84*ram);
+      curl[i]+=(close-curl[i])*(1-Math.exp(-dt*35));
       const fingers=h.body.limbs[i];
       for(let j=0;j<4;j++){
         const f=Math.min(1,curl[i]+j*.036);
@@ -72,8 +83,8 @@ export function viewArms(scene,hero){
         a.rotation.set((1-f)*(1.5-j)*.16,0,-side*(.09+1.16*f));
         b.rotation.z=-side*(.15+1.45*f);c.rotation.z=-side*(.1+.97*f);
       }
-      fingers.thumb.rotation.set(.62-grip*.51,side*.44,-side*(.5+.33*grip));
-      fingers.tip.rotation.set(-grip*.95,0,-side*(.14+grip*.78));
+      fingers.thumb.rotation.set(.62-close*.51,side*.44,-side*(.5+.33*close));
+      fingers.tip.rotation.set(-close*.95,0,-side*(.14+close*.78));
       // Bileğin hedefinden geriye doğru dirseği kur. Yumrukta uzayan ön
       // kol aynı uzunlukta kalır, geri çekilmede omuz ters yöne döner.
       const x=(i?.257:.235)+.03*load-.16*straight-.09*guard+.024*pump+.025*drop;
@@ -89,7 +100,12 @@ export function viewArms(scene,hero){
       }
       if(h.id==='vega'&&m.cast)point.x-=side*.18*m.cast;
       if(mage)point.y+=side*.053*m.cast*Math.sin(phase*3);
-      if(heavy)point.y+=.16*m.shot*Math.max(0,((p.shotT||0)-.13)/.17);
+      if(heavy){
+        const up=.16*m.shot*Math.max(0,((p.shotT||0)-.13)/.17);
+        point.x+=side*(.044*castStone+.106*fault-.061*ram+.023*roll)*ratio*zoom;
+        point.y+=(up+.042*lift-.155*fault+(i?.115:-.044)*ram-.025*roll)*zoom;
+        point.z+=.036*roll-.071*castStone-.045*fault;
+      }
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
@@ -102,6 +118,11 @@ export function viewArms(scene,hero){
       elbow.quaternion.setFromUnitVectors(axis,aim);
       elbow.rotateY(side*(.61+.92*punch-.45*cast+.35*guard));
       hand.rotation.set(-.16+.31*cast+.09*m.recoil,side*(.14+.39*guard),side*(.08+.18*load));
+      if(heavy&&weight){
+        elbow.rotateZ(side*(ram*.57+roll*.15));
+        hand.rotation.x+=.34*castStone-.23*fault-.14*roll;
+        hand.rotation.z+=side*(.32*ram+.27*lift);
+      }
       if(staff && i)hand.rotation.x+=.4;
       if(i)hand.rotation.x+=fire*.18;
       hand.rotation.x+=(.53-hand.rotation.x)*carry;

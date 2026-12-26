@@ -124,7 +124,7 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   h.root.position.x+=.036*shift+.04*a.side*planted;
   waist.rotation.z-=.039*shift;
   waist.rotation.y+=.09*shift*a.forward;
-  const bend=clamp(.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
+  const bend=clamp((h.titanPose?.weight?h.titanPose.bend:0)+.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
   // İki parçalı bacağın hedefe ulaşması için kosinüs teoremi.
   const dy=.825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
   h.root.position.y+=planted*(standingY-(.825-dy)*h.root.scale.y-h.root.position.y);

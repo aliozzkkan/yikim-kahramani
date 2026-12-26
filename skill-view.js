@@ -1,13 +1,13 @@
 import * as T from './vendor/three.module.min.js';
-import {instancedSkill,singularities,powerSurfaces} from './skill-models.js?v=161';
-import {heroById,skillRules} from './roster.js?v=161';
-import {heroLight} from './heroes/light.js?v=161';
+import {instancedSkill,singularities,powerSurfaces} from './skill-models.js?v=162';
+import {heroById,skillRules} from './roster.js?v=162';
+import {heroLight} from './heroes/light.js?v=162';
 
 // Geçit, çekim alanı, kalkan ve mermi izleri aynı ışık tamponunu paylaşır.
 // Kaya ve havan çekirdekleri dönerek ilerleyen katı, örneklenmiş gövdelerdir.
 export function skillView(scene,low){
   const light=heroLight(scene,low?1700:3400);
-  const basalt=instancedSkill(scene,'assets/boulder.glb?v=161',80),core=singularities(scene),surfaces=powerSurfaces(scene);
+  const basalt=instancedSkill(scene,'assets/boulder.glb?v=162',80),core=singularities(scene),surfaces=powerSurfaces(scene);
   const solid=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
     new T.MeshStandardMaterial({roughness:.75,flatShading:true}),80);
   solid.count=0;solid.frustumCulled=false;solid.visible=false;scene.add(solid);

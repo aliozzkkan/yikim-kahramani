@@ -1,10 +1,11 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=161';
-import {styles} from './heroes/index.js?v=161';
-import {makeMotion} from './heroes/motion.js?v=161';
-import { heroById, HEROES } from './roster.js?v=161';
+import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=162';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=162';
+import {styles} from './heroes/index.js?v=162';
+import {makeMotion} from './heroes/motion.js?v=162';
+import { heroById, HEROES } from './roster.js?v=162';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -76,6 +77,7 @@ function surfaceMaterial() {
     program.fragmentShader = varyings+'uniform sampler2D armorDetail; uniform float wear,visorGlow;\n' + program.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float rock = step(surface.z, -.1);
+        float basalt = step(surface.z,-1.5);
         vec3 tile = restPos * mix(3.8,1.4,rock);
         vec3 w = pow(abs(restNormal),vec3(5.));
         w /= max(.0001, dot(w,vec3(1.)));
@@ -94,7 +96,7 @@ function surfaceMaterial() {
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= surface.y;')
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
-        float bump = mix(.00042*grain,.008*chips,rock);
+        float bump = mix(.00042*grain,mix(.008,.0038,basalt)*chips,rock);
         vec3 bitan = cross(dy,normal), tanDir = cross(normal,dx);
         float det = dot(dx,bitan);
         normal = normalize(normal - (dFdx(bump)*bitan+dFdy(bump)*tanDir)*sign(det)/max(abs(det),.0000001));
@@ -116,7 +118,8 @@ function surfaceMaterial() {
         float sheen=pow(rim,3.)*(.4+.6*max(0.,grain+.5));
         totalEmissiveRadiance+=reflected*surface.y*(.14+.47*sheen)*(1.-.5*roughnessFactor);
         totalEmissiveRadiance+=diffuseColor.rgb*sheen*.45*(1.-surface.y);
-        totalEmissiveRadiance+=rock*vec3(4.6,.49,.013)*smoothstep(.09,.65,detail.b)*(.48+.52*visorGlow);
+        float fissure=smoothstep(.09+.27*basalt,.65+.15*basalt,detail.b);
+        totalEmissiveRadiance+=rock*vec3(4.6,.49,.013)*fissure*(.48+.52*visorGlow)*mix(1.,.17+.24*wear,basalt);
       `);
   };
   return mat;
@@ -715,12 +718,20 @@ function buildHero(def, lite) {
   const [base,shell,trim,light]=colors;
   for(const side of sides)styles[id].build(m,joints,side,{base,shell,trim,light});
   if(id==='solar'||id==='volta') cape(m,torso,id==='volta');
-  const built = {geometry:m.build(), bones:m.bones};
+  const skin=id==='titan'?titanSkin(m.bones):null;
+  const built = {geometry:skin??m.build(), bones:m.bones};
   cache.set(key,built);
   return built;
 }
 
 // Botlar sahneye katılmadan önce hafif modelleri boş karelere yay.
+export async function prepareTitan(bytes){
+  const loaded=await loadTitan(bytes);
+  if(loaded){
+    for(const key of ['titan','titan-low'])if(!cache.get(key)?.geometry.name)cache.delete(key);
+  }
+  return loaded;
+}
 export function prepareFighters() {
   let i=0;
   const idle=globalThis.requestIdleCallback || ((fn)=>setTimeout(fn,40));
@@ -830,7 +841,16 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const rotate=(obj,x,y,z)=>{
     const r=obj.rotation,d=h.motion.channels[obj.name];
     if(d){x+=d[0];y+=d[1];z+=d[2];}
-    r.x+=(x-r.x)*k; r.y+=(y-r.y)*k; r.z+=(z-r.z)*k;
+    const pose=h.titanPose,target=pose?.joints[obj.name];
+    if(target&&pose.weight){
+      const mix=pose.weight;
+      // Euler sarmalında en kısa yayı kullan.
+      x+=Math.atan2(Math.sin(target.x-x),Math.cos(target.x-x))*mix;
+      y+=Math.atan2(Math.sin(target.y-y),Math.cos(target.y-y))*mix;
+      z+=Math.atan2(Math.sin(target.z-z),Math.cos(target.z-z))*mix;
+    }
+    const response=target&&pose.weight?Math.max(k,1-Math.exp(-dt*31)):k;
+    r.x+=(x-r.x)*response; r.y+=(y-r.y)*response; r.z+=(z-r.z)*response;
   };
   // Darbe açısı sönümlenirken takla en yakın tam dönüşe bağlanır.
   if (launched) {
@@ -843,6 +863,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   }
   const limp=launched||state.caught?1:Math.max(hit*.68,stun*.61);
   h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
+  if(heavy)sampleTitan(h,state,t,phase,limp,kick,dt);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
   for(const joint of h.kit)rotate(joint,0,0,0);
   if(h.byName.rotor)h.byName.rotor.rotation.y+=dt*h.motion.shot*22;

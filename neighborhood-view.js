@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {shops} from './neighborhood.js?v=161';
-import {heroById} from './roster.js?v=161';
+import {shops,addresses} from './neighborhood.js?v=162';
+import {heroById} from './roster.js?v=162';
 
 // Tek atlas, tek malzeme. Satır indisi örnek renginin kırmızı kanalında.
 // Panel ile aynı blok matrisini aldığı için tabela da döşemeyle devrilir.
@@ -9,14 +9,16 @@ export function signMaterial(){
   canvas.width=512;canvas.height=shops.length*96;
   shops.forEach((title,i)=>{
     const y=i*96;
-    c.fillStyle=['#112f32','#933123','#2b2347','#0f2639','#713f1d'][i%5];
+    c.fillStyle='#'+addresses[i][3].toString(16).padStart(6,'0');
     c.fillRect(0,y,512,96);
     c.fillStyle=['#ffd592','#fff4da','#ffc0aa','#8dfaff'][i%4];
     for(const v of [8,86]) c.fillRect(9,y+v,494,2);
     c.textBaseline='middle';c.textAlign='center';
     c.font=i%2?'bold 54px sans-serif':'bold 56px serif';
     c.shadowBlur=8;c.shadowColor=c.fillStyle;
-    c.fillText(title.split('').join(' '),256,y+51,380);
+    c.fillText(title.split('').join(' '),256,y+40,375);
+    c.font='bold 17px sans-serif';
+    c.fillText(addresses[i][0].split('').join(' '),256,y+73,300);
     for(const x of [26,486])for(let v=24;v<80;v+=16){
       c.beginPath();c.arc(x,y+v,3,0,Math.PI*2);c.fill();
     }

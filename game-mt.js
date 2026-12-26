@@ -3,9 +3,9 @@
 // Fizik ve oyun mantığı sim.js (Web Worker) içinde ayrı iş parçacığında çalışır.
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
-import {carPose} from './carry.js?v=161';
+import {carPose} from './carry.js?v=162';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=161';
+import {cinemaPass} from './cinema.js?v=162';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -16,15 +16,16 @@ import { createGameWorker, resource } from './resources.js';
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
-import {neighborhood,districtZone} from './neighborhood.js?v=161';
+import {neighborhood,districtZone} from './neighborhood.js?v=162';
 const BLOCK=sel.mode==='mahalle';
 const MAP = BLOCK?'hollywood':mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=161';
-import { encounters } from './encounter-view.js?v=161';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=161';
+import { chapterFor,chapters } from './campaign.js?v=162';
+import { encounters } from './encounter-view.js?v=162';
+import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=162';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=BLOCK||MODE==='arena'||STORY;
+const titanReady=(DUEL||MODE==='cok'||HERO_ID==='titan')?prepareTitan():null;
 const VSTYLE = settings.vstyle;
 let loaded, failed, simReady=false;
 export const ready = new Promise((resolve,reject) => {loaded = resolve; failed = reject;});
@@ -35,9 +36,9 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=161';
+import {skyCycle} from './sky-cycle.js?v=162';
 const DUSK = !TOON && settings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=161') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=162') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -432,7 +433,7 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
-import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=161';
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=162';
 const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
 if (urban) urban.finishPanels(STATIC_MAT,MAP);
@@ -457,12 +458,12 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=161';
-import { expandCity } from './districts.js?v=161';
-import { parkTypes } from './park-props.js?v=161';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=161';
-import { zones, confine, fieldSize } from './flight-zone.js?v=161';
-import { perimeterView } from './perimeter-view.js?v=161';
+import { setupCityMap } from './city-map.js?v=162';
+import { expandCity } from './districts.js?v=162';
+import { parkTypes } from './park-props.js?v=162';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=162';
+import { zones, confine, fieldSize } from './flight-zone.js?v=162';
+import { perimeterView } from './perimeter-view.js?v=162';
 const zone=BLOCK?districtZone:zones[MAP];
 const showPerimeter=perimeterView(scene,zone);
 const mapDialog = document.getElementById('cityMap');
@@ -1266,11 +1267,12 @@ function buildGround() {
 
 }
 
-import { makeHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
-import {heroLight} from './heroes/light.js?v=161';
-import {skillView} from './skill-view.js?v=161';
+import { makeHero, prepareTitan, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
+import {heroLight} from './heroes/light.js?v=162';
+import {skillView} from './skill-view.js?v=162';
 const skills=skillView(scene,software);
 const signature=heroLight(scene,software?360:720);
+await titanReady;
 const hero = makeHero(HERO_ID, {lite:initialTier===3});
 if (DUEL || MODE === 'cok') prepareFighters();
 scene.add(hero.group);
@@ -1369,20 +1371,23 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software);
-import { roadLights } from './street-light.js?v=161';
-import { fractures } from './fracture-fx.js?v=161';
+import { roadLights } from './street-light.js?v=162';
+import { fractures } from './fracture-fx.js?v=162';
 const illuminate=urban && roadLights(scene,camera);
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software);
+import {masonry} from './rubble.js?v=162';
 const dusts=impacts.slots,spawnDust=impacts.dust;
+const masonryFX=BLOCK?masonry(scene,camera,TERR,software,spawnDust):null;
 function updateDust(dt) {
   impacts.step(dt,qual.level);
   debris.step(dt,qual.level);
+  masonryFX?.step(dt,qual.level);
   sparks.step(dt,qual.level);
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=161';
+import { makeTracers } from './ordnance.js?v=162';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1944,7 +1949,7 @@ const QUALITY = [
 ];
 if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=105;q.fog=[54,315];});
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=161';
+import {frameBudget} from './frame-budget.js?v=162';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2951,6 +2956,12 @@ function playEffects(m){
     }
     else if (f[0] === 'ring') spawnRing(new THREE.Vector3(f[1], f[2], f[3]));
     else if (f[0] === 'sonic') spawnSonic(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]));
+    else if(f[0]==='shear'){
+      const [,x,y,z,force]=f;
+      spawnDust(x,y,z,1.4+force*.93);
+      debris.impact(x,y,z,2.2,Math.min(1.4,force));
+    }
+    else if(f[0]==='spall')masonryFX?.scatter(f[1],f[2],f[3],f[4],f[5],f[6],f[7]);
     else if(f[0]==='strain'){
       const [,x,y,z,force]=f;
       spawnDust(x,y+.84,z,1.3+force*.45);
@@ -3235,7 +3246,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster, heroById } from './roster.js?v=161';
+import { HEROES as mpRoster, heroById } from './roster.js?v=162';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3351,7 +3362,7 @@ async function startMultiplayer() {
   if (net || mp.starting) return;
   mp.starting = true;
   boardEl.hidden = false; boardEl.textContent = 'ÇOK OYUNCULU · Bağlanıyor…';
-  const { createNet, MotionBuffer } = await import('./net.js?v=161');
+  const { createNet, MotionBuffer } = await import('./net.js?v=162');
   mp.MotionBuffer = MotionBuffer;
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   mp.hero = Math.max(0, mpRoster.findIndex((h) => h.id === HERO_ID));
@@ -3686,7 +3697,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=161';
+import { battleView } from './battle-view.js?v=162';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
 const hud = document.getElementById('hud');
@@ -3780,7 +3791,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: { dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=161';
+import {viewArms} from './first-person.js?v=162';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -3978,7 +3989,7 @@ initialMessages.length = 0;
 requestAnimationFrame(frame);
 
 window.__game = {
-  prof, battle, hero, signature, skills, impacts, cinema, software, debris, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
+  prof, battle, hero, signature, skills, impacts, cinema, software, debris, masonryFX, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
   fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')

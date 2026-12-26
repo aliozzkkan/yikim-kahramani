@@ -20,6 +20,7 @@ if (isMainThread) {
   const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
     scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
+  scenario('Kül Meydanı · taşıyıcı kaybı katları sırayla koparır','mahalle',{partial:true,hero:'titan'});
   scenario('Devrilen kat karşı bloğa çarpar ve uzaktaki binayı korur','mahalle',{impact:true});
   for(const win of [false,true])scenario('Kül Meydanı · '+(win?'son kalan':'çember ve sıralama'),'mahalle',{win,hero:'esik'});
   for(const map of ['hollywood','istanbul','manhattan'])
@@ -127,6 +128,29 @@ if (isMainThread) {
     assert.equal(state.game.end.won,state.game.leftBots===0);
     assert.ok(state.game.kills<=7-state.game.leftBots);
     console.log('Tam maç',hero,Math.round(state.game.elapsed),'sn, sıra',state.game.end.place,'nakavt',state.game.kills,'en çok blok',peak,'yıkılan',broken);
+  }else if(workerData.partial){
+    await send({t:'eval',src:`
+      const a=S.buildings[0];S.ensureBuilt(a);
+      const parts=a.elems.filter(e=>e.type==='col'&&e.story===0);
+      for(const e of parts)S.breakElem(e,null,0,'stress');
+      S.updateSupport(a);
+      const count=()=>a.elems.filter(e=>e.state==='static').length;
+      const start=count(),waves=S.failing.get(a)?.queue.length;
+      S.step(6);const hold=count();
+      S.step(14);const during=count(),bodies=[...S.chunks].filter(c=>c.body&&c.B===a);
+      const levels=bodies.map(c=>c.st.size);
+      S.step(60);const end=count();
+      S.step(260);
+      return {start,hold,during,end,waves,levels,pending:S.failing.has(a),
+        remaining:[...S.chunks].filter(c=>c.B===a).length};
+    `});
+    assert.ok(probe.waves>=5,JSON.stringify(probe));
+    assert.equal(probe.hold,probe.start);
+    assert.ok(probe.during>0&&probe.during<probe.start,JSON.stringify(probe));
+    assert.ok(probe.levels.length>0&&probe.levels.every(n=>n===1));
+    assert.equal(probe.end,0);
+    assert.equal(probe.pending,false);
+    assert.equal(probe.remaining,0);
   }else if(workerData.impact){
     await send({t:'eval',src:`
       const [a,b,,far]=S.buildings;

@@ -31,3 +31,40 @@ export const circle={start:15,final:75};
 export function safeRadius(seconds){
   return Math.max(5,86-Math.max(0,seconds-circle.start)*1.8);
 }
+
+// Kimlikler dükkân ve cephe atlasında ortak. Son iki alan çatı biçimi ve
+// çatı katının caddeden kaç kat önce geri çekileceğini belirler.
+export const addresses=[
+  ['FIRIN','arcade',0xe6bb83,0x8d3421,'tile',0],
+  ['ATÖLYE','mill',0xb16c52,0x194942,'terrace',2],
+  ['KİTAPEVİ','shutter',0xa1b3a5,0x254742,'tile',0],
+  ['OTEL','ribs',0xe2d8c7,0x755132,'crown',1],
+  ['ECZANE','ribs',0xc7cfc6,0x842529,'crown',1],
+  ['ÇİÇEKÇİ','shutter',0xd6a392,0x546b46,'tile',0],
+  ['BALIKÇI','arcade',0xe4d9b7,0x154b63,'terrace',1],
+  ['BASKI','mill',0x954532,0x293a46,'flat',0],
+  ['FOTOĞRAF','bay',0x9da9b0,0x244759,'terrace',2],
+  ['KAHVE','arcade',0xd9b786,0x3c5141,'tile',0],
+  ['BERBER','mill',0xa96a46,0x682431,'flat',0],
+  ['TERZİ','bay',0xcda887,0x71352b,'tile',0],
+  ['PASTANE','shutter',0xf2d8b2,0x35665e,'tile',0],
+  ['PLAK','mill',0x74362f,0x26313a,'terrace',2],
+  ['TASARIM','ribs',0xc0ac93,0x414053,'flat',0],
+  ['BİSİKLET','bay',0xd89566,0x31516c,'terrace',1],
+  ['SİNEMASI','cinema',0xe8c999,0x84202a,'crown',2],
+  ['ANTİKA','arcade',0xb49571,0x66402d,'tile',0],
+  ['SAAT','bay',0xb7bfb9,0x425044,'terrace',1],
+  ['SAHNE','cinema',0xbd7e64,0x253848,'crown',1]
+];
+export function districtPlan(b,id){
+  const [,style,wall,accent,top,setback]=addresses[id];
+  const foot=Array.from({length:b.ny},(_,floor)=>{
+    const n=floor>=b.ny-setback?1:0;
+    const back=top==='crown'&&floor===b.ny-1?1:0;
+    const alongX=Math.abs(Math.sin(b.front))>.5;
+    const positive=(alongX?Math.sin(b.front):Math.cos(b.front))>0;
+    const lo=positive?back:n,hi=positive?n:back;
+    return alongX?[lo,b.nx-hi,back,b.nz-back]:[back,b.nx-back,lo,b.nz-hi];
+  });
+  return {style,wall,accent,top,foot};
+}

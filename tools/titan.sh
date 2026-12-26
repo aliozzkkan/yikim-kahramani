@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+node tools/titan-rig.mjs > "$work/rig.json"
+blender -b --factory-startup --python-exit-code 1 -P tools/titan.py -- "$work" "${1:-}"
+tools/node_modules/.bin/gltfpack -i "$work/titan.glb" -o assets/titan.glb -kn -km -noq -c -af 30

@@ -51,17 +51,23 @@ void main(){
     alpha=line*(.37+.7*f)*(1.-t)*(1.-t)*smoothstep(.05,.14,t);
     col=mix(vec3(.52,.73,.86),vec3(1.2,.88,.52),info.y);
   }else{
-    float curl=texture2D(cloud,field.xz*.56+field.y*.3+vec2(f*.32,t*.12)).r;
+    // Sıcak gaz ortada yükselirken dış kenarlarda kıvrılır.
+    vec2 flow=field.xz*.56+field.y*.3+vec2(f*.32,t*.12);
+    float curl=texture2D(cloud,flow).r;
     #ifdef SIMPLE_FIRE
       float fine=.5*(curl+f);
     #else
-      float fine=texture2D(cloud,field.xy*1.73+field.z*.52+vec2(curl,f)*.51).r;
+      vec2 eddy=vec2(curl-.5,.5-f);
+      float fine=texture2D(cloud,field.xy*1.73+field.z*.52+eddy*(.48+t*.96)-vec2(.24,.38)*t).r;
+      curl=mix(curl,texture2D(cloud,flow*1.6+eddy.yx*.64).r,.32);
     #endif
     float density=1.22*(f-.5)+1.14*(curl-.5)+.85*(fine-.5);
     float core=smoothstep(.02,.8,face);
     float heat=clamp(.94-t*1.51+density*1.19-edge*.62+core*.12,0.,1.);
     float ash=.04+.09*max(.0,field.y+.44)+.23*max(0.,density+.23);
-    vec3 smoke=vec3(.73,.72,.74)*ash;
+    float light=clamp(.6+.48*field.y+(fine-curl)*1.1,.13,1.);
+    vec3 smoke=mix(vec3(.26,.23,.21),vec3(.96,.93,.89),light)*ash;
+    smoke+=vec3(.27,.049,.007)*core*(1.-smoothstep(.22,.87,t));
     vec3 flame=mix(vec3(.61,.018,.001),vec3(1.6,.28,.004),smoothstep(.06,.64,heat));
     if(info.z>1.5){
       vec3 ion=info.z>2.5?vec3(.044,.36,1.):vec3(.035,.92,.71);
@@ -98,9 +104,12 @@ export function detonation(scene,camera,noise,software){
     const d=camera.position.distanceToSquared(p);
     if(d>250**2)return;
     const count=d>120**2?Math.min(1,spec.count):Math.ceil(spec.count*[1,.85,.62,.33][tier]);
+    const yaw=Math.random()*2*Math.PI;
     for(let i=0;i<=count && budget>0;i++){
       const b=list[cursor++%cap];budget--;
-      const a=i*2.39996,seed=Math.random(),r=i>1?s*(1.7+seed*2.2):0;
+      // İkinci tutuşma, aynı parçacık bütçesinden ayrılan alev dilleri.
+      b.jet=i>1&&i%3===0&&spec.heat===1;
+      const a=yaw+i*2.39996,seed=Math.random(),r=i>1?s*(1.7+seed*2.2)*(b.jet?1.82:1):0;
       b.x=p.x;b.y=p.y;b.z=p.z;
       b.dx=Math.cos(a)*r;b.dz=Math.sin(a)*r;
       b.rise=s*spec.rise*(.58+seed*.55);
@@ -110,6 +119,12 @@ export function detonation(scene,camera,noise,software){
       b.delay=i>1?seed*.104:0;
       b.stretch=i?.83+seed*.56:kind==='kinetic'?.61:1;
       b.life=b.duration=i?spec.duration*(.73+seed*.43):.47;
+      if(b.jet){
+        b.stretch=1.6+seed;
+        b.delay=.088+seed*.116;
+        b.size*=.56;
+        b.life=b.duration*=.66;
+      }
     }
   }
   function update(dt,tier){
@@ -124,7 +139,7 @@ export function detonation(scene,camera,noise,software){
       const shell=b.kind===4,u=1-(1-t)**3;
       b.radius=b.size*(shell?.09+.91*u:.26+.85*u);
       b.px=b.x+b.dx*u;
-      b.py=b.y+(shell?.1:b.rise*t);
+      b.py=b.y+(shell?.1:b.jet?b.rise*t*(2.12-1.37*t):b.rise*t);
       b.pz=b.z+b.dz*u;
       const c=camera.position;
       b.distance=(c.x-b.px)**2+(c.y-b.py)**2+(c.z-b.pz)**2;
@@ -136,7 +151,7 @@ export function detonation(scene,camera,noise,software){
     let n=0;
     for(const b of visible){
       position.setXYZW(n,b.px,b.py,b.pz,b.radius);
-      phase.setXYZW(n++,b.t,b.seed,b.kind,b.stretch);
+      phase.setXYZW(n++,b.t,b.seed,b.kind,b.jet?b.stretch*(1-.55*b.t):b.stretch);
     }
     mesh.visible=n!==0;geo.instanceCount=n;
     if(n)for(const a of [position,phase]){

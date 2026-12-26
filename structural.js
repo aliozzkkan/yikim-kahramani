@@ -190,3 +190,35 @@ export function sweptMember(e,previous,current,boxes){
   }
   return false;
 }
+
+// Desteksiz bir kanadı döşeme derzlerinden böl. En yakın kolonun
+// kaybından uzağa ve yukarı doğru ilerleyen kopma cephesini sırala.
+export function fractureStages(parts,origin,building){
+  const {cx,cz}=building;
+  const splitX=Math.abs(origin.x-cx)>=Math.abs(origin.z-cz);
+  const sections=new Map();
+  let base=Infinity;
+  for(const e of parts)base=Math.min(base,e.story);
+  for(const e of parts){
+    const side=(splitX?e.pos.x-cx:e.pos.z-cz)>0?1:0;
+    const key=(e.story-base)*2+side;
+    let section=sections.get(key);
+    if(!section)sections.set(key,section={list:[],p:new Vector3(),mass:0,level:e.story-base});
+    const m=Math.max(.005,massOf(e));
+    section.list.push(e);
+    section.p.addScaledVector(e.pos,m);
+    section.mass+=m;
+  }
+  const stages=[...sections.values()];
+  for(const stage of stages){
+    const p=stage.p.divideScalar(stage.mass);
+    stage.delay=.094+.18*stage.level+.014*Math.hypot(p.x-origin.x,p.z-origin.z);
+  }
+  stages.sort((a,b)=>a.delay-b.delay);
+  let last=0;
+  for(const stage of stages){
+    stage.delay=Math.max(last+.078,stage.delay);
+    last=stage.delay;
+  }
+  return stages;
+}

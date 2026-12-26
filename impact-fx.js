@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {blasts,detonation} from './detonation.js?v=161';
+import {blasts,detonation} from './detonation.js?v=162';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -158,7 +158,19 @@ export function impactFX(scene, camera, terrain, software) {
       puff(0,x,y,z,Math.cos(a)*14,12+Math.random()*19,Math.sin(a)*14,3*s,2.65,.74);
     }
     // Havadaki patlama yerde enkaz tozu üretmesin.
-    if(y-terrain.terrainH(x,z)<6*s && kind!=='marine')dust(x,y,z,4*s);
+    const floor=terrain.terrainH(x,z);
+    if(y-floor<6*s&&kind!=='marine'){
+      dust(x,y,z,4*s);
+      // Yakın zemin patlaması tozu önce dışarı süpürür. İs daha sonra yükselir.
+      if(spec.heat===1&&y-floor<2.5*s&&terrain.waterAt(x,z)<.15){
+        const n=[12,9,6,4][tier],yaw=rnd(Math.PI);
+        for(let j=0;j<n;j++){
+          const a=yaw+2*Math.PI*j/n,dx=Math.cos(a),dz=Math.sin(a),speed=(14+rnd(4))*s;
+          puff(0,x+dx*s,floor+.32,z+dz*s,dx*speed,1+Math.random(),dz*speed,
+            (2.42+rnd(.52))*s,1.08+Math.random()*.86,.48);
+        }
+      }
+    }
   }
   function step(dt,level){
     fire.update(dt,level);

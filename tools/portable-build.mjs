@@ -24,7 +24,7 @@ async function bundle(name) {
     plugins:[{
       name:'portable',
       setup(api) {
-        api.onResolve({filter:/^\.\/resources\.js$/}, () => ({path:resolve(root,'tools/portable-resources.js')}));
+        api.onResolve({filter:/^\.\.?\/resources\.js$/}, () => ({path:resolve(root,'tools/portable-resources.js')}));
         // Sürümlü ve sürümsüz içe aktarımlar aynı modül örneğini paylaşır.
         api.onResolve({filter:/^\..*\.js\?v=\d+$/}, a => ({path:resolve(a.resolveDir,a.path.split('?')[0])}));
       },

@@ -1,8 +1,9 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
-import {heroById} from './roster.js?v=161';
-import {heroLight} from './heroes/light.js?v=161';
-import { makeHero, poseHero } from './fighters.js';
+import {heroById} from './roster.js?v=162';
+import {heroLight} from './heroes/light.js?v=162';
+import { makeHero, poseHero,prepareTitan } from './fighters.js';
+await prepareTitan();
 
 let preview;
 export function show(canvas, heroId,listenToMove) {

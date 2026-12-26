@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=161';
-import {heroById} from './roster.js?v=161';
+import {chapterFor} from './campaign.js?v=162';
+import {heroById} from './roster.js?v=162';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
