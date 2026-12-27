@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
 <link rel="stylesheet" href="menu.css?v=164">
-<link rel="stylesheet" href="hud.css?v=164">
+<link rel="stylesheet" href="hud.css?v=165">
 <link rel="stylesheet" href="city-map.css?v=164">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
@@ -22,7 +22,7 @@
     "three": "./vendor/three.module.min.js",
     "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
     "three/addons/objects/Sky.js": "./vendor/Sky.js",
-    "./resources.js": "./resources.js?v=164",
+    "./resources.js": "./resources.js?v=165",
     "./city-visibility.js": "./city-visibility.js?v=164",
     "./motion-view.js": "./motion-view.js?v=164",
     "./fighters.js": "./fighters.js?v=164",
@@ -105,7 +105,7 @@
         <div class="k"><kbd>Sol tık</kbd></div><div>Süper yumruk</div>
         <div class="k"><kbd>Sağ tık</kbd><kbd>F</kbd></div><div id="keyWeapon"></div>
         <div class="k"><kbd>B</kbd></div><div id="keyPower"></div>
-        <div class="k"><kbd>J</kbd><kbd>K</kbd></div><div>Arena, mahalle ve hikâyede J ile yumruk, K ile tekme. Üç yumruk da tekmeyle biter.</div>
+        <div class="k"><kbd>J</kbd><kbd>K</kbd></div><div>Arena, mahalle, antrenman ve hikâyede J ile yumruk, K ile tekme. Üç yumruk da tekmeyle biter.</div>
         <div class="k"><kbd>G</kbd><kbd>X</kbd></div><div>Yakın rakibi G ile yakala. Tekrar G ile fırlat veya X ile yere çak.</div>
         <div class="k"><kbd>L</kbd></div><div>Hedefe kilitlen veya kilidi bırak. Oyun kolunda sağ çubuğa bas.</div>
         <div class="k"><kbd>Z</kbd></div><div>Arena, mahalle ve hikâyede rakibe dön ve son anda kontra yap. Oyun kolunda yön tuşu sol.</div>
@@ -114,9 +114,9 @@
         <div class="k"><kbd>V</kbd></div><div id="keyDash"></div>
         <div class="k"><kbd>Q</kbd></div><div>70 m içindeki insanları röntgenle gör</div>
         <div class="k"><kbd>G</kbd></div><div>Araba ya da insan tut / fırlat</div>
-        <div class="k"><kbd>M</kbd></div><div>Şehir haritasını aç ve hedef işaretle</div>
+        <div class="k"><kbd>M</kbd></div><div>Antrenmanda başlangıca dön. Şehirde haritayı aç ve hedef işaretle.</div>
         <div class="k"><kbd>T</kbd></div><div>Normal, uzak ve birinci şahıs kameraları</div>
-        <div class="k"><kbd>R</kbd></div><div>Tek oyunculu maçı sıfırla</div>
+        <div class="k"><kbd>R</kbd></div><div>Antrenmanda hasar sayacını ve bekleme sürelerini sıfırla, enerjiyi doldur. Diğer tek oyunculu modlarda maçı sıfırla.</div>
         <div class="k"><kbd>F3</kbd></div><div>Performans bilgisini göster / gizle</div>
         <div class="k"><kbd>Esc</kbd></div><div>Menüye dön. Çevrimiçi maç devam eder.</div>
       </div>
@@ -189,6 +189,11 @@
     </div>
   </div>
   <div id="readout"><div><kbd>F</kbd><span></span><b></b></div><div><kbd>V</kbd><span></span><b></b></div><div><kbd>E</kbd><span>Şok dalgası</span><b></b></div><div><kbd>B</kbd><span></span><b></b></div><div id="parry" hidden><kbd>Z</kbd><span>Kontra</span><b></b></div></div>
+  <div id="rangeStats" hidden>
+    <div><small>Toplam hasar</small><b>0</b></div>
+    <div><small>Son 1 sn</small><b>0</b></div>
+    <span><kbd>R</kbd> Sıfırla<br><kbd>M</kbd> Başa dön</span>
+  </div>
   <div id="storyHUD" hidden><div id="directive"><strong></strong><span></span><i></i></div>
     <div id="chapterIntro" hidden><small></small><strong></strong><p></p></div>
     <div id="zonePointer" hidden></div><div id="bossBar" hidden><b></b><span></span><i></i></div>
@@ -198,5 +203,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=164"></script>
+<script type="module" src="menu.js?v=165"></script>
 </body></html>

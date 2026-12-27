@@ -2,9 +2,9 @@
 
 Hollywood, İstanbul ve Manhattan’ı keşfet, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Sekiz kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=164) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=165) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
-[**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=164) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=165) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=165) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
 
 **Mahalle arenası** birinci şahıs kamerasıyla başlar. Sekiz kahramandan birini seç. Diğer yedi kahraman hem sana hem birbirlerine karşı savaşır. **L** ile kilitlen, **T** ile kamerayı değiştir, **M** ile kalan rakipleri ve çemberi kontrol et.
 
@@ -14,7 +14,7 @@ Hollywood, İstanbul ve Manhattan’ı keşfet, binaların taşıyıcılarını 
 
 ## Hızlı başlangıç
 
-Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=164), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
+Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=165), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
@@ -100,17 +100,33 @@ Her özel güç 12 enerji harcar. Kahramanların hız, can, saldırı ve bekleme
 
 ## Oyun modları
 
-Mahalle arenası Kül Meydanı’nda oynanır. Diğer modlarda üç büyük şehir arasından seçim yapabilirsin. Modu adres çubuğundaki `mod` parametresiyle de seçebilirsin.
+Antrenman Test Sahası’nda, mahalle arenası Kül Meydanı’nda oynanır. Diğer modlarda üç büyük şehir arasından seçim yapabilirsin. Modu adres çubuğundaki `mod` parametresiyle de seçebilirsin.
 
 | Mod | Adres | Hedef |
 |---|---|---|
 | **Kırılma Hattı** | `?mod=hikaye` | Üç şehirdeki görevleri tamamla, muhafızları ve bölüm sonu rakiplerini yen. |
 | **Mahalle arenası** | `?mod=mahalle` | Kül Meydanı’nda yedi botla mücadele et. Tek canın var. Çember daralırken hayatta kal. |
+| **Antrenman** | `?mod=antrenman` | Sabit hedeflerde silahları, özel güçleri ve yakın dövüş serilerini dene. |
 | **Arena** | `?mod=arena` | Tek bir rakip seçerek düello yap veya üç dalgada sırasıyla bir, iki ve üç botu yen. |
 | **Kurtarma görevi** | `?mod=gorev` | Lois'in yardım çağrısını takip et. Bulunduğu kat çökmeden ona yavaşça yaklaş. |
 | **Serbest yıkım** | `?mod=serbest` | Süre sınırı olmadan şehri keşfet ve yıkım komboları yap. |
 | **Yıkım yarışı** | `?mod=yaris` | İki dakikada en yüksek puanı topla. Araba patlatmak 60, dron düşürmek 300 taban puanı kazandırır. |
 | **Çok oyunculu** | `?mod=cok` | Rakiplerini nakavt et, Lois'i ilk sen kurtar ve sivilleri koru. |
+
+### Antrenman
+
+![Volta zincir yıldırım ile beş sabit mankene toplam 350 hasar veriyor](docs/antrenman.jpg)
+
+[Volta ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=165) · [Solar ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=solar&v=165) · [Titan ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=titan&v=165)
+
+**Oyun modu → Antrenman** seçeneğini aç, kahramanını seç ve **Oyna** düğmesine bas. 160 × 160 metrelik düz sahada beş manken bulunur. Rakip, trafik, sivil, dron ve süre sınırı yoktur. Otomatik ışık ve hava ayarları antrenmanda açık gündüze sabitlenir.
+
+- İlk hedef 5 m ileride. **J J K** ile yakın dövüş serisini dene. **L** ile nişangâhına en yakın hedefe kilitlen. Uzak atışlar için 04 ve 05 numaralı mankenleri kullan.
+- **F** silahı, **V** hareket veya savunma yeteneğini, **E** şok dalgasını, **B** özel gücü çalıştırır. Volta ile doğduğun yerden **B** tuşuna basarak zincir yıldırımın beş hedefe nasıl dağıldığını görebilirsin.
+- Mankenler sabittir. Tutma, savurma ve çekme konumlarını değiştirmez. Karşı saldırı olmadığı için kontra devre dışıdır. Her mankenin 500 canı vardır. Can çubuğu bitince kalan hasar yeni çubuğa geçer. Dört saniye isabet almayan hedefin canı dolar.
+- Hedefin üstünde hasar ve anlık uzaklık görünür. Lazer ve seri atış hasarları tek sayıda birikir. Sağ üstteki toplam, tüm mankenlerin aldığı hasarı gösterir. **Son 1 sn** yalnız son bir saniyedeki toplamı gösterir.
+- **R** ile bulunduğun yerde sayacı, mankenleri ve becerilerin bekleme sürelerini sıfırla. Enerjin de dolar. **M** aynı işlemi yapıp seni başlangıca döndürür. Dokunmatik ekranda **Sıfırla** ve **Başa dön** düğmelerini kullan.
+- **Esc** ile menüyü aç, başka bir kahraman seç ve **Yeni oyun** düğmesine bas. Antrenman modu seçili kalır.
 
 ### Mahalle arenası
 
@@ -136,7 +152,7 @@ Galibiyet 100 tecrübe puanı (TP) kazandırır ve varsa bir sonraki bölümü a
 
 ### Arena ve dronlar
 
-[Eşik ile Hüküm’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=esik&rakip=hukum&v=164) · [Hüküm ile Eşik’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=hukum&rakip=esik&v=164)
+[Eşik ile Hüküm’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=esik&rakip=hukum&v=165) · [Hüküm ile Eşik’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=hukum&rakip=esik&v=165)
 
 **Rakip** listesinden istediğin kahramanı seçerek bire bir düello başlatabilirsin. Düelloda dronlar yoktur. En iyi süre şehir, kahraman, rakip ve zorluğa göre kaydedilir. Üç dalgalı Arena'nın rekorları ve yıldızları ayrıdır.
 
@@ -205,18 +221,20 @@ npm start
 | Sağ tık veya F | RT | Kahramanının silahıyla ateş et. Seri atış için basılı tut. |
 | B | Yön tuşu sağ | Özel gücü kullan |
 | E | Y | Şok dalgası oluştur |
-| K | Üçüncü isabette X | Hikâyede ve Arena'da tekme |
-| L | Sağ çubuğa bas | Hikâyede ve Arena'da hedefe kilitlen veya kilidi bırak |
+| K | Üçüncü isabette X | Hikâyede, arenalarda ve antrenmanda tekme |
+| L | Sağ çubuğa bas | Hikâyede, arenalarda ve antrenmanda hedefe kilitlen veya kilidi bırak |
 | Z | Yön tuşu sol | Hikâyede ve Arena'da zamanlamalı kontra |
 | X | Sol çubuğa bas | Yere çakıl. Yüksekten dalarsan daha geniş alan etkilenir. |
 | V | RB | Karaktere özgü hareketi veya kalkanı kullan. |
 | Q | LB | Basılı tutarak bakış yönündeki insanları 70 metreye kadar gör |
 | G | Yön tuşu aşağı | Araç, insan veya yakındaki rakibi tut / fırlat |
+| M | Yön tuşu sol | Antrenmanda başa dön |
+| R | Select / View | Antrenmanda bulunduğun yerde sıfırla |
 | M | Select / View | Şehir haritasını aç, konum seç veya haritayı kapat |
 | T | Yön tuşu yukarı | Normal, uzak takip ve birinci şahıs kameraları arasında geç |
 | Esc | Start | Menüyü aç. Tek oyunculu oyun duraklar, çevrimiçi lobi devam eder. |
 | Enter | Start | Oyuna başla / devam et |
-| R | — | Tek oyunculu oyunu sıfırla ve menüye dön |
+| R | — | Antrenman dışındaki tek oyunculu oyunu sıfırla ve menüye dön |
 | F3 | — | Performans göstergesini aç / kapat |
 
 **Dokunmatik ekranda** soldaki çubukla uç, boş alanda sürükleyerek bakış yönünü değiştir. Sağdaki düğmelerden **Özel** dahil tüm saldırılara erişebilirsin.
@@ -241,9 +259,9 @@ Her kahramanın boyuna ve omuz genişliğine göre bir çarpışma kapsülü var
 
 | Serbest yıkım | Uçuş alanı | İrtifa tavanı | Yeni yerlerden bazıları |
 |---|---:|---:|---|
-| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=164) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
-| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=164) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
-| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=164) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
+| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=165) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
+| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=165) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
+| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=165) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
 
 ### Hollywood
 
@@ -280,7 +298,7 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Görüntü, ses ve performans
 
-**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=164).
+**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=165).
 
 **Yüksek** kalitede, destekleyen masaüstü cihazlarda **Gerçekçi** stil sahneyi yüksek dinamik aralıkta işler. Güneş, enerji ve patlamalardan gelen parlak ışık komşu piksellere yayılır. Karakterin eklemlerinde, duvar diplerinde ve enkaz arasında derinlik verisinden yumuşak gölgeler hesaplanır. Bu özellikler için HDR ekran gerekmez. Ekran kartı desteği yoksa oyun standart görüntüyle devam eder.
 
@@ -299,7 +317,7 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Binayı taşıyıcılarından yıkmak
 
-[İstanbul’da serbest oyuna gir](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&hero=solar&v=164). Sokağa in ve lazerle bir binanın zemin katındaki kolonları tek taraftan kes. Kalan kolonlarda toz ve çatırdama, yükün taşınamayacağına işaret eder. Katların ağırlık merkezi ve çarpma açısı, bloğun devrilme yönünü ve önce hangi katın parçalanacağını etkiler. Camı kırmakla kolonları kesmenin sonuçlarını karşılaştır.
+[İstanbul’da serbest oyuna gir](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&hero=solar&v=165). Sokağa in ve lazerle bir binanın zemin katındaki kolonları tek taraftan kes. Kalan kolonlarda toz ve çatırdama, yükün taşınamayacağına işaret eder. Katların ağırlık merkezi ve çarpma açısı, bloğun devrilme yönünü ve önce hangi katın parçalanacağını etkiler. Camı kırmakla kolonları kesmenin sonuçlarını karşılaştır.
 
 ## Testler
 

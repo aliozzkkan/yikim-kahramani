@@ -57,7 +57,7 @@ function mount(b,scene,chapter){
 }
 export function battleView(scene,camera,heroId,mode,map){
   const duel=mode==='mahalle'||mode==='arena'||mode==='hikaye',chapter=chapterFor(map);
-  const bots=new Map(), active=duel||mode==='cok';
+  const bots=new Map(), active=duel||mode==='antrenman'||mode==='cok';
   const roster=heroById(heroId), hp=el('hpValue'), life=el('health'), damage=el('damage'), msg=el('roundMsg');
   const [weapon,dash,slam,power,parry]=el('readout').children;
   parry.hidden=!duel;

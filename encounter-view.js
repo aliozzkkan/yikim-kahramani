@@ -132,6 +132,7 @@ export function encounters(scene,camera,map,mode,player) {
   }
   return {
     get lock(){return lock;},
+    unlock(){lock=0;},
     aimPoint(st,forward,out){
       const pt=lock && st && findTarget(st);
       if(pt)focusPoint(out,target.fromArray(pt),player.pos,forward);
@@ -143,8 +144,10 @@ export function encounters(scene,camera,map,mode,player) {
       if(st.story?.target && !st.story.inZone){lock=-1;return;}
       let best=Infinity;
       for(const b of st.bots){
-        const ray=target.fromArray(b.pos).sub(player.pos);
-        const score=ray.length()+24*(1-ray.normalize().dot(camera.getWorldDirection(axis)));
+        const training=mode==='antrenman';
+        const ray=target.fromArray(b.pos).sub(training?camera.position:player.pos);
+        const d=ray.length(), angle=1-ray.normalize().dot(camera.getWorldDirection(axis));
+        const score=training?angle+d*.00001:d+24*angle;
         if(b.hp>0 && score<best){ lock=b.id;best=score; }
       }
 
@@ -174,12 +177,13 @@ export function encounters(scene,camera,map,mode,player) {
       streak.hidden=!p.chain;
       if(p.chain){
         write(streak.firstChild,p.chain+'×');
-        write(streak.children[1],names[p.strike]+'  ·  '+p.damage);
+        write(streak.children[1],names[p.strike]+'  ·  '+(mode==='antrenman'?p.damage.toLocaleString('tr-TR'):p.damage));
         streak.lastElementChild.style.transform='scaleX('+p.chainTime/1.65+')';
       }
       const touch=document.body.classList.contains('touch');
       const txt=p.grip ? (touch?'TUT  Fırlat   /   ÇAKIL  Yere indir':'G  Fırlat    ·    X  Yere çak') :
         st.story?.inZone && lock<=0 ? (touch?'Çubuğu bırak   ·   KİLİT ile rakibe dön':'W’yi bırak   ·   L ile kilidi değiştir') :
+        mode==='antrenman' ? (touch?'':lock?'L   Kilidi bırak    ·    T   Kamera':st.game.elapsed<14?'L   Kilitlen    ·    J J K   Seri vuruş    ·    T   Kamera':'') :
         lock ? (touch?'Kilit etkin':'L   ·   Kilidi bırak') :
         st.story?.target?(touch?'KİLİT  /  Çubukla ilerle':'L   Hedefe kilitlen    ·    W   İlerle') :
         mode==='mahalle' && st.game.elapsed<10 ? (touch?'KİLİT ile rakip seç':'L   Hedefe kilitlen    ·    T   Kamera') :

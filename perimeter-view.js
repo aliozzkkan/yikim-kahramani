@@ -3,7 +3,7 @@ import {sides,warningLevel} from './flight-zone.js?v=164';
 
 // Yakında beliren çizgiler dünya koordinatlarına sabitlenir. Kaplama yalnız
 // kahramanın yakın çevresinde görünür, kentin geri kalanını örtmez.
-export function perimeterView(scene,zone,cue=document.getElementById('returnCue')) {
+export function perimeterView(scene,zone,cue=document.getElementById('returnCue'),boundary='Şehir sınırı') {
   const arrow=cue.querySelector('i'),label=cue.querySelector('b'),tip=cue.querySelector('span');
   const centerX=(zone.minX+zone.maxX)/2, centerZ=(zone.minZ+zone.maxZ)/2;
   const width=zone.maxX-zone.minX,depth=zone.maxZ-zone.minZ,height=zone.ceiling+16;
@@ -64,7 +64,7 @@ export function perimeterView(scene,zone,cue=document.getElementById('returnCue'
     }
     cue.hidden=strength===0;
     if(cue.hidden)return;
-    const txt=(up?'İrtifa sınırı':'Şehir sınırı')+'  ·  '+Math.round(nearest)+' m';
+    const txt=(up?'İrtifa sınırı':boundary)+'  ·  '+Math.round(nearest)+' m';
     if(txt!==last){
       label.textContent=last=txt;
       tip.textContent=up?'Alçal': 'Merkeze dön';

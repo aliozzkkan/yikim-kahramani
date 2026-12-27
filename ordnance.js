@@ -182,5 +182,10 @@ export function makeTracers(scene,impact) {
       attr.needsUpdate=true;
     }
   }
-  return {emit,update};
+  function clear(){
+    for(const ray of slots){ray.life=0;ray.attach=null;}
+    mesh.visible=rockets.visible=active=false;
+    rockets.count=0;
+  }
+  return {emit,update,clear};
 }

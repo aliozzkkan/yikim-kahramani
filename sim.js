@@ -72,19 +72,21 @@ const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
 import {facadeDetail} from './district-facade.js?v=164';
 import { neighborhood, districtPlan, districtZone, spawns, safeRadius, circle } from './neighborhood.js?v=164';
-const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye'].includes(m) ? m : 'gorev'; })();
-const BLOCK=MODE==='mahalle';
-const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = BLOCK || MODE === 'arena' || STORY;
+import {trainingMap,rangeZone,rangeStart,rangeCamera,rangeAim,stations,targetHP,trainingMeter} from './training.js?v=165';
+const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye', 'antrenman'].includes(m) ? m : 'gorev'; })();
+const BLOCK=MODE==='mahalle', TRAINING=MODE==='antrenman';
+const practice=TRAINING?trainingMeter():null;
+const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = TRAINING || BLOCK || MODE === 'arena' || STORY;
 // zorluk (z=0 kolay, 1 normal, 2 zor) ve düşman dronları (dr=0 kapalı)
 const _prm = new URL(import.meta.url).searchParams;
-const MAP = BLOCK?'hollywood':mapFromUrl(import.meta.url);
+const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(import.meta.url);
 const chapter=chapterFor(MAP), chapterIndex=chapters.indexOf(chapter);
 const rank=heroRank(STORY?_prm.get('xp'):0);
 const campaign={stage:'intro',index:0,charge:0,burst:0,warning:null,route:[]};
 const DIFF = Math.round(Math.max(0, Math.min(2, +(_prm.get('z') ?? 1) || 0)));
 const rivalId=_prm.get('rakip');
 const RIVAL=MODE==='arena' && heroById(rivalId).id===rivalId?rivalId:null;
-const DRONES_ON = !BLOCK && _prm.get('dr') !== '0' && !MP && !RIVAL;
+const DRONES_ON = !TRAINING && !BLOCK && _prm.get('dr') !== '0' && !MP && !RIVAL;
 const RACE_T = 120;
 // Kimin hareketi işleniyor: 'me' bu oyuncu, 'remote' başka oyuncu, 'env' çökme/zincirleme olaylar (son hasarı vereni sayar)
 let curActor = 'env';
@@ -162,8 +164,8 @@ const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASS
 // Fizik dünyası + arazi
 // =====================================================================
 // Gerçek Hollywood haritası (OpenStreetMap verisinden üretilmiş city.json)
-const zone=BLOCK?districtZone:zones[MAP];
-const CITY = BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
+const zone=TRAINING?rangeZone:BLOCK?districtZone:zones[MAP];
+const CITY = TRAINING?trainingMap():BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
 const TERR = makeTerrain(CITY);
 const approaches = bridgeApproaches(CITY);
 const terrainH = TERR.terrainH;
@@ -171,7 +173,7 @@ const CB = CITY.bounds;
 const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
 world.timestep = 1 / 60;
 
-const HN = 288, HSIZE = fieldSize;
+const HN = TRAINING?2:288, HSIZE = TRAINING?200:fieldSize;
 let groundHandle = -1;
 {
   const heights = new Float32Array((HN + 1) * (HN + 1));
@@ -1445,7 +1447,7 @@ function nearbyRay(o, d, len, pad = 0) {
   return nearbyBounds(Math.min(o.x, x) - pad, Math.min(o.z, z) - pad, Math.max(o.x, x) + pad, Math.max(o.z, z) + pad);
 }
 function loadCity() {
-  for (const L of BLOCK?[]:LANDMARKS) {
+  for (const L of TRAINING||BLOCK?[]:LANDMARKS) {
     let b;
     if (L.add) { b = { ...L.add }; CITY.buildings.push(b); }
     else { b = CITY.buildings.find((q) => q.name === L.name); if (!b) continue; Object.assign(b, L.set); }
@@ -2755,7 +2757,8 @@ const START = MAP === 'istanbul' ? { p: [-610, 42, -235], yaw: -1.62 } : MAP ===
 // İlk arena çatışmasını çatıların altına, sokağa yaklaştır.
 if (ARENA) START.p[1] = MAP === 'hollywood' ? 7.5 : MAP === 'manhattan' ? 11 : 12;
 if(BLOCK){START.p=[0,1.1,spawns[0][1]];START.yaw=0;}
-const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
+if(TRAINING){START.p=rangeStart;START.yaw=0;}
+const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: TRAINING?0:BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
 // ---------------------------------------------------------------------
 // Dövüş. Oyuncu ve bot aynı hasarı, zırhı, yetenekleri ve savrulmayı kullanır.
 // Ağda darbe, hedefin kendi bilgisayarında son konum geçmişiyle sınanır.
@@ -2858,7 +2861,7 @@ function recordStrike(b,kind,damage) {
   melee.time=1.65;
   melee.max=Math.max(melee.max,melee.chain);
   melee.flash=.62;
-  melee.damage=Math.ceil(damage);
+  melee.damage=TRAINING?Math.round(damage*10)/10:Math.ceil(damage);
   melee.kind=kind;
   const pos=b.pos.clone();
   out.fx.push(['strike',pos.x,pos.y,pos.z,player.spec.color,kind,melee.chain]);
@@ -2882,7 +2885,7 @@ function releaseRival(throwing,down=false) {
 }
 function tryGrab() {
   const b=inReach(5.8,.32);
-  if(!b || b.boss || b.charge || (b.hero==='pulse'&&b.powerT))return false;
+  if(!b || b.dummy || b.boss || b.charge || (b.hero==='pulse'&&b.powerT))return false;
   if(!useEnergy(10))return true;
   melee.held=b; melee.grip=2.25; b.caught=true;
   b.stun=0; b.knock=0; b.attack=null; b.windup=0; b.vel.set(0,0,0);
@@ -2914,14 +2917,14 @@ function closeStrike(b,kick) {
   const scale=finish ? (melee.time&&melee.last===b.id?1.78:1.26) : up?1.04:.8;
   if(hurt(b,null,player.spec.damage*scale,dir.normalize(),finish?player.spec.force*1.22:0,finish ? .14:.37)){
     if(!finish && b.stun){b.vel.multiplyScalar(.12); b.vel.y=up?4:.7; b.knock=0;}
-    recordStrike(b,finish?'kick':up?'uppercut':'jab',before-b.hp);
+    recordStrike(b,finish?'kick':up?'uppercut':'jab',b.dummy?player.spec.damage*scale:before-b.hp);
     return true;
   }
   return false;
 }
 
 function startParry() {
-  if (!ARENA || game.state !== 'play' || parry.cooldown || held || melee.held || dash.on || pound.on) return;
+  if (!ARENA || TRAINING || game.state !== 'play' || parry.cooldown || held || melee.held || dash.on || pound.on) return;
   if (!useEnergy(8)) return;
   parry.open = .36;
   parry.cooldown = 1.8;
@@ -2964,7 +2967,8 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
     spawnParticles(a.pos,11,C(a.spec.color),6,.4,3);
     if(!incoming)return false;
   }
-  a.hp=Math.max(0,a.hp-incoming);
+  if(a.dummy)practice.hit(a,incoming,game.elapsed);
+  else a.hp=Math.max(0,a.hp-incoming);
   if(BLOCK && by!=='zone'){
     a.attacker=by||player;
     a.attackedAt=game.elapsed;
@@ -2988,6 +2992,7 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0) {
       a.hitSeq++;
     }
   }
+  if(a.dummy)return true; // Sabit hedefe darbe kaydedilir, hız aktarılmaz.
   if (stun && !armor) {
     a.stun = Math.max(a.stun, stun);
     a.charge = 0;
@@ -3210,7 +3215,7 @@ function applyPower(source, by, spec, o, f, points, victims, past) {
     let latched = false;
     for (const a of victims) if (bodyDistance(a, end, past) < 9) {
       const line = o.clone().sub(a.pos), d = line.length();
-      if (hurt(a, by, damage, null, 0, 0.7) && !(a.hero === 'pulse' && a.powerT)) {
+      if (hurt(a, by, damage, null, 0, 0.7) && !a.dummy && !(a.hero === 'pulse' && a.powerT)) {
         a.charge = a.knock = 0; a.stun = 0.8;
         if (a === player) { endDash(); pound.on = false; }
         a.charge = Math.max(0.05, Math.min(0.6, d / 125));
@@ -3253,6 +3258,11 @@ function castPower(a, f, aim = null) {
   if (a === player) {
     if (!useEnergy(12)) return;
     endDash(); pound.on = false;
+    if(TRAINING){
+      updateCamera();
+      const target=focusTarget()||trainingTarget();
+      if(target)f=target.clone().sub(a.pos).normalize();
+    }
   }
   a.burst=null;a.hook=null;a.volley=0;
   a.powerCd = a.spec.cooldown*(a===player?rank.recharge:a.boss && campaign.rage ? .68:1);
@@ -3354,6 +3364,47 @@ function finishArena(won) {
   const stars = won ? 1 + Number(arena.counters>=3) + Number(game.elapsed<=120) : 0;
   game.endInfo = { arena: true, place:1+bots.filter(b=>b.hp>0).length, story:STORY, stage:campaign.stage, maxChain:melee.max, health:player.hp/player.maxHp, won, stars, dronesOn:DRONES_ON, wave: arena.wave, kills: arena.kills, counters: arena.counters, drones: game.dronesDown || 0,
     time: game.elapsed, elapsed: game.elapsed, score: Math.round(score.pts) };
+}
+function resetPractice(home){
+  practice.reset(game.elapsed);
+  out.fx.length=out.particles.length=0;
+  for(const b of bots){
+    b.hp=b.maxHp;
+    b.hit=b.guard=b.damage=b.slowed=0;
+    b.hitAt=-10;
+  }
+  // Önceki denemenin gecikmiş alan darbeleri ve mermileri yeni sayaca girmesin.
+  endDash();
+  shots.length=fields.length=waves.length=0;
+  pound.on=false;
+  punchCd=slamCd=punchAnim=flashT=shake=0;
+  melee.chain=melee.max=melee.time=melee.kick=melee.flash=melee.damage=0;
+  player.vel.set(0,0,0);
+  if(home){
+    player.pos.fromArray(rangeStart);
+    player.prev.copy(player.pos);
+    player.yaw=player.pitch=player.tilt=inp.focus=0;
+    playerBody.setTranslation(player.pos,true);
+    playerBody.setNextKinematicTranslation(player.pos);
+  }
+  initFighter(player,player.hero);
+  inp.trigger=false;
+  energy.v=energy.max;
+  energy.lockout=false;
+  energy.idle=0;
+  updateHeat(0,false);
+}
+function spawnTargets(){
+  for(const [x,z] of stations){
+    const b=initFighter({id:++botSerial,dummy:true,pos:V3(x,1,z),vel:V3(0,0,0),
+      yaw:Math.atan2(x-rangeStart[0],z-rangeStart[2]),tilt:0,punchAnim:0},'solar');
+    // Nötr, zırhsız standart gövde. Düşman yapay zekâsı çalıştırılmaz.
+    b.hero='dummy';
+    b.hp=b.maxHp=targetHP;
+    b.damage=0;
+    b.hitAt=-10;
+    bots.push(b);
+  }
 }
 function spawnWave() {
   const wave = ++arena.wave;
@@ -3697,6 +3748,11 @@ function updateBot(b, dt) {
 function updateArena(dt) {
   if (!ARENA || game.state !== 'play') return;
   game.elapsed += dt;
+  if(TRAINING){
+    for(const b of bots)fighterTimers(b,dt);
+    practice.step(bots,game.elapsed);
+    return;
+  }
   if(BLOCK){
     closeCircle(dt);
     if((game.destT-=dt)<=0){updateDestruction();game.destT=.6;}
@@ -4014,6 +4070,20 @@ function projectile(spec,by,o,f,bonus){
   Sfx.weapon(o,spec.id);
   spawnParticles(o,6,C(spec.color),5,.23,0);
 }
+// Yakın takip kamerası omuzdan daha yukarıda. Nişangâh bir maketin
+// gövdesindeyse namludan o makete doğrult, atış yine normal yolunu tarasın.
+function trainingTarget(){
+  if(!TRAINING)return null;
+  const dir=camera.getWorldDirection(V3(0,0,0));
+  let nearest=Infinity,point=null;
+  for(const b of bots){
+    const d=rayCapsule(camera.position,dir,setHeroCapsule(hurtVolume,b));
+    if(d<nearest && dir.dot(b.pos.clone().sub(player.pos))>0){
+      nearest=d;point=b.pos;
+    }
+  }
+  return point;
+}
 function fireWeapon(a,dir){
   const spec=a.spec,w=spec.weapon;
   if(!w.speed||a.hook||a.shotCd||!canAttack(a)||a.burst)return;
@@ -4024,7 +4094,7 @@ function fireWeapon(a,dir){
   if(a===player&&camMode==='pov')o.y+=.65;
   // Hedef kilidinde yalnız merminin yerçekimi telafi edilir. Hareketli
   // bir hedef atıştan sonra hâlâ kaçabilir.
-  const target=a===player?focusTarget():BLOCK?a.target?.pos:player.pos;
+  const target=a===player?focusTarget()||trainingTarget():BLOCK?a.target?.pos:player.pos;
   if(target){
     const d=target.distanceTo(o);
     if(a===player && d>.01)f.copy(target).sub(o).normalize();
@@ -4191,7 +4261,7 @@ function updateWeapons(dt){
     }
     const rule=skillRules[field.spec.id],wind=field.spec.id==='vortex';
     if(well||wind)for(const a of field.victims){
-      if(!a.hp||a.invuln||a.ward||a.charge||a.knock||bodyDistance(a,field.p)>rule.radii[field.index-1])continue;
+      if(a.dummy||!a.hp||a.invuln||a.ward||a.charge||a.knock||bodyDistance(a,field.p)>rule.radii[field.index-1])continue;
       const delta=field.p.clone().sub(a.pos);
       if(wind){const x=delta.x;delta.x+=delta.z*.94;delta.z-=x*.94;delta.y+=1.5;}
       slideFighter(a,delta.multiplyScalar(1-Math.exp(-dt*(well?5.6:3.8))));
@@ -4582,7 +4652,7 @@ const camRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
 // Kamera: duvara çarpma payı (camK) burada hesaplanır; görüntü kamerası ana iş parçacığında
 let camK = 1, camMode = 'third';
 // Kamera açıları (ana iş parçacığındakiyle aynı formüller; lazer bu kameranın baktığı yöne gider)
-const CAM = { third: { dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
+const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
 function updateCamera() {
   const f = lookDir(), focus=focusTarget();
   const aim=point=>camera.lookAt(focus?focusPoint(point,focus,player.pos,f):point);
@@ -4612,7 +4682,7 @@ function updateCamera() {
     if (hit) { const t = Math.max(0.3, (hit.time_of_impact ?? hit.timeOfImpact ?? hit.toi) - 0.3); target = origin.clone().addScaledVector(dir, t); camK = t / len; }
   }
   camera.position.copy(target);
-  aim(player.pos.clone().addScaledVector(f, 12).add(new THREE.Vector3(0, 1.2, 0)));
+  aim(TRAINING?rangeAim(player.pos.clone(),f):player.pos.clone().addScaledVector(f,12).add(new THREE.Vector3(0,1.2,0)));
   camera.updateMatrixWorld();
 }
 function syncPieces() {
@@ -5694,8 +5764,8 @@ loadCity();
 // Köprüde kapalı bir kat hacmi yok. İlk harekette gerçek tabliye ve halatlar hazır olsun.
 if (CITY.bridge) constructBuilding(buildings.find(B => B.spec.bridge));
 // Önce hareketli araçlara yer ayır. Hollywood otoparkları tüm kapasiteyi doldurabiliyor.
-const drivers=BLOCK?[]:streetDrivers();
-if(BLOCK){
+const drivers=BLOCK||TRAINING?[]:streetDrivers();
+if(BLOCK||TRAINING){
   for(const {type,x,z,yaw,scale} of CITY.props)
     addProp(type,V3(x,.05,z),yaw,scale,type==='car'?C(pick(CAR_COLORS)):null);
 }else{
@@ -5815,7 +5885,7 @@ function updateRace(dt) {
 // Uzun oturumda yıkılan her gökdelen on binlerce kaydı sonsuza dek tutuyordu.
 let ruinIdx = 0;
 function ruinTick() {
-  for (let k = 0; k < 25; k++) {
+  for (let k = 0; k < Math.min(25,buildings.length); k++) {
     const B = buildings[(ruinIdx = (ruinIdx + 1) % buildings.length)];
     if (!B.built || !B.touched || B.ruined || B.active || B.pinned || B.supportDirty || !B.nStatic || (B._d || 0) < 120) continue;
     let st = 0;
@@ -5831,7 +5901,7 @@ function ruinTick() {
 }
 if (MODE === 'serbest') game.state = 'free';
 if (MODE === 'yaris') game.lale = null;
-if(!BLOCK)placeResidents(600);
+if(!BLOCK&&!TRAINING)placeResidents(600);
 makeCivMeshes();
 const buildMs = performance.now() - tBuild;
 
@@ -5920,7 +5990,9 @@ function postState() {
     t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), layouts: takeLayouts(), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
     shots:shots.map(s=>[s.id,s.spec.id,...s.p.toArray(),...s.v.toArray(),...s.origin.toArray(),s.by===null]),
     fields:fields.filter(g=>!g.shrapnel).map(g=>[g.spec.id,...g.p.toArray(),g.t,g.index]),
-    bots: bots.map(b => ({ ...fighterState(b), id: b.id, boss:!!b.boss, caught:!!b.caught, pos: b.pos.toArray(), vel: b.vel.toArray(),
+    training:practice?.stats,
+    bots: bots.map(b => ({ ...fighterState(b),
+      ...(b.dummy?{damage:b.damage,hitAt:b.hitAt}:{}), id: b.id, boss:!!b.boss, caught:!!b.caught, pos: b.pos.toArray(), vel: b.vel.toArray(),
       ...(b.beamTime>0?{laser:true,beamTime:b.beamTime,beamTarget:b.beamTarget}:{}),
       mine:b.attacker===player && game.elapsed-b.attackedAt<.55,yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack && (!BLOCK||b.attack.target===player) ? (1-b.windup)*b.attack.duration : null,
       attackType: b.boss && campaign.warning ? 'Alan saldırısı' : !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
@@ -6071,11 +6143,17 @@ self.onmessage = async (e) => {
         if (game.state === 'intro') {
           game.state = 'play';
           if (STORY) { arena.wave=1; startChapter(); }
+          else if (TRAINING) spawnTargets();
           else if (ARENA) spawnWave();
         }
         continue;
       }
-      if (!canAttack(player) || !inp.locked || game.endInfo || hidden) continue;
+      if (!inp.locked || game.endInfo || hidden) continue;
+      if(TRAINING && (a==='reset'||a==='home') && game.state==='play'){
+        resetPractice(a==='home');
+        continue;
+      }
+      if(!canAttack(player))continue;
       if(melee.held) {
         if(['grab','punch','kick','pound','slam'].includes(a))releaseRival(true,a==='pound'||a==='slam');
         continue;
@@ -6103,7 +6181,7 @@ self.onmessage = async (e) => {
     if ('hero' in m && (game.state === 'intro' || (game.state === 'free' && !inp.locked))) initFighter(player, m.hero);
     if ('maxFreePieces' in m) maxFreePieces = m.maxFreePieces;
     if ('buildR' in m) { BUILD_R = m.buildR; UNBUILD_R = m.buildR + 55; }
-    if ('civilians' in m) { if (!BLOCK && m.civilians) spawnCivilians(); else clearCivilians(); }
+    if ('civilians' in m) { if (!BLOCK && !TRAINING && m.civilians) spawnCivilians(); else clearCivilians(); }
   } else if (m.t === 'mp') {
     if (m.k === 'acts') applyRemote(m.list, m.from, m.hero, m.rtt);
     else if (m.k === 'peers') peers = m.list.map(p => ({

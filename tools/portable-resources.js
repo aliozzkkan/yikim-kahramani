@@ -50,7 +50,7 @@ export function createGameWorker(options) {
   const source = 'file:///sim.js?' + new URLSearchParams(options);
   // file: sayfalarındaki işçi ayrı kökenden gelebilir. Haritayı dosya
   // sisteminden istemek yerine işçinin kendi kaynağına dahil et.
-  const city = entry(mapFile(options.harita).split('?')[0]).textContent;
+  const city = ['mahalle','antrenman'].includes(options.mod) ? '' : entry(mapFile(options.harita).split('?')[0]).textContent;
   const header = 'self.gameURL=' + JSON.stringify(source) +
     ';self.cityURL="data:application/json;base64,' + city + '";\n';
   return startWorker('sim', header);

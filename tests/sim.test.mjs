@@ -17,6 +17,7 @@ if (isMainThread) {
       worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
     }));
   }
+  for(const h of HEROES)scenario('Antrenman · sabit hedefler ve hasar · '+h.name,'antrenman',{hero:h.id});
   const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
     scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
@@ -77,6 +78,7 @@ if (isMainThread) {
   globalThis.setTimeout = fn => scheduled = fn;
   globalThis.clearTimeout = () => { scheduled = null; };
   const q = new URLSearchParams({ mod: mode, hero, harita: map, z: win ? '0' : '2', dr: mode === 'serbest' ? '1' : '0' });
+  if(mode==='antrenman')q.set('dr','1');
   if(workerData.fullMatch)q.set('z','1');
   if(workerData.rival){q.set('rakip',workerData.rival);q.set('dr','1');q.set('z','1');}
   await import('../sim.js?' + q);
@@ -109,7 +111,77 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.lens){
+  if(mode==='antrenman'){
+    await send({t:'set',civilians:true});
+    await send({t:'eval',src:'return [S.buildings.length,S.props.length,S.civs.length,S.drivers.length,S.drones.length,S.ships.length]'});
+    assert.deepEqual(probe,[0,0,0,0,0,0]);
+    assert.equal(state.bots.length,5);
+    assert.equal(state.lois,null);
+    const fixed=state.bots.map(b=>b.pos);
+    const check=()=>{
+      assert.deepEqual(state.bots.map(b=>b.pos),fixed);
+      assert.ok(state.bots.every(b=>b.hp>0&&!b.knock&&!b.incoming&&b.vel.every(v=>v===0)));
+      assert.equal(state.player.hp,state.player.maxHp);
+      assert.equal(state.game.state,'play');
+      assert.equal(state.game.kills,0);
+    };
+    const reset=async()=>{
+      await step({},['reset']);
+      assert.equal(state.training.total,0);
+      assert.equal(state.training.second,0);
+      assert.equal(state.energy.v,100);
+      assert.equal(state.player.powerCd+state.player.shotCd+state.player.moveCd+state.player.slamCd,0);
+      assert.ok(state.bots.every(b=>b.hp===b.maxHp));
+      assert.equal(state.shots.length+state.fields.length,0);
+      check();
+    };
+    await step({},['grab','punch']);
+    assert.ok(!state.player.grip && state.bots[0].hp<500);
+    assert.equal(state.player.damage,Math.round(state.training.total*10)/10);
+    assert.ok(Math.abs(state.training.total-HEROES.find(h=>h.id===hero).damage*.8)<1e-6);
+    await reset();
+    await step({heat:true,focus:state.bots[0].id});
+    for(let i=0;i<20;i++)await step();
+    assert.ok(state.bots[0].hp<500 && state.training.second>0);
+    check();
+    await reset();
+    await step({},['power']);
+    assert.ok(state.player.powerCd>0);
+    await reset();
+    for(let i=0;i<90;i++)await step();
+    assert.equal(state.training.total,0);
+    await step({},['power']);
+    for(let i=0;i<100;i++){await step();check();}
+    assert.ok(state.bots[0].hp<500);
+    assert.ok(Math.abs(500-state.bots[0].hp-skillRules[hero].hits.reduce((a,b)=>a+b,0))<(hero==='titan'?6:1e-5));
+    if(hero==='volta')assert.equal(state.training.total,350);
+    assert.ok(Math.abs(state.training.total-state.bots.reduce((s,b)=>s+500-b.hp,0))<1e-6);
+    const total=state.training.total;
+    for(let i=0;i<260;i++)await step();
+    assert.equal(state.training.total,total);
+    assert.equal(state.training.second,0);
+    assert.ok(state.bots.every(b=>b.hp===b.maxHp));
+    for(let i=0;i<18;i++){
+      await step({},['kick']);
+      for(let j=0;j<31;j++)await step();
+    }
+    check();
+    assert.ok(state.training.total>total+500);
+    await reset();
+    await step({},['dash']);
+    for(let i=0;i<75;i++){await step();check();}
+    await step({yaw:1.5,pitch:.3},['home']);
+    assert.deepEqual(state.player.pos,[0,1,25]);
+    assert.equal(state.training.total,0);
+    await reset();
+    // Üçüncü şahıs kamerasında nişangâh uzaktaki 05 numaralı gövdeyi kesiyor.
+    const aim={yaw:-Math.atan2(26,55),pitch:.227,cam:'third'};
+    await step(aim);
+    await step({...aim,heat:true});
+    for(let i=0;i<42;i++)await step(aim);
+    assert.ok(state.bots[4].hp<500,'Uzaktaki hedefe isabet');
+    check();
+  }else if(workerData.lens){
     await send({t:'eval',src:`
       S.player.pos.set(0,1,2);
       S.player.vel.set(0,0,0);

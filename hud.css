@@ -215,3 +215,36 @@ body.touch #tBtns button:is([data-k=dash],[data-k=heat],[data-k=power]){overflow
 @media(max-width:700px){#districtFeed{top:13vh}#districtFeed div{font-size:10px;padding-block:3px}}
 body:not(.touch) #combatHint,body:not(.touch) #danger {bottom:calc(4vh + 82px)}
 @media(max-width:1180px){body:not(.touch) #combatHint,body:not(.touch) #danger{bottom:calc(4vh + 125px)}}
+
+/* Test sahası */
+body.training :is(#mapOpen,#osm){display:none}
+#rangeStats{
+  position:fixed;top:3vh;right:3vw;display:flex;align-items:center;gap:1.2rem;
+  padding:.64rem 1rem;background:linear-gradient(100deg,#0d1c2be8,#080f1bee);
+  border-right:3px solid #ff9f4e;font-variant-numeric:tabular-nums;
+}
+#rangeStats small{color:#cbdeea;font:600 .69rem Inter}
+#rangeStats b{display:block;color:#ffb568;font:700 1.6rem/1 Barlow}
+#rangeStats>div+div b{color:#f4faff}
+#rangeStats span{font:600 .77rem/1.9 Inter;border-left:1px solid #abbec34d;padding-left:1rem}
+#rangeStats kbd{margin-right:.3rem}
+#rangeStats.renewed{border-right-color:#68ffdb;background:#0b4545ee}
+.mannequin{position:fixed;left:0;top:0;width:74px;padding-bottom:5px;white-space:pre;text-align:center;font:700 14px Barlow}
+.mannequin.locked{width:132px}
+body.touch .mannequin.locked{width:108px}
+.mannequin span{display:block;background:#091523dc;padding:2px 5px;letter-spacing:.035em}
+.mannequin div{margin-top:2px;background:#111d28c9;height:4px}
+.mannequin i{display:block;background:#ff8547;height:100%;transform-origin:left}
+.mannequin b{position:absolute;bottom:100%;left:50%;font:900 25px Barlow;color:#ffe497;-webkit-text-stroke:3px #341e12;paint-order:stroke fill;text-shadow:0 2px 4px #111}
+body.touch #rangeStats{top:8px;right:66px;gap:12px;padding:6px 10px}
+body.touch #rangeStats span,body.touch.training #hud{display:none}
+body.touch #rangeStats b{font-size:20px}
+body.touch #rangeStats small{font-size:10px}
+body.touch .mannequin{width:58px;font-size:11px}
+body.touch .mannequin b{font-size:19px}
+body.touch #tBtns :is([data-k=reset],[data-k=home]){background:#1e617dcc}
+@media(max-width:650px){
+  body.touch #rangeStats{top:62px;left:8px;right:auto}
+  body.training:not(.touch) #hud{display:none}
+  #rangeStats{gap:12px}
+}

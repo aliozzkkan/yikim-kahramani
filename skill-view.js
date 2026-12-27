@@ -253,7 +253,7 @@ export function skillView(scene,low){
     light.finish();
   }
   const accepted=new Set(['gate','ward','arc','storm','fault','nova','blades','tracer','shards']);
-  return {step,basalt,add(fx){
+  return {step,basalt,clear(){events.length=0;},add(fx){
     if(!accepted.has(fx[0]))return false;
     if(events.length<48)events.push({fx,age:0,first:true});
     return true;
