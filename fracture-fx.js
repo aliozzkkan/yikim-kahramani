@@ -97,7 +97,7 @@ export function fractures(scene,camera,terrain,software) {
         const r=items[i];r.age+=dt;
         r.angle+=dt*r.spin;
         const drag=1/(1+dt*(glass?.64:.16));
-        r.v.multiplyScalar(drag);r.v.y-=16*dt;
+        r.v.multiplyScalar(drag);r.v.y-=22*dt;
         r.p.addScaledVector(r.v,dt);
         const floor=terrain.terrainH(r.p.x,r.p.z)+r.size*(glass?.05:.36);
         if(r.p.y<floor){
@@ -106,7 +106,8 @@ export function fractures(scene,camera,terrain,software) {
           }
           r.p.y=floor;
           r.v.y=Math.abs(r.v.y)*(glass?.38:.24);
-          r.v.x*=.62;r.v.z*=.62;r.spin*=.7;
+          const skid=glass?.73:.53;
+          r.v.x*=skid;r.v.z*=skid;r.spin*=skid;
           if(r.v.lengthSq()<.68 || r.age>4.5)active.delete(i);
         }
         if(r.age>10){active.delete(i);r.size=0;}

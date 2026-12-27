@@ -54,7 +54,7 @@ export const HEROES = [
   },
   {
     id:'esik',name:'Eşik',role:'Geçit ustası',color:0x5effcd,power:'Tekillik',
-    hp:172,speed:21,damage:27,force:84,beam:0,cooldown:10,
+    hp:172,speed:21,damage:30,force:84,beam:0,cooldown:10,
     move:'Yavaş düşüş',boost:29,jump:46,jumps:1,dash:'Çift geçit',mobilityCd:5.5,
     weapon:shot('Yıldız mührü',124,160,0,36,.59,6,.93,3.3,190),
     passive:'Boşlukla düşüşü yavaşlat. V ile 5 sn içinde geri dön.',
@@ -64,7 +64,7 @@ export const HEROES = [
     id:'hukum',name:'Hüküm',role:'Kuşatma mühendisi',color:0xffac33,power:'Demir kafes',
     hp:145,speed:18,damage:29,force:124,beam:0,cooldown:11,
     move:'Piston sıçrayışı',boost:26,jump:49,jumps:1,dash:'İtki kalkanı',mobilityCd:6.8,
-    weapon:shot('Parça topu',151,178,5,32,.81,7,.9,7,305),
+    weapon:shot('Parça topu',151,178,5,30,.81,7,.9,7,305),
     passive:'Kalkan yakınları iter ve 2,8 sn boyunca 60 hasar emer.',
     description:'Dört daralan çelik çemberle hedefleri ez.',
   },
@@ -73,12 +73,12 @@ export const heroById=id=>HEROES.find(h=>h.id===id)||HEROES[0];
 
 // Zamanlı darbeler ve savunma katsayıları denge deneyi ile ortaktır.
 export const skillRules={
-  solar:{hits:[66],reach:125},
+  solar:{hits:[71],reach:125},
   titan:{hits:[80],reach:38,armor:.89},
-  vega:{hits:[68],reach:115},
-  volta:{hits:[72],reach:145},
+  vega:{hits:[66],reach:115},
+  volta:{hits:[70],reach:145},
   vortex:{hits:[42,17,31],radii:[17,14,12],period:.48,reach:72,bonus:.35},
-  pulse:{hits:[69],reach:125,armor:.25,guardTime:3},
+  pulse:{hits:[63],reach:125,armor:.25,guardTime:3},
   esik:{hits:[24,18,51],radii:[21,16,11],reach:130,period:.65},
   hukum:{hits:[23,19,21,34],radii:[19,15,11,8],reach:125,period:.41,shield:60,guardTime:2.8},
 };

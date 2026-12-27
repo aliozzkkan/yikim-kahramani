@@ -222,3 +222,49 @@ export function fractureStages(parts,origin,building){
   }
   return stages;
 }
+
+// Son çatlak ile kopma arasında bir kiriş daha kırılmış olabilir.
+// Aynı katın bağlantısız parçalarını tek bir kutuyla köprüleme.
+export function islands(list){
+  const pending=new Set(list),groups=[];
+  for(const root of list){
+    if(!pending.delete(root))continue;
+    const group=[root];
+    for(let i=0;i<group.length;i++)for(const joint of group[i].nbrs)
+      if(pending.delete(joint))group.push(joint);
+    groups.push(group);
+  }
+  return groups;
+}
+
+// Kırılma cephesine en yakın düğümden düşey darbe uygula. Açısal hız
+// için r × J ve katın kütle merkezindeki atalet tensörünü kullan.
+export function releaseMotion(list,origin,properties=floorProperties(list)){
+  const {center,mass,inertia}=properties;
+  let distance=Infinity,edge;
+  for(const e of list){
+    const d=e.pos.distanceToSquared(origin);
+    if(d<distance){distance=d;edge=e.pos;}
+  }
+  const arm=edge.clone().sub(center);
+  const v=new Vector3(arm.x,0,arm.z).clampLength(0,1).multiplyScalar(.22);
+  v.y=-Math.min(1.18,.49+Math.sqrt(distance)*.043);
+  const angular=arm.cross(v).multiplyScalar(mass);
+  angular.x/=Math.max(.01,inertia.x);
+  angular.y/=Math.max(.01,inertia.y);
+  angular.z/=Math.max(.01,inertia.z);
+  return {v,angular:angular.clampLength(0,1.14),mass,edge};
+}
+
+// Ton/m³, sürtünme ve sekme. Sac için boşluklu eşdeğer yoğunluk.
+const concrete=[2.4,.79,.055];
+const materials={brick:[1.75,.74,.16],stucco:[1.38,.83,.08],metal:[.54,.43,.29],
+  rebar:[7.8,.53,.26],slab:[2.25,.81,.05],slabQ:[2.25,.81,.07],rubble:[2.12,.9,.13]};
+export function debrisMaterial(kind){return materials[kind]||concrete;}
+
+// Aynı basınçta geniş ve hafif bir parça daha çok hız kazanır.
+// Yüzey alanı / kütle oranına göre hız değişimini sınırla.
+export function blastSpeed(distance,radius,area,mass,strength){
+  const attenuation=Math.max(0,1-distance/radius);
+  return Math.min(26,strength*attenuation**2*Math.min(2.1,area/Math.max(.02,mass)));
+}

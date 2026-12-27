@@ -2,7 +2,7 @@
 // dış ışık, bakış noktaları ve temas halesi tek bir örnek tamponunu paylaşır.
 import * as T from './vendor/three.module.min.js';
 import {beamOrigin} from './fighters.js';
-import {aimSolar} from './heroes/solar-asset.js?v=163';
+import {aimSolar} from './heroes/solar-asset.js?v=164';
 
 const vertex=`
 attribute vec4 aWidth, bKind;

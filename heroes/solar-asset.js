@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
-import {rigAsset} from './rig-asset.js?v=163';
+import {rigAsset} from './rig-asset.js?v=164';
 
-const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=163',
+const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=164',
   ['Breath','Hover','Takeoff','Cruise','Sunrush','Brake','Jab','Cross','Uppercut','Focus','Ray','Helios']);
 export const {load:loadSolar,skin:solarSkin}=asset;
 const clamp=v=>Math.max(0,Math.min(1,v));

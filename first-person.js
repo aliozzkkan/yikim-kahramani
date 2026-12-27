@@ -69,7 +69,7 @@ export function viewArms(scene,hero){
       const pump=side*move*Math.cos(phase);
       // Blender'daki omuz ve dirsek hareketini nişangâhı açık bırakacak
       // şekilde kamera uzayına yansıt. Araç taşıma ve karşı hamle öncelikli.
-      const pose=heavy?hero.titanPose:null;
+      const pose=hero.titanPose||hero.suitPose;
       const weight=(pose?.weight||0)*(1-guard)*(1-drop)*(1-carry);
       const upper=weight&&pose.joints['arm'+side],fore=weight&&pose.joints['elbow'+side];
       const lift=upper?Math.min(1,Math.max(0,upper.x*.48))*weight:0;
@@ -119,6 +119,13 @@ export function viewArms(scene,hero){
         point.y+=zoom*((i?-.034:.042)*heat-.043*flare+.043*guardHand+.043*sweep-.019*follow+.023*soar*m.bank);
         point.z+=.046*chamber-.094*punch+.027*flare+.018*follow;
       }
+      if(hero.suitPose&&weight){
+        const extend=weight*Math.max(m.cast,m.attack,m.shot);
+        const open=Math.sin(upper.z)*extend;
+        point.x+=ratio*zoom*(.134*open+side*.046*roll);
+        point.y+=zoom*(.092*lift-.04*roll-.026*weight);
+        point.z+=.047*roll-.064*extend;
+      }
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
@@ -140,6 +147,12 @@ export function viewArms(scene,hero){
         elbow.rotateY(side*(.53*punch-.42*heat));
         hand.rotation.z+=side*(.39*heat+.31*sweep+.13*soar);
         hand.rotation.x+=.16*flare-.18*punch;
+      }
+      if(hero.suitPose&&weight){
+        const wrist=pose.joints['hand'+side];
+        hand.rotation.x+=wrist.x*weight*.42;
+        elbow.rotateZ(upper.z*weight*.18);
+        h.kit[i].quaternion.copy(hero.kit[i].quaternion);
       }
       if(staff && i)hand.rotation.x+=.4;
       if(i)hand.rotation.x+=fire*.18;

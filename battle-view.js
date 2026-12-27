@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=163';
-import {heroById} from './roster.js?v=163';
+import {chapterFor} from './campaign.js?v=164';
+import {heroById} from './roster.js?v=164';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -53,7 +53,7 @@ function mount(b,scene,chapter){
   tag.className=b.boss?'target boss':'target';
   tag.innerHTML='<span></span><meter min="0" max="1"></meter><i></i><small></small>';
   el('targets').append(tag);
-  return {h,tag,initial:true,lastHp:b.maxHp};
+  return {h,tag,initial:true,poseAge:0,lastHp:b.maxHp};
 }
 export function battleView(scene,camera,heroId,mode,map){
   const duel=mode==='mahalle'||mode==='arena'||mode==='hikaye',chapter=chapterFor(map);
@@ -144,9 +144,20 @@ export function battleView(scene,camera,heroId,mode,map){
         markUntil=now+.17;
         marker.classList.toggle('ko',b.hp<=0);
       }
+      // Kök dönüşümü, konum ve hedefleme her karede güncel kalır.
+      // Uzakta yalnızca sakin hareketleri seyrek örnekle. Kısa bir temas
+      // veya bekleme süresinin ilk karesi bir sonraki örneğe kalmasın.
+      const distance=camera.position.distanceTo(g.position);
+      const urgent=actor.initial||actor.lastHp!==b.hp||b.incoming!=null||b.knock||b.powerT||
+        b.laser||b.shotT||b.punchAnim||b.kick||b.parry||b.burst||b.thrust||b.hook||b.wardT;
+      const interval=distance>90?1/15:distance>38?1/30:0;
+      actor.poseAge+=dt;
+      if(urgent||actor.poseAge+.0001>=interval){
+        poseHero(actor.poseAge,speed,clamp((speed-4)/18,0,1),now+b.id,h,b.laser?0:b.punchAnim,b);
+        actor.poseAge=0;
+      }
       actor.lastHp=b.hp;
       actor.initial=false;
-      poseHero(dt,speed,clamp((speed-4)/18,0,1),now+b.id,h,b.laser?0:b.punchAnim,b);
       if(h.seal) {
         h.seal.rotation.z=now*(st.story.rage?2:.6);
         h.seal.scale.setScalar((st.story.rage?1.28:1)+.09*Math.sin(now*6));
@@ -154,7 +165,6 @@ export function battleView(scene,camera,heroId,mode,map){
       }
       tag.hidden=b.hp<=0;
       if(tag.hidden)continue;
-      const distance=camera.position.distanceTo(g.position);
       if(mode==='mahalle' && b.incoming===null && distance>31 && !tag.classList.contains('locked')){
         tag.hidden=true;continue;
       }

@@ -1,12 +1,13 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=163';
-import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=163';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=163';
-import {styles} from './heroes/index.js?v=163';
-import {makeMotion} from './heroes/motion.js?v=163';
-import { heroById, HEROES } from './roster.js?v=163';
+import {loadSuit,suitSkin,sampleSuit} from './heroes/roster-asset.js?v=164';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=164';
+import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=164';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=164';
+import {styles} from './heroes/index.js?v=164';
+import {makeMotion} from './heroes/motion.js?v=164';
+import { heroById, HEROES } from './roster.js?v=164';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -61,6 +62,16 @@ function surfaceMap() {
   return tex;
 }
 const detail=surfaceMap();
+// Aynı oyundaki tüm zırhlar gökyüzünün anlık rengini paylaşır.
+// Seçim ekranı bağımsız stüdyo ışığını korur.
+const skyLight={dir:new THREE.Vector3(-.7,.44,.56),direct:new THREE.Color(1,.61,.31),
+  bounce:new THREE.Color(.38,.56,.85),wet:0};
+export function lightFighters(sun,dir,hemi,climate){
+  skyLight.dir.copy(dir);
+  skyLight.direct.copy(sun.color).multiplyScalar(.19*sun.intensity);
+  skyLight.bounce.copy(hemi.color).multiplyScalar(.55*hemi.intensity);
+  skyLight.wet=climate.wet||0;
+}
 const varyings='varying vec3 surface, restPos, restNormal;\n';
 
 // Malzeme desenleri eklemle hareket eder. Her parça için kendi dokusunu ve
@@ -68,14 +79,20 @@ const varyings='varying vec3 surface, restPos, restNormal;\n';
 function surfaceMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   mat.userData.wear={value:0};
+  mat.userData.env=skyLight;
+
   mat.userData.glow={value:1};
   mat.onBeforeCompile = (program) => {
+    program.uniforms.suitSun={value:mat.userData.env.dir};
+    program.uniforms.suitDirect={value:mat.userData.env.direct};
+    program.uniforms.suitBounce={value:mat.userData.env.bounce};
+    program.uniforms.suitWet={get value(){return mat.userData.env.wet;}};
     program.uniforms.wear=mat.userData.wear;
     program.uniforms.visorGlow=mat.userData.glow;
     program.uniforms.armorDetail={value:detail};
     program.vertexShader = varyings+'attribute vec3 finish;\n' + program.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n surface = finish; restPos = position; restNormal = normal;');
-    program.fragmentShader = varyings+'uniform sampler2D armorDetail; uniform float wear,visorGlow;\n' + program.fragmentShader
+    program.fragmentShader = varyings+'uniform sampler2D armorDetail; uniform float wear,visorGlow,suitWet; uniform vec3 suitSun,suitDirect,suitBounce;\n' + program.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float rock = step(surface.z, -.1);
         float basalt = step(surface.z,-1.5);
@@ -93,7 +110,7 @@ function surfaceMaterial() {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.28,.24),scuff);
         diffuseColor.rgb *= 1. + mix(.49*grain,1.55*chips,rock);
       `)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(surface.x + .28*grain,.16,1.);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(surface.x + .28*grain - suitWet*.16*smoothstep(.15,.7,surface.y),.11,1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= surface.y;')
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
@@ -108,14 +125,14 @@ function surfaceMaterial() {
         float rim = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         totalEmissiveRadiance+=vec3(.15,.028,.014)*skinMask*rim*rim;
         vec3 worldN = inverseTransformDirection(normal,viewMatrix);
-        vec3 rimTint = mix(vec3(.075,.14,.24),vec3(.78,.39,.14),smoothstep(-.35,.8,-worldN.x+.22*worldN.y));
+        vec3 rimTint = mix(.31*suitBounce,suitDirect,smoothstep(-.3,.86,dot(worldN,suitSun)));
         totalEmissiveRadiance += rimTint*rim*rim*(.32+.63*surface.y);
         // Eklemle hareket eden mikro çizikler, dövülmüş kenar ve sıcak çatlak.
         vec3 eye=normalize(vViewPosition);
         vec3 ref=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
         float sky=smoothstep(-.27,.42,ref.y);
-        vec3 reflected=mix(vec3(.115,.071,.044),vec3(.38,.56,.85),sky);
-        reflected+=vec3(.86,.75,.53)*pow(max(0.,1.-abs(ref.y-.12)),18.);
+        vec3 reflected=mix(vec3(.115,.071,.044),suitBounce,sky);
+        reflected+=suitDirect*pow(max(0.,1.-abs(ref.y-.12)),18.);
         float sheen=pow(rim,3.)*(.4+.6*max(0.,grain+.5));
         totalEmissiveRadiance+=reflected*surface.y*(.14+.47*sheen)*(1.-.5*roughnessFactor);
         totalEmissiveRadiance+=diffuseColor.rgb*sheen*.45*(1.-surface.y);
@@ -666,6 +683,7 @@ function cape(m,torso,split) {
     joints.push([]);
     for (let j=0;j<3;j++) joints[i].push(m.joint('cloth'+i+j,torso,0,0,0));
   }
+  if(m.rigOnly)return;
   const cols=m.lite?14:32, count=m.lite?12:24;
   for(const inside of [false,true]) {
     const start=m.xyz.length/3;
@@ -691,11 +709,17 @@ function cape(m,torso,split) {
   }
 }
 
-const cache = new Map();
+const cache = new Map(),loadedSkins=new Set();
 function buildHero(def, lite) {
   const id = def.id, key = id + (lite ? '-low' : '');
   if (cache.has(key)) return cache.get(key);
   const m = new Model(lite), colors = [...palettes[id],tint(def.color,.3,.14,2.8)];
+  // Yeni yüzeyin kemik merkezleri de yedek modelle aynı kaynaktan gelir.
+  // GLB geldiyse binlerce kullanılmayan köşe ve yüzü üretme.
+  if(loadedSkins.has(id)||loadedSkins.has(id+'-low')){
+    m.rigOnly=true;
+    m.loft=m.oval=m.band=m.bar=m.line=m.plate=()=>{};
+  }
   const root=m.joint('root',null,0,0,0);
   const waist=m.joint('waist',root,0,135,0);
   const torso=m.joint('torso',waist,0,-189,0);
@@ -719,29 +743,33 @@ function buildHero(def, lite) {
   const [base,shell,trim,light]=colors;
   for(const side of sides)styles[id].build(m,joints,side,{base,shell,trim,light});
   if(id==='solar'||id==='volta') cape(m,torso,id==='volta');
-  const skin=id==='titan'?titanSkin(m.bones):id==='solar'?solarSkin(m.bones):null;
+  const skin=id==='titan'?titanSkin(m.bones,lite):id==='solar'?solarSkin(m.bones,lite):suitSkin(id,m.bones,lite);
   const built = {geometry:skin??m.build(), bones:m.bones};
   cache.set(key,built);
   return built;
 }
 
-async function prepareRig(id,load,bytes){
-  const loaded=await load(bytes);
-  if(loaded){
-    for(const key of [id,id+'-low'])if(!cache.get(key)?.geometry.name)cache.delete(key);
+export async function prepareHero(id,lite=false,bytes){
+  const ok=await (id==='solar'?loadSolar(bytes,lite):id==='titan'?loadTitan(bytes,lite):loadSuit(id,bytes,lite));
+  if(ok){
+    const key=id+(lite?'-low':'');
+    if(!loadedSkins.has(key))cache.delete(key);
+    loadedSkins.add(key);
+    if(!cache.get(id+'-low')?.geometry.name)cache.delete(id+'-low');
   }
-  return loaded;
+  return ok;
 }
-export const prepareTitan=bytes=>prepareRig('titan',loadTitan,bytes);
-export const prepareSolar=bytes=>prepareRig('solar',loadSolar,bytes);
+export const prepareTitan=bytes=>prepareHero('titan',false,bytes);
+export const prepareSolar=bytes=>prepareHero('solar',false,bytes);
 
 // Botlar sahneye katılmadan önce hafif modelleri boş karelere yay.
-export function prepareFighters() {
+export function prepareFighters(list=HEROES) {
+  if(!list.length)return;
   let i=0;
   const idle=globalThis.requestIdleCallback || ((fn)=>setTimeout(fn,40));
   function step() {
-    buildHero(HEROES[i++],true);
-    if(i<HEROES.length) idle(step);
+    buildHero(list[i++],true);
+    if(i<list.length) idle(step);
   }
   idle(step);
 }
@@ -790,34 +818,36 @@ function flyCape(h,dt,speed,fly) {
   h.drive += (fly-h.drive)*(1-Math.exp(-dt*5));
   const a=h.phase, k=h.drive;
   const sun=h.solarPose;
+  const cape=sun||h.suitPose;
   // Sırt bağlantısı sabit. Etek ucuna doğru dalga ve fren tepkisi gecikir.
-  if(sun){
-    const tail=sun.tail??=Array.from({length:rows+1},()=>new THREE.Vector3());
+  if(cape){
+    const tail=cape.tail??=Array.from({length:rows+1},()=>new THREE.Vector3());
     tail[0].set(h.motion.bank,h.surge-h.brake,h.motion.land+.45*h.motion.attack);
     const rate=1-Math.exp(-dt*(17+16*k));
     for(let i=rows;i>0;i--)tail[i].lerp(tail[i-1],rate);
   }
   for (let i=1;i<=rows;i++) {
     const r=i/rows, swing=Math.sin(a-7*r), twist=Math.cos(a*1.6-11*r);
-    const drift=((- .16+.14*Math.cos(a*.47))*(1-k)-.42*h.slip-.26*h.motion.turn)*r*r;
-    const sail=(.18*h.brake-.06*h.surge+.14*h.motion.cast+.18*h.motion.land)*r*r;
     for(let j=0;j<3;j++) {
       const u=j-1;
       const bone=h.cloth[i*3+j];
-      bone.position.set(
-        drift + .08*r*twist + (.04+.21*h.motion.cast)*r*u,
-        sail+r*(.12*r*(1-k) + .07*swing + .1*u*(1-k) - .035*k),
-        (.12*h.brake+.26*h.motion.cast)*r+r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
-      );
       bone.rotation.y=.06*r*Math.sin(a+u*2-r*6);
-      if(sun){
-        const v=sun.tail[i],wave=Math.sin(a*1.32-r*8+u*.68);
+      if(cape){
+        const v=cape.tail[i],wave=Math.sin(a*1.32-r*8+u*.68);
         bone.position.set(
           r*r*(-.29*v.x+.054*twist+u*(.026+.071*k+.042*h.motion.cast)),
           r*(.028*wave+.045*(1-k)+.035*u-.045*v.y+.1*v.z),
           r*(.078*wave+.15*k+.13*v.z-.032*v.y+.036*u*twist)
         );
         bone.rotation.x=.033*r*wave;
+      }else{
+        const drift=((- .16+.14*Math.cos(a*.47))*(1-k)-.42*h.slip-.26*h.motion.turn)*r*r;
+        const sail=(.18*h.brake-.06*h.surge+.14*h.motion.cast+.18*h.motion.land)*r*r;
+        bone.position.set(
+          drift + .08*r*twist + (.04+.21*h.motion.cast)*r*u,
+          sail+r*(.12*r*(1-k) + .07*swing + .1*u*(1-k) - .035*k),
+          (.12*h.brake+.26*h.motion.cast)*r+r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
+        );
       }
     }
   }
@@ -825,6 +855,8 @@ function flyCape(h,dt,speed,fly) {
 
 export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const {id,root,torso,head,arms,elbows,hands,legs,knees}=h;
+  h.drop=state.soleDrop||1;
+  h.grounded=!!(state.ground||state.planted);
   const heavy=id==='titan', quick=id==='vega', tech=id==='pulse', fin=id==='vortex', royal=id==='volta';
   // Yatay hızın omuz eksenine izdüşümü, frenleme ve ivme bütün iskelete yayılır.
   const yaw=h.group.rotation.y, vel=state.vel;
@@ -862,15 +894,15 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const rotate=(obj,x,y,z)=>{
     const r=obj.rotation,d=h.motion.channels[obj.name];
     if(d){x+=d[0];y+=d[1];z+=d[2];}
-    const pose=h.titanPose||h.solarPose,target=pose?.joints[obj.name];
+    const pose=h.titanPose||h.solarPose||h.suitPose,target=pose?.joints[obj.name];
     if(target&&pose.weight){
-      const mix=pose.weight;
+      const mix=pose.weight*(pose.weights?.[obj.name]??1);
       // Euler sarmalında en kısa yayı kullan.
       x+=Math.atan2(Math.sin(target.x-x),Math.cos(target.x-x))*mix;
       y+=Math.atan2(Math.sin(target.y-y),Math.cos(target.y-y))*mix;
       z+=Math.atan2(Math.sin(target.z-z),Math.cos(target.z-z))*mix;
     }
-    if(h.solarPose&&target&&pose.weight){
+    if((h.solarPose||h.suitPose)&&target&&pose.weight){
       // Kesintisiz uçuşta ve karşı kola geçen yumrukta en kısa dönüş.
       const f=state.preview?1:1-Math.exp(-dt*(phase<1?79:31));
       r.x+=Math.atan2(Math.sin(x-r.x),Math.cos(x-r.x))*f;
@@ -894,6 +926,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
   if(heavy)sampleTitan(h,state,t,phase,limp,kick,dt);
   if(id==='solar')sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed);
+  if(!heavy&&id!=='solar')sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
   for(const joint of h.kit)rotate(joint,0,0,0);
   if(h.byName.rotor)h.byName.rotor.rotation.y+=dt*h.motion.shot*22;

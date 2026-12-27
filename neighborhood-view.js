@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {shops,addresses} from './neighborhood.js?v=163';
-import {heroById} from './roster.js?v=163';
+import {shops,addresses} from './neighborhood.js?v=164';
+import {heroById} from './roster.js?v=164';
 
 // Tek atlas, tek malzeme. Satır indisi örnek renginin kırmızı kanalında.
 // Panel ile aynı blok matrisini aldığı için tabela da döşemeyle devrilir.

@@ -6,6 +6,15 @@ import {MeshoptDecoder} from '../vendor/meshopt_decoder.module.js';
 import {resource} from '../resources.js';
 
 export function rigAsset(name,path,required){
+  const full=variant(name,path,required);
+  const low=variant(name,path.replace('.glb','-low.glb'),required);
+  return {
+    load:(bytes,lite=false)=>(lite?low:full).load(bytes),
+    skin:(bones,lite=false)=>lite?(low.skin(bones)??full.skin(bones)):(full.skin(bones)??low.skin(bones)),
+    get clips(){return full.clips??low.clips;}
+  };
+}
+function variant(name,path,required){
   let asset, pending;
   async function load(bytes){
     if(!pending)pending=(async()=>{
@@ -20,7 +29,7 @@ export function rigAsset(name,path,required){
         const tracks=[];
         for(const track of action.tracks){
           const [bone,prop]=track.name.split('.');
-          if(prop==='quaternion')tracks.push({bone,sample:track.createInterpolant()});
+          if(prop==='quaternion')tracks.push({bone,mirror:bone.replace(/-?1$/,s=>s==='1'?'-1':'1'),sample:track.createInterpolant()});
         }
         clips[action.name]={tracks,duration:action.duration};
       }
@@ -63,7 +72,7 @@ export function rigAsset(name,path,required){
       for(let i=0;i<source.position.count;i++){
         const k=i+offset;
         dst.position.copyAt(k,source.position,i);
-        dst.normal.copyAt(k,source.normal,i);
+        dst.normal.setXYZ(k,source.normal.getX(i),source.normal.getY(i),source.normal.getZ(i));
         dst.color.setXYZ(k,c.r,c.g,c.b);
         dst.finish.setXYZ(k,m.roughness,m.metalness,rock?-2:m.emissive.isColor&&m.emissive.r?m.emissiveIntensity:0);
         let mass=0;

@@ -20,6 +20,7 @@ if (isMainThread) {
   const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
     scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
+  scenario('Kül Meydanı · kamera merkezi yanındaki dar sütun','mahalle',{lens:true});
   scenario('Kül Meydanı · taşıyıcı kaybı katları sırayla koparır','mahalle',{partial:true,hero:'titan'});
   scenario('Devrilen kat karşı bloğa çarpar ve uzaktaki binayı korur','mahalle',{impact:true});
   for(const win of [false,true])scenario('Kül Meydanı · '+(win?'son kalan':'çember ve sıralama'),'mahalle',{win,hero:'esik'});
@@ -108,7 +109,18 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.fullMatch){
+  if(workerData.lens){
+    await send({t:'eval',src:`
+      S.player.pos.set(0,1,2);
+      S.player.vel.set(0,0,0);
+      S.world.createCollider(S.RAPIER.ColliderDesc.cuboid(.065,2,.4).setTranslation(.19,1.5,5));
+      S.step(1);return true;
+    `});
+    await step({cam:'third',yaw:0,pitch:0});
+    assert.ok(state.camK>.15&&state.camK<.5,String(state.camK));
+    await step({cam:'pov',yaw:0,pitch:0});
+    assert.equal(state.camK,1);
+  }else if(workerData.fullMatch){
     let peak=0,broken=0;
     for(let tick=0;tick<9600&&!state.game.end;tick++){
       const p=state.player,dist=b=>Math.hypot(...b.pos.map((x,i)=>x-p.pos[i]));

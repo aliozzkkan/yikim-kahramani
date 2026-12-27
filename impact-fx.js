@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {blasts,detonation} from './detonation.js?v=163';
+import {blasts,detonation} from './detonation.js?v=164';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -22,12 +22,15 @@ function turbulence() {
 
 const vertex = `
 attribute vec4 centerSize;
+uniform vec4 hotSpot;
 attribute vec4 life;
 varying vec2 st;
 varying vec4 state;
-varying float aboveGround;
+varying float aboveGround,irradiance;
 void main(){
   state=life;
+  vec3 delta=centerSize.xyz-hotSpot.xyz;
+  irradiance=min(1.,hotSpot.w/(16.+dot(delta,delta)));
   aboveGround=(centerSize.y+dot(viewMatrix[1].xy,position.xy)*centerSize.w)/clamp(centerSize.w*.13,.38,1.6);
   vec4 c=modelViewMatrix*vec4(centerSize.xyz,1.);
   vec2 v=position.xy;
@@ -47,28 +50,37 @@ const fragment=`
 uniform sampler2D cloud;
 varying vec2 st;
 varying vec4 state;
-varying float aboveGround;
+varying float aboveGround,irradiance;
 void main(){
-  float r=length(st);
-  if(r>1.)discard;
+  float rr=dot(st,st);
+  if(rr>1.||state.w<.013)discard;
+  float r=sqrt(rr);
   float t=state.x;
   float seed=state.z;
   // İlk parlamanın geniş yüzeyi gürültü örneklemez. Dalganın iç
   // kısmını ve saydam uçları da renk dönüşümünden önce at.
-  if(state.w<.013 || (state.y>3.5 && r<.60)) discard;
+  if(state.y>3.5 && r<.60) discard;
   if(state.y>1.5 && state.y<2.5){
     gl_FragColor=vec4(1.8,1.13,.52,state.w*(1.-r)*(1.-r));
     #include <colorspace_fragment>
     return;
   }
   float noise=texture2D(cloud,st*.56+vec2(seed,t*.17)).r;
-  float f=texture2D(cloud,st*1.33+vec2(t*.24,seed)+noise*.13).r;
+  #ifdef SIMPLE_CLOUD
+    float f=noise;
+  #else
+    float f=texture2D(cloud,st*1.33+vec2(t*.24,seed)+noise*.13).r;
+  #endif
   float n=(noise*.74+f*.26)-.5;
   float density=1.-smoothstep(.16,.95,r+n*.86);
   float a=state.w*density*(1.-smoothstep(.84,1.,r));
   vec3 c;
   if(state.y<.5){
-    float shade=texture2D(cloud,st*.56+vec2(seed+.042,t*.17+.063)).r;
+    #ifdef SIMPLE_CLOUD
+      float shade=noise+.085*st.y;
+    #else
+      float shade=texture2D(cloud,st*.56+vec2(seed+.042,t*.17+.063)).r;
+    #endif
     // Zeminin bulut düzlemini kestiği yerde sert çizgi bırakma.
     a*=smoothstep(0.,1.,aboveGround+.26*n);
     float scatter=clamp(.41+n*1.51+(noise-shade)*1.22,0.,1.);
@@ -88,6 +100,8 @@ void main(){
     c=vec3(1.,.87,.70);
     a=state.w*(1.-smoothstep(.002,.16,abs(r-.84+n*.14)))*(.47+n);
   }
+  // En yakın patlama dumanı içeriden aydınlatır.
+  if(state.y<1.5)c+=vec3(1.19,.32,.056)*irradiance*density*(1.-t);
   gl_FragColor=vec4(c,a);
   #include <colorspace_fragment>
 }`;
@@ -100,7 +114,8 @@ export function impactFX(scene, camera, terrain, software) {
   const center=data(),life=data();
   geo.setAttribute('centerSize',center);geo.setAttribute('life',life);
   const cloud=new THREE.Mesh(geo,new THREE.ShaderMaterial({
-    uniforms:{cloud:{value:turbulence()}},vertexShader:vertex,fragmentShader:fragment,
+    defines:software?{SIMPLE_CLOUD:1}:{},
+    uniforms:{cloud:{value:turbulence()},hotSpot:{value:new THREE.Vector4()}},vertexShader:vertex,fragmentShader:fragment,
     depthWrite:false,transparent:true,side:THREE.DoubleSide,forceSinglePass:true,
   }));
   cloud.renderOrder=4;cloud.frustumCulled=false;geo.instanceCount=0;
@@ -109,7 +124,7 @@ export function impactFX(scene, camera, terrain, software) {
   scene.add(cloud,flash);
   let cursor=0, budget=capacity, tier=1;
   const slots=Array.from({length:capacity},()=>({pos:new THREE.Vector3(),v:new THREE.Vector3(),remain:0}));
-  const visible=[];
+  const visible=[],cameraDir=new THREE.Vector3(),offset=new THREE.Vector3();
   function puff(type,x,y,z,vx,vy,vz,size,duration,opacity=1){
     if(budget<=0)return;
     budget--;
@@ -125,6 +140,24 @@ export function impactFX(scene, camera, terrain, software) {
       puff(0,x+dx*scale*.22,Math.max(y,terrain.terrainH(x,z))+scale*.12,z+dz*scale*.22,
         dx*scale*.54,1+Math.random()*1.9,dz*scale*.54,scale*(1.15+rnd(.35)),2.25+Math.random()*2,.58);
     }
+  }
+  // Önce döşemenin iki yanından çıkan yatay toz, sonra ağır ve
+  // gecikmeli bulut. Cephe yönünü çarpan köşenin hızından al.
+  function collapse(x,y,z,size,force,vx=0,vz=0){
+    const d=(x-camera.position.x)**2+(y-camera.position.y)**2+(z-camera.position.z)**2;
+    if(d>205**2||!budget)return;
+    const yaw=Math.atan2(vz,vx),speed=Math.min(16,Math.hypot(vx,vz));
+    const n=d>92**2?2:[9,7,5,3][tier],r=clamp(size*.37,2,9);
+    const scale=clamp(force,.6,2.6);
+    for(let i=0;i<n;i++){
+      const a=yaw+2*Math.PI*i/n+rnd(.14),dx=Math.cos(a),dz=Math.sin(a);
+      const v=(8+rnd(2))*scale+speed*Math.max(0,Math.cos(a-yaw));
+      const k=.45+Math.random()*.5;
+      puff(0,x+dx*r*k,y+.27,z+dz*r*k,dx*v,1.15+rnd(.32),dz*v,
+        r*(.72+k*.64),1.04+Math.random()*.92,.53);
+    }
+    for(let i=0;i<(tier>1?1:3);i++)puff(0,x+rnd(r*.47),y+.37,z+rnd(r*.47),
+      vx*.21,1.38+scale,vz*.21,r*(1.37+Math.random()),2.74+Math.random(),.67);
   }
   function blast(p,scale=1,kind='boom') {
     const {x,y,z}=p;
@@ -175,7 +208,9 @@ export function impactFX(scene, camera, terrain, software) {
   function step(dt,level){
     fire.update(dt,level);
     visible.length=0;tier=level;budget=[44,36,24,16][tier];flash.intensity*=Math.exp(-9*dt);
+    cloud.material.uniforms.hotSpot.value.set(flash.position.x,flash.position.y,flash.position.z,flash.intensity*.53);
     const drag=Math.exp(-2.1*dt);
+    camera.getWorldDirection(cameraDir);
     for(const p of slots){
       if(p.remain<=0 || (p.remain-=dt)<=0)continue;
       p.pos.addScaledVector(p.v,dt);
@@ -183,18 +218,31 @@ export function impactFX(scene, camera, terrain, software) {
         p.v.x=p.v.x*drag+.055*dt;p.v.z*=drag;
         p.v.y=Math.max(.8,p.v.y*Math.exp(-.78*dt));
       }
-      p.dist=p.pos.distanceToSquared(camera.position);
-      if(p.dist<850*850)visible.push(p);
+      offset.subVectors(p.pos,camera.position);
+      p.dist=offset.lengthSq();
+      if(p.dist<850*850&&offset.dot(cameraDir)>(p.kind<3?0:-p.size))visible.push(p);
     }
     visible.sort((a,b)=>b.dist-a.dist);
-    let i=0;
+    // Yakındaki yoğun saydam bulutlar aynı pikselleri tekrar tekrar örter.
+    // Basınç halkası ve ilk parlama bu sınıra girmez.
+    let i=0,coverage=0;
+    const limit=software?1.35:[6.4,4.6,3.2,2.2][tier];
     for(const p of visible) {
       const t=1-p.remain/p.duration;
       const sc=p.kind===3?1:p.kind===4?.14+1.13*t*(2-t):p.kind===2?1:.22+.78*(1-Math.pow(1-t,4));
       const alpha=p.kind===3?Math.min(1,p.remain*.25):p.kind===0?Math.min(1,t*12)*(1-t):(1-t*t);
       if(p.alpha*alpha<.014 || (p.kind<2 && p.dist<(p.size*sc*.21)**2))continue;
+      let opacity=p.alpha*alpha;
+      if(p.kind<2){
+        const area=(p.size*sc)**2/Math.max(1,p.dist);
+        if(area<.000011)continue;
+        const fade=1-THREE.MathUtils.smoothstep(coverage,.72*limit,limit);
+        opacity*=fade;
+        coverage+=Math.min(.47,area*opacity);
+        if(opacity<.014)continue;
+      }
       center.setXYZW(i,p.pos.x,p.pos.y,p.pos.z,p.size*sc);
-      life.setXYZW(i++,t,p.kind,p.seed,p.alpha*alpha);
+      life.setXYZW(i++,t,p.kind,p.seed,opacity);
     }
     geo.instanceCount=i;
     cloud.visible=i>0;
@@ -205,16 +253,18 @@ export function impactFX(scene, camera, terrain, software) {
   function wave(x,y,z,r){
     puff(4,x,y+.16,z,0,0,0,r,Math.max(.34,r/115),.96);
   }
-  return {slots,dust,blast,step,wave};
+  return {slots,dust,blast,step,wave,collapse};
 }
 
 // Darbeden kopan sıcak parçalar. Başlangıç hızı, sürüklenme ve düşüşü tek
 // çizimde çöz. Her şeridin kuyruğu aynı yörüngenin daha erken bir örneği.
-export function sparkTrails(scene,camera,software) {
+export function sparkTrails(scene,camera,software,terrain) {
   const capacity=software?96:360;
   const geo=new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2,2));
   const attribute=()=>new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
   const start=attribute(), velocity=attribute(), tint=attribute();
+  const floor=new THREE.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('groundY',floor);
   geo.setAttribute('originTime',start);
   geo.setAttribute('speedLife',velocity);
   geo.setAttribute('glow',tint);
@@ -225,13 +275,23 @@ export function sparkTrails(scene,camera,software) {
     vertexShader:`
       uniform float clock;
       attribute vec4 originTime,speedLife,glow;
+      attribute float groundY;
       varying vec4 radiance;
       vec3 path(float t){
-        return originTime.xyz+speedLife.xyz*(1.-exp(-1.7*t))/1.7-vec3(0.,8.4*t*t,0.);
+        // Analitik ilk temas. Kuyruk da baş ile aynı yörüngeyi örnekler.
+        float vy=speedLife.y;
+        float hit=(vy+sqrt(vy*vy+44.*max(0.,originTime.y-groundY)))/22.;
+        float after=max(0.,t-hit);
+        float air=t-after;
+        vec3 p=originTime.xyz;
+        p.xz+=speedLife.xz*(1.-exp(-1.7*(air+after*.54)))/1.7;
+        p.y+=vy*air-11.*air*air;
+        p.y+=max(0.,after*(.32*(22.*hit-vy)-11.*after));
+        return p;
       }
       void main(){
         float age=clock-originTime.w;
-        if(age>speedLife.w||speedLife.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        if(age<0.||age>speedLife.w||speedLife.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec3 head=(modelViewMatrix*vec4(path(age),1.)).xyz;
         vec3 tail=(modelViewMatrix*vec4(path(max(0.,age-.052)),1.)).xyz;
         vec2 axis=head.xy-tail.xy;
@@ -239,7 +299,9 @@ export function sparkTrails(scene,camera,software) {
         vec3 p=mix(tail,head,uv.y);
         p.xy+=position.x*width*glow.w*clamp(-p.z*.08,1.,3.);
         float life=1.-age/speedLife.w;
-        radiance=vec4(glow.rgb,uv.y*life*life*smoothstep(.4,2.,-head.z));
+        vec3 hot=mix(glow.rgb*vec3(1.,.35,.19),glow.rgb,smoothstep(.16,.62,life));
+        hot+=vec3(.8,.61,.46)*smoothstep(.72,.99,life)*uv.y;
+        radiance=vec4(hot,uv.y*life*smoothstep(.4,2.,-head.z));
         gl_Position=projectionMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -260,14 +322,17 @@ export function sparkTrails(scene,camera,software) {
     if(!count)return;
     budget-=count;
     color.setHex(hex);
+    const ground=(terrain?.terrainH(at.x,at.z)??0)+.04;
     for(let i=0;i<count;i++){
       const index=next++%capacity;
       const angle=Math.random()*Math.PI*2,speed=(7+Math.random()*17)*Math.sqrt(power);
-      const life=.25+Math.random()*.55;
-      start.setXYZW(index,at.x,at.y,at.z,clock.value);
+      const delay=i%4===0?.055+Math.random()*.11:0;
+      const life=.29+Math.random()*.55+delay*2;
+      floor.setX(index,ground);
+      start.setXYZW(index,at.x,Math.max(ground,at.y),at.z,clock.value+delay);
       velocity.setXYZW(index,speed*Math.sin(angle),speed*(Math.random()-.19),speed*Math.cos(angle),life);
       tint.setXYZW(index,color.r+.3,color.g+.12,color.b+.04,.012+Math.random()*.019);
-      until=Math.max(until,clock.value+life);
+      until=Math.max(until,clock.value+delay+life);
     }
     dirty=true;
   }
@@ -276,7 +341,7 @@ export function sparkTrails(scene,camera,software) {
     clock.value+=Math.min(dt,.07);
     mesh.visible=clock.value<until;
     if(dirty){
-      start.needsUpdate=velocity.needsUpdate=tint.needsUpdate=true;
+      floor.needsUpdate=start.needsUpdate=velocity.needsUpdate=tint.needsUpdate=true;
       geo.instanceCount=Math.min(next,capacity);
       dirty=false;
     }

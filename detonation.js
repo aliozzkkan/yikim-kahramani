@@ -42,6 +42,7 @@ void main(){
   float t=info.x;
   float face=clamp(dot(normalize(normalEye),normalize(view)),0.,1.);
   float edge=1.-face;
+  if(info.z>3.5 && face>.57)discard;
   float f=texture2D(cloud,field.xy*.42+field.z*.19).r;
   vec3 col;
   float alpha;
@@ -112,6 +113,7 @@ export function detonation(scene,camera,noise,software){
       const a=yaw+i*2.39996,seed=Math.random(),r=i>1?s*(1.7+seed*2.2)*(b.jet?1.82:1):0;
       b.x=p.x;b.y=p.y;b.z=p.z;
       b.dx=Math.cos(a)*r;b.dz=Math.sin(a)*r;
+      b.swirl=(seed-.5)*1.22;
       b.rise=s*spec.rise*(.58+seed*.55);
       b.seed=i?seed:spec.heat===1?1:.12;
       b.kind=i?spec.heat:4;
@@ -138,9 +140,11 @@ export function detonation(scene,camera,noise,software){
       if((b.kind===4 && (t<.05 || t>.86)) || t>.965)continue;
       const shell=b.kind===4,u=1-(1-t)**3;
       b.radius=b.size*(shell?.09+.91*u:.26+.85*u);
-      b.px=b.x+b.dx*u;
+      // Dışa doğru hız söndüğünde dönen sıcak gaz halkası merkeze kıvrılır.
+      const curl=shell||b.jet?0:b.swirl*t,spread=u*(1-curl*curl);
+      b.px=b.x+b.dx*spread-b.dz*curl;
       b.py=b.y+(shell?.1:b.jet?b.rise*t*(2.12-1.37*t):b.rise*t);
-      b.pz=b.z+b.dz*u;
+      b.pz=b.z+b.dz*spread+b.dx*curl;
       const c=camera.position;
       b.distance=(c.x-b.px)**2+(c.y-b.py)**2+(c.z-b.pz)**2;
       if(b.distance<b.radius*b.radius*.78||b.distance>310**2)continue;

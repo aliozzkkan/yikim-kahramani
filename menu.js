@@ -1,7 +1,7 @@
-import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=163';
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=164';
 import { resource } from './resources.js';
-import { HEROES, heroById } from './roster.js?v=163';
-import {zones,areaLabel} from './flight-zone.js?v=163';
+import { HEROES, heroById } from './roster.js?v=164';
+import {zones,areaLabel} from './flight-zone.js?v=164';
 import { mapFromUrl } from './terrain.js?v=7';
 
 const $ = id => document.getElementById(id);
@@ -135,7 +135,14 @@ export function refreshMenu(){
   $('keyDash').textContent=h.dash+cd+' · '+h.passive;
   $('keyPower').textContent=h.power+' · '+h.description;
   document.querySelector('[data-move="flight"]').textContent=h.jump?(h.id==='pulse'?'Jet':'Sıçrayış'):h.move;
-  document.querySelector('[data-move="laser"]').hidden=h.id!=='solar';
+  const shotPreview=document.querySelector('[data-move="laser"]');
+  shotPreview.textContent={solar:'Lazer',titan:'Kaya',vega:'Kanca',volta:'Ark',vortex:'Burgu',
+    pulse:'Tarama',esik:'Mühür',hukum:'Top'}[h.id];
+  shotPreview.title=h.weapon.name;
+  const mobility=document.querySelector('[data-move="mobility"]');
+  mobility.textContent={solar:'Hız',titan:'Omuz',vega:'Adım',volta:'Adım',vortex:'Dalış',
+    pulse:'İtki',esik:'Geçit',hukum:'Kalkan'}[h.id];
+  mobility.title=h.dash;
   $('rivalRow').hidden=sel.mode!=='arena';
   $('rival').value=sel.rival;
   const duel=sel.mode==='arena'&&sel.rival;
@@ -186,11 +193,11 @@ let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js?v=163');
+    viewer ??= await import('./showcase.js?v=164');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
-    viewer.show($('studio'),sel.hero,listenToMove);
+    await viewer.show($('studio'),sel.hero,listenToMove);
   } catch(e) {
     console.warn('Model önizlemesi kullanılamıyor',e);
     hidePreview();
@@ -212,7 +219,7 @@ for (const b of document.querySelectorAll('[data-d]')) b.onclick=()=>{sel.diff=+
 let lobbyTimer;
 async function poll(){
   if(!panel.open||$('lobbyRow').hidden||$('maps').hidden) return;
-  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=163');
+  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=164');
   const result=await fetchLobbies();
   $('lobbyRow').textContent=result ? Object.keys(maps).map(id=>`${maps[id][0]} ${result[id]||0}/${MAX_USERS}`).join(' · ') : 'Lobi bilgisi alınamadı';
   clearTimeout(lobbyTimer);lobbyTimer=setTimeout(poll,5000);
@@ -269,15 +276,16 @@ function stopPreviewSound(){
 }
 async function listenToMove(id,mode){
   stopPreviewSound();
-  if(!settings.volume || mode==='idle'||mode==='laser')return;
+  if(!settings.volume || mode==='idle')return;
   const ctx=openAudio(),request=previewRequest;
   if(!ctx)return;
   try{
-    const {effectsFor}=await import('./effect-library.js?v=163');
+    const {effectsFor}=await import('./effect-library.js?v=164');
     const samples=await effectsFor(ctx);
     if(request!==previewRequest || document.hidden || sel.hero!==id || !settings.volume)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
-    source.buffer=samples.get(mode==='power'?id:(mode==='strike'?'strike-':'boost-')+id);
+    const shot={solar:'sizzle',titan:'crack',vega:'cut',volta:'zap',vortex:'swing',pulse:'rotor',esik:'electric',hukum:'kinetic'};
+    source.buffer=samples.get(mode==='laser'?shot[id]:mode==='power'?id:(mode==='strike'?'strike-':'boost-')+id);
     gain.gain.value=.45*settings.volume/100;
     source.connect(gain).connect(ctx.destination);
     source.onended=()=>{
@@ -352,7 +360,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=163');
+    game=await import('./game-mt.js?v=164');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

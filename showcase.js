@@ -1,19 +1,22 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
-import {heroById} from './roster.js?v=163';
-import {solarRays} from './solar-rays.js?v=163';
-import {heroLight} from './heroes/light.js?v=163';
-import { makeHero, poseHero,prepareTitan,prepareSolar } from './fighters.js';
-await Promise.all([prepareTitan(),prepareSolar()]);
+import {heroById} from './roster.js?v=164';
+import {solarRays} from './solar-rays.js?v=164';
+import {heroLight} from './heroes/light.js?v=164';
+import { makeHero, poseHero,prepareHero } from './fighters.js';
 
-let preview;
-export function show(canvas, heroId,listenToMove) {
+
+let preview,selection=0;
+export async function show(canvas, heroId,listenToMove) {
   if (preview && preview.canvas !== canvas) hide();
   preview ??= createPreview(canvas,listenToMove);
-  preview.select(heroId);
+  const ticket=++selection;
+  await prepareHero(heroId);
+  if(ticket===selection)preview.select(heroId);
 }
 
 export function hide() {
+  selection++;
   preview?.dispose();
   preview = null;
 }
@@ -63,9 +66,9 @@ function createPreview(canvas,listenToMove) {
   for(const button of moves)button.addEventListener('click',()=>{
     for(const b of moves)b.setAttribute('aria-pressed',String(b===button));
     mode=button.dataset.move;
-    listenToMove(actor.id,mode);
+    if(actor)listenToMove(actor.id,mode);
     age=0;dirty=true;
-    yaw=Math.PI-(mode==='flight'?1.06:mode==='strike'||mode==='laser'?.73:.37);
+    yaw=Math.PI-(mode==='flight'||mode==='mobility'?1.06:mode==='strike'||mode==='laser'?.73:.37);
     tilt=0;
   },{signal:events.signal});
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -112,13 +115,16 @@ function createPreview(canvas,listenToMove) {
     last = now;
     time += dt;
     age+=dt;
-    const phase=reduced.matches?.18:age%2.4;
+    const phase=reduced.matches?(mode==='power'?.4:mode==='laser'?.073:.18):age%2.4;
     const leap=mode==='flight'&&heroById(actor.id).jump>0;
-    const solar=actor.id==='solar',flight=mode==='flight'&&!leap;
+    const mobility=mode==='mobility',solar=actor.id==='solar';
+    const flight=mode==='flight'&&!leap||mobility&&solar;
+    const rush=mobility?Math.max(0,1-phase/1.21):0;
+    const burst=(actor.id==='vega'?.21:actor.id==='volta'?.28:.34)*rush;
     const cycle=age%4.2;
     const fly=flight?(solar&&!reduced.matches?THREE.MathUtils.smoothstep(cycle,0,.82)*(1-THREE.MathUtils.smoothstep(cycle,3.24,4.16)):1):0;
     const laser=solar&&mode==='laser'&&(reduced.matches||phase<1.78);
-    const dash=solar&&flight&&cycle>1.66&&cycle<3.13;
+    const dash=solar&&flight&&(mobility||cycle>1.66&&cycle<3.13);
     const arc=leap?Math.sin(phase*Math.PI/2.4):0;
     actor.group.position.y=arc*.22;
     const turn=fly*Math.sin(time*1.91);
@@ -127,10 +133,15 @@ function createPreview(canvas,listenToMove) {
     const at=strike?(reduced.matches?.078:phase%1.2):10;
     const punch=at<.3?1-at/.3:at>.44&&at<.72?1-(at-.44)/.28:0;
     const powerT=power?Math.max(0,(actor.id==='pulse'?3:.55)-phase*.58):0;
+    const weapon=mode==='laser'&&!solar;
+    const interval=heroById(actor.id).weapon.period;
+    const shotT=weapon&&phase<1.75?Math.max(0,.3-phase%interval):0;
     const speed=leap?20:fly*(dash?92:32+turn*9);
     poseHero(dt,speed,fly,time,actor,punch,{
-      preview:true,transition:!reduced.matches&&flight,laser,dash,dashLevel:3,planted:mode==='idle'||(mode==='strike'&&at<.74),powerT,tilt:-1.32*fly,
-      jumps:leap?0:undefined,thrust:leap&&actor.id==='pulse',
+      burst:solar||actor.id==='hukum'?0:burst,wardT:actor.id==='hukum'?rush*2.8:0,
+      shotT,shotCd:shotT?interval-phase%interval:0,hook:weapon&&actor.id==='vega'&&phase<1.3,
+      preview:true,transition:!reduced.matches&&flight,laser,dash,dashLevel:3,planted:!flight&&!leap,powerT,tilt:-1.32*fly,
+      jumps:leap?0:undefined,thrust:(leap||rush>0)&&actor.id==='pulse',
       vel:[-Math.sin(yaw)*speed,leap?27*Math.cos(phase*Math.PI/2.4):0,-Math.cos(yaw)*speed],
       strike:at>.44?'uppercut':'jab',kick:at>.74?1.2-at:0,
     });
@@ -161,14 +172,12 @@ function createPreview(canvas,listenToMove) {
       if (actor?.id === id) return;
       if(actor)listenToMove(actor.id,'idle');
       release();
-      if(mode==='laser'&&id!=='solar'){
-        mode='idle';
-        for(const b of moves)b.setAttribute('aria-pressed',String(b.dataset.move===mode));
-      }
       actor = makeHero(id);
       // Ana oyunla paylaşılan tampon ve dokuların ömrünü etkileme.
       actor.mesh.geometry = actor.mesh.geometry.clone();
       const material = actor.mesh.material, compile = material.onBeforeCompile;
+      material.userData.env={dir:new THREE.Vector3(-.7,.44,.56),direct:new THREE.Color(1,.61,.31),
+        bounce:new THREE.Color(.38,.56,.85),wet:0};
       material.onBeforeCompile = (shader, renderer) => {
         compile.call(material, shader, renderer);
         for (const uniform of Object.values(shader.uniforms)) {
@@ -179,7 +188,7 @@ function createPreview(canvas,listenToMove) {
         }
       };
       scene.add(actor.group);
-      yaw = Math.PI - (mode==='flight'?1.06:mode==='strike'||mode==='laser'?.73:.37);
+      yaw = Math.PI - (mode==='flight'||mode==='mobility'?1.06:mode==='strike'||mode==='laser'?.73:.37);
       age=0;
       tilt = 0;
       dirty = true;
