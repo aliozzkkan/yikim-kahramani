@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=162';
-import {heroById} from './roster.js?v=162';
+import {chapterFor} from './campaign.js?v=163';
+import {heroById} from './roster.js?v=163';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -146,7 +146,7 @@ export function battleView(scene,camera,heroId,mode,map){
       }
       actor.lastHp=b.hp;
       actor.initial=false;
-      poseHero(dt,speed,clamp((speed-4)/18,0,1),now+b.id,h,b.punchAnim,b);
+      poseHero(dt,speed,clamp((speed-4)/18,0,1),now+b.id,h,b.laser?0:b.punchAnim,b);
       if(h.seal) {
         h.seal.rotation.z=now*(st.story.rage?2:.6);
         h.seal.scale.setScalar((st.story.rage?1.28:1)+.09*Math.sin(now*6));

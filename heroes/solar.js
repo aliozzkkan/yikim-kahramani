@@ -34,7 +34,17 @@ export function paint(e,m){
   const c=m.cast,t=m.age;
   for(const s of [-1,1]){
     e.on('kit'+s);
-    e.flare(s*.09,.12,.016,.042+.13*c,.6+.4*c);
+    e.flare(s*.09,.12,.071,.042+.13*c,.6+.4*c);
+    if(m.fly>.25){
+      // Kanat uçlarının ardında basınç izi. Yerel +Y, uçuşta ileri bakar.
+      const length=.29+.83*m.fly,lean=.11*m.bank;
+      e.line(s*.152,.10,.106,s*.165+lean,.1-length,.155,.023,m.fly*.53);
+      e.line(s*.222,.03,.116,s*.237+lean,.03-length*.57,.159,.013,m.fly*.42);
+    }
+    if(m.attack>.08&&m.hand===s){
+      e.on('hand'+s);
+      e.arc(0,-.056,-.015,.083,m.time*11,4.4,.016,m.attack*.75,'xz');
+    }
   }
   if(!c)return;
   e.on('head');

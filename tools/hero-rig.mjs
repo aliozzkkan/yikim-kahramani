@@ -1,6 +1,6 @@
 // Blender'da da oyundaki gerçek eklem merkezleri ve ebeveyn zincirleri kullanılır.
 import {makeHero} from '../fighters.js';
-const hero=makeHero('titan');
+const hero=makeHero(process.argv[2]);
 hero.root.scale.setScalar(1);
 hero.group.updateMatrixWorld();
 const rig=hero.mesh.skeleton.bones.map(b=>({

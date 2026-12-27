@@ -47,6 +47,9 @@ export function viewArms(scene,hero){
     const launch=Math.sin(Math.PI*release);
     const fire=p.shotT>0&&h.id==='pulse'?Math.min(1,p.shotCd/.075):0;
     const m=hero.motion,k=1-Math.exp(-18*dt);
+    const sun=hero.solarPose,heat=sun?.light||0;
+    const flare=heat*Math.exp(-15*(sun?.laserAge||0));
+    const soar=(sun?.flight||0)*(1-carry)*(1-guard)*(1-drop)*(1-heat);
     guard+=((p.parry||p.ward?1:0)-guard)*k;
     drop+=(Math.min(1,(p.hit||0)*.62+(p.knock||0)+(p.stun||0)) -drop)*k;
     turn+=(m.turn-turn)*k;
@@ -55,12 +58,13 @@ export function viewArms(scene,hero){
     h.group.position.copy(cam.position);h.group.quaternion.copy(cam.quaternion);
     const ratio=Math.min(1,cam.aspect/1.4),zoom=Math.tan(cam.fov*Math.PI/360)/.84;
     mesh.material.userData.wear.value=1-p.hp/p.maxHp;
-    mesh.material.userData.glow.value=1+2*m.cast+1.3*m.shot;
+    mesh.material.userData.glow.value=1+2*m.cast+1.3*m.shot+heat*2;
+    if(sun)mesh.material.emissive.setRGB(.16*heat,.051*heat,.006*heat);
     for(let i=0;i<2;i++){
       const side=i?1:-1, lead=m.hand===side,elbow=h.elbows[i],hand=h.hands[i];
       const punch=lead?m.attack:0,load=lead?m.load:0;
       const cast=Math.max(p.hook&&i?1:0,m.cast*(i||mage||heavy?1:.55),m.shot*(i?1:.2),p.grip?.87:0);
-      const straight=Math.max(punch,cast,p.pound?1:0,m.fly*(i?.84:.25));
+      const straight=Math.max(punch,cast,p.pound?1:0,sun?soar*(i?.86:p.dash?.74:.16):m.fly*(i?.84:.25));
       const sweep=(p.strike==='uppercut'?punch:0);
       const pump=side*move*Math.cos(phase);
       // Blender'daki omuz ve dirsek hareketini nişangâhı açık bırakacak
@@ -74,7 +78,7 @@ export function viewArms(scene,hero){
       const castStone=pose?.name==='Cast'?lift:0;
       const fault=pose?.name==='Fault'?pose.bend*weight:0;
       const grip=carry>.04||release>0?.11+.12*carry:staff&&i?1:Math.max(punch,.79-.78*cast-.16*guard-.35*drop);
-      const close=Math.max(grip,fault,.84*ram);
+      const close=sun?Math.max(punch,.9*straight,grip-.55*heat):Math.max(grip,fault,.84*ram);
       curl[i]+=(close-curl[i])*(1-Math.exp(-dt*35));
       const fingers=h.body.limbs[i];
       for(let j=0;j<4;j++){
@@ -106,6 +110,15 @@ export function viewArms(scene,hero){
         point.y+=(up+.042*lift-.155*fault+(i?.115:-.044)*ram-.025*roll)*zoom;
         point.z+=.036*roll-.071*castStone-.045*fault;
       }
+      if(sun){
+        const chamber=lead?m.load:0;
+        const follow=lead?m.returning:0;
+        const guardHand=lead?0:m.attack;
+        // Garddaki el yüzü korur. Aparkatın yayı başın önünden yükselir.
+        point.x+=side*zoom*ratio*(.054*heat+.035*chamber+.048*soar-.052*guardHand-.027*punch);
+        point.y+=zoom*((i?-.034:.042)*heat-.043*flare+.043*guardHand+.043*sweep-.019*follow+.023*soar*m.bank);
+        point.z+=.046*chamber-.094*punch+.027*flare+.018*follow;
+      }
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
@@ -122,6 +135,11 @@ export function viewArms(scene,hero){
         elbow.rotateZ(side*(ram*.57+roll*.15));
         hand.rotation.x+=.34*castStone-.23*fault-.14*roll;
         hand.rotation.z+=side*(.32*ram+.27*lift);
+      }
+      if(sun){
+        elbow.rotateY(side*(.53*punch-.42*heat));
+        hand.rotation.z+=side*(.39*heat+.31*sweep+.13*soar);
+        hand.rotation.x+=.16*flare-.18*punch;
       }
       if(staff && i)hand.rotation.x+=.4;
       if(i)hand.rotation.x+=fire*.18;

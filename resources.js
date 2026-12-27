@@ -5,11 +5,11 @@ export function resource(path) {
 }
 
 export function createGameWorker(options) {
-  const url = resource('sim.js?v=162');
+  const url = resource('sim.js?v=163');
   for (const [name, value] of Object.entries(options)) url.searchParams.set(name, value);
   return new Worker(url, { type: 'module' });
 }
 
 export function createSoundWorker() {
-  return new Worker(resource('sound-bank.js?v=162'), { type: 'module' });
+  return new Worker(resource('sound-bank.js?v=163'), { type: 'module' });
 }

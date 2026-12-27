@@ -1,4 +1,4 @@
-import {trackScale} from './park-props.js?v=162';
+import {trackScale} from './park-props.js?v=163';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import * as THREE from './vendor/three.module.min.js';
 

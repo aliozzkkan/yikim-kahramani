@@ -1,7 +1,7 @@
 // Birbiriyle kesişen enerji ışınları için tek, sabit kapasiteli çizim tamponu.
 // En fazla 12 ana iz ve her birinde iki kısa yıldırım dalı bulunabilir.
 import * as THREE from './vendor/three.module.min.js';
-import { heroById } from './roster.js?v=162';
+import { heroById } from './roster.js?v=163';
 
 const COUNT = 12, STEPS = 24, FORK = 7, WIDTH = 5;
 const MAX_POINTS = COUNT * (STEPS + 1 + 2 * (FORK + 1)) * WIDTH;
@@ -90,6 +90,9 @@ export function makeTracers(scene,impact) {
     for(let i=0;i<=n;i++){
       let s=i/n;
       const pulse=ray.missile;
+      // Güneş huzmesinin ilk metrelerinde daha sık kesitler kullan.
+      // Vizörün önünde dar doğan ışık, halkaların arasından geçerken açılır.
+      if(kind===SOLAR)s*=.035+.965*s;
       const electric=kind===ARC;
       if(pulse)s*=Math.min(1,phase*1.6);
       p.lerpVectors(start,end,s);
@@ -110,7 +113,9 @@ export function makeTracers(scene,impact) {
           model.updateMatrix();rockets.setMatrixAt(rockets.count++,model.matrix);
         }
       }
-      const w=width*(fork?1-s:pulse ? .18+s*.82:.88+.12*noise[i]);
+      const w=width*(kind===SOLAR
+        ? (.079+.91*(1-Math.exp(-length*s*.86)))*(.96+.04*Math.cos(length*s*5-phase*16))
+        : fork?1-s:pulse ? .18+s*.82:.88+.12*noise[i]);
       const brightness=opacity*(pulse ? .09+Math.pow(i/n,5):1);
       for(let j=0;j<WIDTH;j++) {
         const d=profile[j]*w, f=brightness*(1-Math.abs(profile[j]));

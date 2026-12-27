@@ -1,11 +1,12 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=162';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=162';
-import {styles} from './heroes/index.js?v=162';
-import {makeMotion} from './heroes/motion.js?v=162';
-import { heroById, HEROES } from './roster.js?v=162';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=163';
+import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=163';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=163';
+import {styles} from './heroes/index.js?v=163';
+import {makeMotion} from './heroes/motion.js?v=163';
+import { heroById, HEROES } from './roster.js?v=163';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -718,20 +719,23 @@ function buildHero(def, lite) {
   const [base,shell,trim,light]=colors;
   for(const side of sides)styles[id].build(m,joints,side,{base,shell,trim,light});
   if(id==='solar'||id==='volta') cape(m,torso,id==='volta');
-  const skin=id==='titan'?titanSkin(m.bones):null;
+  const skin=id==='titan'?titanSkin(m.bones):id==='solar'?solarSkin(m.bones):null;
   const built = {geometry:skin??m.build(), bones:m.bones};
   cache.set(key,built);
   return built;
 }
 
-// Botlar sahneye katılmadan önce hafif modelleri boş karelere yay.
-export async function prepareTitan(bytes){
-  const loaded=await loadTitan(bytes);
+async function prepareRig(id,load,bytes){
+  const loaded=await load(bytes);
   if(loaded){
-    for(const key of ['titan','titan-low'])if(!cache.get(key)?.geometry.name)cache.delete(key);
+    for(const key of [id,id+'-low'])if(!cache.get(key)?.geometry.name)cache.delete(key);
   }
   return loaded;
 }
+export const prepareTitan=bytes=>prepareRig('titan',loadTitan,bytes);
+export const prepareSolar=bytes=>prepareRig('solar',loadSolar,bytes);
+
+// Botlar sahneye katılmadan önce hafif modelleri boş karelere yay.
 export function prepareFighters() {
   let i=0;
   const idle=globalThis.requestIdleCallback || ((fn)=>setTimeout(fn,40));
@@ -785,6 +789,14 @@ function flyCape(h,dt,speed,fly) {
   h.phase += dt * (3.25+.107*Math.min(99,speed));
   h.drive += (fly-h.drive)*(1-Math.exp(-dt*5));
   const a=h.phase, k=h.drive;
+  const sun=h.solarPose;
+  // Sırt bağlantısı sabit. Etek ucuna doğru dalga ve fren tepkisi gecikir.
+  if(sun){
+    const tail=sun.tail??=Array.from({length:rows+1},()=>new THREE.Vector3());
+    tail[0].set(h.motion.bank,h.surge-h.brake,h.motion.land+.45*h.motion.attack);
+    const rate=1-Math.exp(-dt*(17+16*k));
+    for(let i=rows;i>0;i--)tail[i].lerp(tail[i-1],rate);
+  }
   for (let i=1;i<=rows;i++) {
     const r=i/rows, swing=Math.sin(a-7*r), twist=Math.cos(a*1.6-11*r);
     const drift=((- .16+.14*Math.cos(a*.47))*(1-k)-.42*h.slip-.26*h.motion.turn)*r*r;
@@ -798,6 +810,15 @@ function flyCape(h,dt,speed,fly) {
         (.12*h.brake+.26*h.motion.cast)*r+r*((swing*.14 + twist*.045 + .076*u*Math.cos(a-5*r))*(1-.2*k) + .055*k)
       );
       bone.rotation.y=.06*r*Math.sin(a+u*2-r*6);
+      if(sun){
+        const v=sun.tail[i],wave=Math.sin(a*1.32-r*8+u*.68);
+        bone.position.set(
+          r*r*(-.29*v.x+.054*twist+u*(.026+.071*k+.042*h.motion.cast)),
+          r*(.028*wave+.045*(1-k)+.035*u-.045*v.y+.1*v.z),
+          r*(.078*wave+.15*k+.13*v.z-.032*v.y+.036*u*twist)
+        );
+        bone.rotation.x=.033*r*wave;
+      }
     }
   }
 }
@@ -841,13 +862,21 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const rotate=(obj,x,y,z)=>{
     const r=obj.rotation,d=h.motion.channels[obj.name];
     if(d){x+=d[0];y+=d[1];z+=d[2];}
-    const pose=h.titanPose,target=pose?.joints[obj.name];
+    const pose=h.titanPose||h.solarPose,target=pose?.joints[obj.name];
     if(target&&pose.weight){
       const mix=pose.weight;
       // Euler sarmalında en kısa yayı kullan.
       x+=Math.atan2(Math.sin(target.x-x),Math.cos(target.x-x))*mix;
       y+=Math.atan2(Math.sin(target.y-y),Math.cos(target.y-y))*mix;
       z+=Math.atan2(Math.sin(target.z-z),Math.cos(target.z-z))*mix;
+    }
+    if(h.solarPose&&target&&pose.weight){
+      // Kesintisiz uçuşta ve karşı kola geçen yumrukta en kısa dönüş.
+      const f=state.preview?1:1-Math.exp(-dt*(phase<1?79:31));
+      r.x+=Math.atan2(Math.sin(x-r.x),Math.cos(x-r.x))*f;
+      r.y+=Math.atan2(Math.sin(y-r.y),Math.cos(y-r.y))*f;
+      r.z+=Math.atan2(Math.sin(z-r.z),Math.cos(z-r.z))*f;
+      return;
     }
     const response=target&&pose.weight?Math.max(k,1-Math.exp(-dt*31)):k;
     r.x+=(x-r.x)*response; r.y+=(y-r.y)*response; r.z+=(z-r.z)*response;
@@ -864,6 +893,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const limp=launched||state.caught?1:Math.max(hit*.68,stun*.61);
   h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
   if(heavy)sampleTitan(h,state,t,phase,limp,kick,dt);
+  if(id==='solar')sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
   for(const joint of h.kit)rotate(joint,0,0,0);
   if(h.byName.rotor)h.byName.rotor.rotation.y+=dt*h.motion.shot*22;
@@ -963,7 +993,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   bodyPose(h,state,dt,k,fly,limp,kick);
   const fx=h.mesh.material.userData;
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;
-  fx.glow.value=1.6*shot+.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
+  fx.glow.value=(h.solarPose?.light||0)*2.4+1.6*shot+.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
   em.setHex(h.beamColor).multiplyScalar(cast*.086+brace*.17+block*.26+riposte*.44);
   if (hit) { em.r+=hit*.58; em.g+=hit*.055; em.b+=hit*.03; }
@@ -976,6 +1006,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
 // Göz, eldiven veya asa çıkışını dünya uzayına taşı.
 export function beamOrigin(h,bi,out) {
   const s=bi?1:-1;
+  if(h.id==='solar'&&h.mesh.geometry.name)return h.head.localToWorld(out.set(s*.033,.002,-.122));
   if(h.id==='pulse') return h.hands[bi].localToWorld(out.set(0,-.082,0));
   if(h.id==='vega') return h.elbows[1].localToWorld(out.set(.057,-.27,s*.012));
   if(h.id==='volta') return h.hands[1].localToWorld(out.set(s*.067,-.025,-.41));

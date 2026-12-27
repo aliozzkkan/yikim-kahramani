@@ -1,9 +1,10 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
-import {heroById} from './roster.js?v=162';
-import {heroLight} from './heroes/light.js?v=162';
-import { makeHero, poseHero,prepareTitan } from './fighters.js';
-await prepareTitan();
+import {heroById} from './roster.js?v=163';
+import {solarRays} from './solar-rays.js?v=163';
+import {heroLight} from './heroes/light.js?v=163';
+import { makeHero, poseHero,prepareTitan,prepareSolar } from './fighters.js';
+await Promise.all([prepareTitan(),prepareSolar()]);
 
 let preview;
 export function show(canvas, heroId,listenToMove) {
@@ -24,7 +25,8 @@ function createPreview(canvas,listenToMove) {
   renderer.toneMappingExposure = .94;
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
   camera.position.z = 4;
-  const lights=heroLight(scene,320);
+  const lights=heroLight(scene,320),rays=solarRays(scene);
+  const laserEnd=new THREE.Vector3();
   // Yumuşak temas gölgesi, yalnız ayakların zemine bastığı pozlarda.
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(2.1,.24),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
@@ -63,7 +65,7 @@ function createPreview(canvas,listenToMove) {
     mode=button.dataset.move;
     listenToMove(actor.id,mode);
     age=0;dirty=true;
-    yaw=Math.PI-(mode==='flight'?1.06:mode==='strike'?.73:.37);
+    yaw=Math.PI-(mode==='flight'?1.06:mode==='strike'||mode==='laser'?.73:.37);
     tilt=0;
   },{signal:events.signal});
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -112,7 +114,11 @@ function createPreview(canvas,listenToMove) {
     age+=dt;
     const phase=reduced.matches?.18:age%2.4;
     const leap=mode==='flight'&&heroById(actor.id).jump>0;
-    const fly=mode==='flight'&&!leap?1:0;
+    const solar=actor.id==='solar',flight=mode==='flight'&&!leap;
+    const cycle=age%4.2;
+    const fly=flight?(solar&&!reduced.matches?THREE.MathUtils.smoothstep(cycle,0,.82)*(1-THREE.MathUtils.smoothstep(cycle,3.24,4.16)):1):0;
+    const laser=solar&&mode==='laser'&&(reduced.matches||phase<1.78);
+    const dash=solar&&flight&&cycle>1.66&&cycle<3.13;
     const arc=leap?Math.sin(phase*Math.PI/2.4):0;
     actor.group.position.y=arc*.22;
     const turn=fly*Math.sin(time*1.91);
@@ -121,13 +127,19 @@ function createPreview(canvas,listenToMove) {
     const at=strike?(reduced.matches?.078:phase%1.2):10;
     const punch=at<.3?1-at/.3:at>.44&&at<.72?1-(at-.44)/.28:0;
     const powerT=power?Math.max(0,(actor.id==='pulse'?3:.55)-phase*.58):0;
-    const speed=leap?20:fly*(32+turn*9);
+    const speed=leap?20:fly*(dash?92:32+turn*9);
     poseHero(dt,speed,fly,time,actor,punch,{
-      preview:true,planted:mode==='idle'||(mode==='strike'&&at<.74),powerT,tilt:-1.32*fly,
+      preview:true,transition:!reduced.matches&&flight,laser,dash,dashLevel:3,planted:mode==='idle'||(mode==='strike'&&at<.74),powerT,tilt:-1.32*fly,
       jumps:leap?0:undefined,thrust:leap&&actor.id==='pulse',
       vel:[-Math.sin(yaw)*speed,leap?27*Math.cos(phase*Math.PI/2.4):0,-Math.cos(yaw)*speed],
       strike:at>.44?'uppercut':'jab',kick:at>.74?1.2-at:0,
     });
+    rays.begin(time);
+    if(laser){
+      laserEnd.set(.06*Math.sin(4*time),.71+.18*Math.sin(2*time),-3.6).applyQuaternion(actor.group.quaternion);
+      rays.trace(actor,laserEnd);
+    }
+    rays.finish();
     shadow.visible=!close && mode==='idle';
     if(close){
       actor.head.getWorldPosition(camera.position);
@@ -149,6 +161,10 @@ function createPreview(canvas,listenToMove) {
       if (actor?.id === id) return;
       if(actor)listenToMove(actor.id,'idle');
       release();
+      if(mode==='laser'&&id!=='solar'){
+        mode='idle';
+        for(const b of moves)b.setAttribute('aria-pressed',String(b.dataset.move===mode));
+      }
       actor = makeHero(id);
       // Ana oyunla paylaşılan tampon ve dokuların ömrünü etkileme.
       actor.mesh.geometry = actor.mesh.geometry.clone();
@@ -163,7 +179,7 @@ function createPreview(canvas,listenToMove) {
         }
       };
       scene.add(actor.group);
-      yaw = Math.PI - (mode==='flight'?1.06:mode==='strike'?.73:.37);
+      yaw = Math.PI - (mode==='flight'?1.06:mode==='strike'||mode==='laser'?.73:.37);
       age=0;
       tilt = 0;
       dirty = true;
@@ -173,7 +189,7 @@ function createPreview(canvas,listenToMove) {
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();
-      events.abort();lights.dispose();shadow.geometry.dispose();shadow.material.dispose();
+      events.abort();lights.dispose();rays.dispose();shadow.geometry.dispose();shadow.material.dispose();
       if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
       Object.assign(canvas.style, style);
       release();

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {chapters, chapterFor, focusPoint} from './campaign.js?v=162';
+import {chapters, chapterFor, focusPoint} from './campaign.js?v=163';
 
 const $=id=>document.getElementById(id);
 const write=(node,s)=>{ if(node.textContent!==s)node.textContent=s; };

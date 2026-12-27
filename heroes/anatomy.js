@@ -124,7 +124,16 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   h.root.position.x+=.036*shift+.04*a.side*planted;
   waist.rotation.z-=.039*shift;
   waist.rotation.y+=.09*shift*a.forward;
-  const bend=clamp((h.titanPose?.weight?h.titanPose.bend:0)+.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
+  // Solar'ın arka ayağı vuruş tarafında parmak ucuna basar. Gövde
+  // öne çıktığında iki ayağın da dünya konumunu ters kinematik korur.
+  const strike=h.solarPose?.weight&&!kick?planted:0;
+  const press=strike*swing,load=strike*m.load;
+  const upper=h.solarPose?.action==='Uppercut';
+  const advance=(upper?.053:.094)*press-.042*load;
+  h.root.position.z-=advance;
+  h.root.position.x+=m.hand*(.035*load-.023*press);
+  waist.rotation.y+=m.hand*(.28*press-.15*load);
+  const bend=clamp((upper?.51:.25)*load+.083*press+(h.titanPose?.weight?h.titanPose.bend:0)+.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
   // İki parçalı bacağın hedefe ulaşması için kosinüs teoremi.
   const dy=.825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
   h.root.position.y+=planted*(standingY-(.825-dy)*h.root.scale.y-h.root.position.y);
@@ -151,16 +160,18 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
     limb.thumb.rotation.set(.68-grip*.57,s*.33,-s*(.54+.29*grip));
     limb.tip.rotation.set(-grip*.92,0,-s*(.12+grip*.74));
     const thigh=h.legs[i].rotation,knee=h.knees[i].rotation;
+    const pushOff=s===m.hand?press:0;
     let footPitch=0,footRoll=-s*.07;
     if(planted){
       const step=s*Math.cos(a.stride);
-      const height=dy-(.12+.078*clamp(speed/20))*travel*Math.max(0,s*Math.sin(a.stride));
-      const front=-step*(.18+.128*clamp(speed/23))*a.forward,side=-step*.148*a.side;
+      const height=dy-.044*pushOff-(.12+.078*clamp(speed/20))*travel*Math.max(0,s*Math.sin(a.stride));
+      const front=-step*(.18+.128*clamp(speed/23))*a.forward-advance;
+      const side=-step*.148*a.side+s*.04*(load+press);
       const reach=Math.min(.825,Math.hypot(height,front,side));
       const swingAngle=Math.atan2(front,height);
       const hip=Math.acos(clamp((reach*reach+.426**2-.399**2)/(2*reach*.426)));
       const shin=Math.acos(clamp((reach*reach+.399**2-.426**2)/(2*reach*.399)));
-      footPitch=shin-swingAngle;footRoll-=Math.atan2(side,height);
+      footPitch=shin-swingAngle-.31*pushOff;footRoll-=Math.atan2(side,height);
       limb.shoulder.rotation.x+=step*.127*a.forward*planted*response*(1-swing);
       thigh.x+=(hip+swingAngle-thigh.x)*planted;
       knee.x+=(-hip-shin-knee.x)*planted;
@@ -169,6 +180,6 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
     }
     ease(limb.ankle,planted*footPitch+(1-planted)*(-.62*fly-.23*kick+.12*m.brake-.07*m.breath),
       -s*.035,footRoll*planted+.09*m.bank);
-    ease(limb.toe,.19*m.brake+.22*m.land-.105*fly,0,0);
+    ease(limb.toe,.31*pushOff+.19*m.brake+.22*m.land-.105*fly,0,0);
   }
 }

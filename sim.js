@@ -4,21 +4,21 @@
 // Çizim nesneleri yerine "veri modelleri" (DataMesh) kullanılır; değişen satırlar
 // her adımda ana iş parçacığına gönderilir.
 // =====================================================================
-import { legs } from './locomotion.js?v=162';
-import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=162';
-import { parkTypes, parkFurniture } from './park-props.js?v=162';
-import { expandCity } from './districts.js?v=162';
-import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=162';
-import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=162';
+import { legs } from './locomotion.js?v=163';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=163';
+import { parkTypes, parkFurniture } from './park-props.js?v=163';
+import { expandCity } from './districts.js?v=163';
+import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=163';
+import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=163';
 import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
-import {carPose} from './carry.js?v=162';
-import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages} from './structural.js?v=162';
+import {carPose} from './carry.js?v=163';
+import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages} from './structural.js?v=163';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=7';
-import { heroById,skillRules,projectileDamage,armorFactor } from './roster.js?v=162';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=162';
-import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=162';
+import { heroById,skillRules,projectileDamage,armorFactor } from './roster.js?v=163';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=163';
+import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=163';
 
 await RAPIER.init();
 
@@ -70,8 +70,8 @@ class DataMesh {
 // Çizim/ses/parçacık çağrıları ana iş parçacığına olay olarak gider
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
-import {facadeDetail} from './district-facade.js?v=162';
-import { neighborhood, districtPlan, districtZone, spawns, safeRadius, circle } from './neighborhood.js?v=162';
+import {facadeDetail} from './district-facade.js?v=163';
+import { neighborhood, districtPlan, districtZone, spawns, safeRadius, circle } from './neighborhood.js?v=163';
 const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye'].includes(m) ? m : 'gorev'; })();
 const BLOCK=MODE==='mahalle';
 const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = BLOCK || MODE === 'arena' || STORY;
@@ -3542,6 +3542,7 @@ function closeCircle(dt){
 }
 function updateBot(b, dt) {
   fighterTimers(b, dt);
+  if(b.beamTime>0)b.beamTime=Math.max(0,b.beamTime-dt);
   if (b.caught) {followGrip(b,dt);return;}
   b.punchAnim = Math.max(0, b.punchAnim - dt * 4);
   if (moveKinetic(b, dt)) { b.tilt = b.knock ? 0.8 : -1.45; return; }
@@ -3648,7 +3649,9 @@ function updateBot(b, dt) {
     if(b.spec.weapon.period<.1)b.volley=.52;
   }
   else {
-    bolt(b.pos, aim, b.spec.color);
+    // Hasar ve isabet bu adımda kalır. Kısa görsel iz miğferle hareket eder.
+    b.beamTime=.23;
+    b.beamTarget=aim.toArray();
     for(const victim of BLOCK?victimsFor(b):[target])
       if (shotHit(victim, b.pos, line, dist, 0.65)) hurt(victim, b, b.spec.beam * 0.49);
   }
@@ -5873,6 +5876,7 @@ function postState() {
     shots:shots.map(s=>[s.id,s.spec.id,...s.p.toArray(),...s.v.toArray(),...s.origin.toArray(),s.by===null]),
     fields:fields.filter(g=>!g.shrapnel).map(g=>[g.spec.id,...g.p.toArray(),g.t,g.index]),
     bots: bots.map(b => ({ ...fighterState(b), id: b.id, boss:!!b.boss, caught:!!b.caught, pos: b.pos.toArray(), vel: b.vel.toArray(),
+      ...(b.beamTime>0?{laser:true,beamTime:b.beamTime,beamTarget:b.beamTarget}:{}),
       mine:b.attacker===player && game.elapsed-b.attackedAt<.55,yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack && (!BLOCK||b.attack.target===player) ? (1-b.windup)*b.attack.duration : null,
       attackType: b.boss && campaign.warning ? 'Alan saldırısı' : !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
     story: STORY ? {...campaign,route:undefined} : null,
