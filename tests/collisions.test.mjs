@@ -232,6 +232,8 @@ if (isMainThread) {
     }
     intact(await element());
     await tick({ act: ['punch'] });
+    intact(await element());
+    await run(6,{});
     cut(await element());
     await run(26, { keys: forward });
     assert.ok(state.player.pos[0] > x + 2, 'Açılmış cephe hâlâ oyuncuyu tutuyor');

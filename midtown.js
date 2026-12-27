@@ -1,13 +1,16 @@
-import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=164';
+import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=166';
 // Şehir ışığı, cepheler ve Manhattan'ın uzak silueti. Yalnızca çizim verileri üretir.
 import { resource } from './resources.js';
-import { mapFromUrl } from './terrain.js?v=7';
+import { mapFromUrl } from './terrain.js?v=8';
 import * as THREE from './vendor/three.module.min.js';
 import {addCityLayer} from './city-visibility.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
+const url=new URL(location.href);
+const rangeOnly=(url.protocol==='file:'?new URLSearchParams(url.hash.slice(1)):url.searchParams).get('mod')==='antrenman';
 const loader = new THREE.TextureLoader();
 function texture(file) {
+  if(rangeOnly&&file!=='midtown-sky.jpg')return new THREE.Texture();
   const t = loader.load(resource('assets/' + file).href);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;

@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
-import {rigAsset} from './rig-asset.js?v=164';
+import {rigAsset} from './rig-asset.js?v=166';
 
-const asset=rigAsset('Titan · Ocak','assets/titan.glb?v=164',
+const asset=rigAsset('Titan · Ocak','assets/titan.glb?v=166',
   ['Hammer','Stride','Fault','Leap','Brace','Cast','Ram','Breath']);
 export const {load:loadTitan,skin:titanSkin}=asset;
 

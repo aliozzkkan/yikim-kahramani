@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {blasts,detonation} from './detonation.js?v=164';
+import {blasts,detonation} from './detonation.js?v=166';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -107,7 +107,7 @@ void main(){
 }`;
 const rnd=s=>(Math.random()*2-1)*s;
 const clamp=THREE.MathUtils.clamp;
-export function impactFX(scene, camera, terrain, software) {
+export function impactFX(scene, camera, terrain, software,settings={}) {
   const capacity=software?60:180;
   const geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2,2));
   const data=()=>new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
@@ -167,7 +167,7 @@ export function impactFX(scene, camera, terrain, software) {
     fire.emit(p,s,kind,tier);
     // En yakın parlamayı seç, arka plandaki bir patlama ışığı çalmasın.
     if(s/(1+camera.position.distanceToSquared(p))>=flash.intensity/(460*(1+camera.position.distanceToSquared(flash.position)))){
-      flash.color.setHex(spec.hue);flash.position.set(x,y+1.2,z);flash.intensity=460*s;
+      flash.color.setHex(spec.hue);flash.position.set(x,y+1.2,z);flash.intensity=460*s*(settings.softFX?.19:.76)*(.42+.58*THREE.MathUtils.smoothstep(camera.position.distanceTo(p),2,14));
     }
     puff(2,x,y,z,0,0,0,10*s,.24,.76);
     if(!spec.heat){
@@ -232,7 +232,8 @@ export function impactFX(scene, camera, terrain, software) {
       const sc=p.kind===3?1:p.kind===4?.14+1.13*t*(2-t):p.kind===2?1:.22+.78*(1-Math.pow(1-t,4));
       const alpha=p.kind===3?Math.min(1,p.remain*.25):p.kind===0?Math.min(1,t*12)*(1-t):(1-t*t);
       if(p.alpha*alpha<.014 || (p.kind<2 && p.dist<(p.size*sc*.21)**2))continue;
-      let opacity=p.alpha*alpha;
+      const near=THREE.MathUtils.smoothstep(p.dist,1,Math.max(16,p.size*p.size*.64));
+      let opacity=p.alpha*alpha*(p.kind===3?1:(.24+.76*near)*(settings.softFX?.55:1));
       if(p.kind<2){
         const area=(p.size*sc)**2/Math.max(1,p.dist);
         if(area<.000011)continue;

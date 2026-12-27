@@ -1,13 +1,13 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {loadSuit,suitSkin,sampleSuit} from './heroes/roster-asset.js?v=164';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=164';
-import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=164';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=164';
-import {styles} from './heroes/index.js?v=164';
-import {makeMotion} from './heroes/motion.js?v=164';
-import { heroById, HEROES } from './roster.js?v=164';
+import {loadSuit,suitSkin,sampleSuit} from './heroes/roster-asset.js?v=166';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=166';
+import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=166';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=166';
+import {styles} from './heroes/index.js?v=166';
+import {makeMotion} from './heroes/motion.js?v=166';
+import { heroById, HEROES } from './roster.js?v=166';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -105,8 +105,15 @@ function surfaceMaterial() {
         float grain = mix(detail.r,detail.a,step(.25,surface.y))-.5;
         float skinMask=1.-smoothstep(.01,.042,abs(surface.z+.05));
         grain=mix(grain,(detail.a-.5)*.19,skinMask);
+        // Skinned rest-space quilting, abrasion and seams. Fade the weave
+        // below a pixel rather than shimmering on distant fighters.
+        float closeUp=1.-smoothstep(2.3,8.,length(vViewPosition));
+        float weave=sin((restPos.x+restPos.z)*490.)*sin(restPos.y*624.);
+        float stitches=smoothstep(.78,.95,detail.b)*smoothstep(.28,.62,detail.r);
+        float fabric=(1.-rock)*(1.-skinMask)*(1.-smoothstep(.09,.5,surface.y));
+        grain+=closeUp*fabric*(.094*weave+.32*stitches);
         float chips = detail.g-.5;
-        float scuff=smoothstep(.19,.46,abs(chips)) * wear * smoothstep(.06,.33,surface.y);
+        float scuff=smoothstep(.19,.46,abs(chips)) * (.16*closeUp+wear) * smoothstep(.06,.33,surface.y);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.28,.24),scuff);
         diffuseColor.rgb *= 1. + mix(.49*grain,1.55*chips,rock);
       `)
@@ -853,6 +860,30 @@ function flyCape(h,dt,speed,fly) {
   }
 }
 
+// Temasın son bölümünde dirseği ve omzu hedefe yaklaştır. Her dönüş
+// üst eklemin uzayında çözülür. Kemik uzunluğu ve bilek şekli korunur.
+const fist=new THREE.Vector3(),goal=new THREE.Vector3(),origin=new THREE.Vector3();
+const fromJoint=new THREE.Vector3(),toJoint=new THREE.Vector3();
+const turnJoint=new THREE.Quaternion(),limitTurn=new THREE.Quaternion();
+function alignPunch(h,point,amount){
+  if(amount<.12)return;
+  const i=h.hand>0?1:0,hand=h.hands[i];
+  goal.fromArray(point);
+  origin.copy(goal).sub(h.group.position);
+  if(origin.lengthSq()>2.4**2||origin.lengthSq()<.1)return;
+  goal.addScaledVector(origin.normalize(),-.43);goal.y+=.17;
+  for(const joint of [h.elbows[i],h.arms[i]]){
+    hand.getWorldPosition(fist);
+    joint.getWorldPosition(origin);
+    joint.parent.getWorldQuaternion(turnJoint).invert();
+    fromJoint.subVectors(fist,origin).normalize().applyQuaternion(turnJoint);
+    toJoint.subVectors(goal,origin).normalize().applyQuaternion(turnJoint);
+    turnJoint.setFromUnitVectors(fromJoint,toJoint);
+    const angle=2*Math.acos(Math.min(1,turnJoint.w));
+    limitTurn.identity().slerp(turnJoint,amount*Math.min(1,.56/Math.max(.001,angle)));
+    joint.quaternion.premultiply(limitTurn);
+  }
+}
 export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const {id,root,torso,head,arms,elbows,hands,legs,knees}=h;
   h.drop=state.soleDrop||1;
@@ -926,7 +957,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
   if(heavy)sampleTitan(h,state,t,phase,limp,kick,dt);
   if(id==='solar')sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed);
-  if(!heavy&&id!=='solar')sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly);
+  if(!heavy&&id!=='solar')sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly,dt);
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
   for(const joint of h.kit)rotate(joint,0,0,0);
   if(h.byName.rotor)h.byName.rotor.rotation.y+=dt*h.motion.shot*22;
@@ -1024,11 +1055,17 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     hands[i].rotation.z+=k*(sx*.3-vx*.027);
   }
   bodyPose(h,state,dt,k,fly,limp,kick);
+  if(state.strikePoint&&!kick&&!limp)alignPunch(h,state.strikePoint,attack);
   const fx=h.mesh.material.userData;
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;
   fx.glow.value=(h.solarPose?.light||0)*2.4+1.6*shot+.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
   em.setHex(h.beamColor).multiplyScalar(cast*.086+brace*.17+block*.26+riposte*.44);
+  if(tech&&state.powerT>0){
+    const strong=state.powerT>2.55;
+    em.g+=strong?.21:.034;em.b+=strong?.18:.026;
+    fx.glow.value+=strong?1.2:.23;
+  }
   if (hit) { em.r+=hit*.58; em.g+=hit*.055; em.b+=hit*.03; }
   if(h.jets) for(let i=0;i<2;i++) {
     h.jets[i].scale.y=(.34+.93*fly+.31*cast+(state.thrust?1.6:0))*(1+.13*Math.sin(t*42+i));

@@ -256,3 +256,18 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
 }
 #mapSelect:disabled {opacity:1;cursor:default}
 #mapSelect:disabled>i:last-child {display:none}
+
+.heroChoice{display:flex;gap:.6rem;order:3;align-items:stretch}
+.heroChoice button{min-width:0;flex:auto;color:white;font:700 clamp(.92rem,1.65vw,1.32rem) Barlow;letter-spacing:.035em}
+.heroChoice #selectHero{font-size:clamp(.92rem,1.65vw,1.32rem);padding:.6em .35em}
+#tryHero,.keysEdit button{background:#17354e;border:1px solid #69c3eb91;border-radius:3px;padding:.5rem .65rem}
+#tryHero:hover,.keysEdit button:hover{background:#245276}
+#powerInfo .comboCard{color:#ffbf85;font-weight:600}
+.keysEdit{display:flex;gap:.5rem;flex-wrap:wrap}
+#keyNotice{color:#ffd39b}
+#assignKey{min-width:4.8rem}
+.resultReview{max-width:36em;padding:.8em 1em;font-size:.94rem;color:#d9e8f2;background:#0e2234dd;border-left:3px solid #ffae62;white-space:pre-line}
+#metrics{padding:1em;color:#c5f0ff;background:#12253b90}
+#metrics span{display:block;margin-bottom:.6em;font:600 .88rem/1.6 Inter}
+#metrics button{padding:.6em;background:#193955;border:1px solid #6bb8dd6b;border-radius:3px;margin:2px}
+#metrics button:hover{background:#386081}

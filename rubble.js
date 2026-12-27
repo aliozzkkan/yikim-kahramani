@@ -71,12 +71,15 @@ export function masonry(scene,camera,terrain,low,dust){
         if(h<.001)piles.delete(r.tile);else piles.set(r.tile,h);
         r.tile=null;
       }
-      const a=i*2.4+x+z+Math.random(),w=1.4+Math.random()*3.6;
+      const drive=Math.min(1,Math.hypot(vx,vz)/28);
+      const a=(drive>.25?Math.atan2(vz,vx):x+z)+i*2.4*(1-drive*.69)+Math.random()*.74;
+      const w=1.4+Math.random()*3.6+drive*2;
       r.p.set(x+.45*Math.cos(a),y+Math.random()*.55,z+.45*Math.sin(a));
       r.v.set(vx*.53+w*Math.cos(a),Math.max(-17,vy*.65)+w,vz*.53+w*Math.sin(a)).clampLength(0,27);
       const size=(.69+Math.random()*.56)*(big?(slab?.95:.76):wall?.29:.42);
-      r.scale.set(size,size*(big?.75:1.08),size*(slab?1.47:.83));
-      r.spin=2+(big?2:9)*Math.random();r.yaw=a;r.age=r.angle=0;r.bounces=0;
+      const aspect=.79+Math.random()*.38+drive*.31;
+      r.scale.set(size*aspect,size*(big?.75:1.08),size*(slab?1.47:.83)/aspect);
+      r.spin=(vx*Math.sin(a)-vz*Math.cos(a)<0?-1:1)*(2+(big?2:9)*Math.random()+drive*2);r.yaw=-a;r.age=r.angle=0;r.bounces=0;
       b.mesh.setColorAt(r.index,tint.setHex(wall&&i%3?0xc27956:0xddd5cc).multiplyScalar(.61+Math.random()*.54));
       b.mesh.instanceColor.needsUpdate=true;
       b.mesh.count=Math.max(b.mesh.count,r.index+1);

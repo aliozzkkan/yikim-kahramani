@@ -1,5 +1,6 @@
 // Arazi yüksekliği ve deniz: simülasyon (sim.js) ve çizim (game-mt.js) aynı formülü kullanır.
 // Harita seçimi adres çubuğundan: ?harita=istanbul
+import {garageRise} from './neighborhood.js?v=166';
 export const WATER_Y = -1.2;     // deniz yüzeyi (şehir zemini 0'da)
 const SEABED = -9;
 
@@ -74,6 +75,7 @@ export function makeTerrain(CITY) {
     return a * (1 - v) + b * v;
   }
   function terrainH(x, z) {
+    if(CITY.neighborhood)return garageRise(x,z);
     if (CITY.terrain === 'flat') {   // Manhattan: düz ada; haritanın dışında çok hafif dalgalanma
       const out = Math.max(CB.minX - x, x - CB.maxX, CB.minZ - z, z - CB.maxZ, 0);
       return sm(out, 100, 900) * (4 + 3 * Math.sin(x * 0.004) * Math.cos(z * 0.005));

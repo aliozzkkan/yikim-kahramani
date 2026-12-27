@@ -68,3 +68,20 @@ export function districtPlan(b,id){
   });
   return {style,wall,accent,top,foot};
 }
+
+// Bölge izleri ve yapının zemindeki iki açık yüzü aynı ekseni paylaşır.
+// 1 = batı otoparkı, 7 = doğu avlusu, 17 = sahne pasajı.
+export const routes=[
+  {id:1,x:-16,z:-44,w:3.32,l:26,ink:'#f4b552',name:'P  /  01'},
+  {id:7,x:-46,z:46,w:10.4,l:24,ink:'#73c3a5',name:'AVLU'},
+  {id:17,x:-48,z:0,w:3.35,l:22,ink:'#ef8667',name:'PASAJ'}
+];
+export function groundOpening(index,x,z){
+  const lane=routes.find(r=>r.id===index);
+  if(!lane)return false;
+  return Math.abs(x-lane.x)<lane.w*.5||(index===7&&Math.abs(z-lane.z)<1.8);
+}
+export function garageRise(x,z){
+  return .46*Math.max(0,Math.min(1,(1.8-Math.abs(x+16))/.55))*
+    Math.max(0,Math.min(1,(11-Math.abs(z+44))/5));
+}

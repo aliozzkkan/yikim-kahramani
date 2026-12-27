@@ -3,28 +3,29 @@
 // Fizik ve oyun mantığı sim.js (Web Worker) içinde ayrı iş parçacığında çalışır.
 // =====================================================================
 import * as THREE from './vendor/three.module.min.js';
-import {carPose} from './carry.js?v=164';
+import {carPose} from './carry.js?v=166';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=164';
+import {cinemaPass} from './cinema.js?v=166';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=7';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=8';
 import { createGameWorker, resource } from './resources.js';
 
 // =====================================================================
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
-import {neighborhood,districtZone} from './neighborhood.js?v=164';
-import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=165';
+import {neighborhood,districtZone} from './neighborhood.js?v=166';
+import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
-const rangeVisuals=TRAINING?await import('./training-view.js?v=165'):null;
+const rangeVisuals=TRAINING?await import('./training-view.js?v=166'):null;
 document.body.classList.toggle('training',TRAINING);
 const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
-import { chapterFor,chapters } from './campaign.js?v=164';
-import { encounters } from './encounter-view.js?v=165';
-import { career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=165';
+import { chapterFor,chapters } from './campaign.js?v=166';
+import { encounters } from './encounter-view.js?v=166';
+import {mappedKey,practiceHints} from './preferences.js';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=166';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -38,14 +39,14 @@ function startupError(stage,err) {
   return Object.assign(new Error(stage),{stage,name:err?.name||'Error',status:err?.status});
 }
 const TOON = VSTYLE === 'toon';
-import {skyCycle} from './sky-cycle.js?v=164';
+import {skyCycle} from './sky-cycle.js?v=166';
 // Otomatik hava ve saat antrenmanda sabit kalsın. Elle seçilen ışığı koru.
 const skySettings=TRAINING?Object.assign(Object.create(settings),{
   light:settings.light==='cycle'?'day':settings.light,
   weather:settings.weather==='auto'?'clear':settings.weather
 }):settings;
 const DUSK = !TOON && skySettings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=164') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=166') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -117,7 +118,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL });
+  worker = createGameWorker({ harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -442,7 +443,7 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
-import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=164';
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=166';
 const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
 if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP);
@@ -468,12 +469,12 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=164';
-import { expandCity } from './districts.js?v=164';
-import { parkTypes } from './park-props.js?v=164';
-import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=164';
-import { zones, confine, fieldSize } from './flight-zone.js?v=164';
-import { perimeterView } from './perimeter-view.js?v=165';
+import { setupCityMap } from './city-map.js?v=166';
+import { expandCity } from './districts.js?v=166';
+import { parkTypes } from './park-props.js?v=166';
+import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=166';
+import { zones, confine, fieldSize } from './flight-zone.js?v=166';
+import { perimeterView } from './perimeter-view.js?v=166';
 const zone=TRAINING?rangeZone:BLOCK?districtZone:zones[MAP];
 const showPerimeter=perimeterView(scene,zone,undefined,TRAINING?'Saha sınırı':undefined);
 const mapDialog = document.getElementById('cityMap');
@@ -1159,6 +1160,7 @@ let drawTraining;
 function buildGround() {
   if(TRAINING){
     drawTraining=rangeVisuals.trainingView(scene,camera);
+    worker.postMessage({t:'set',practice:{profile:settings.practice,anchor:settings.anchor,online:settings.onlineRules}});
     return;
   }
   // şehir tabanı (parsel zemini)
@@ -1282,10 +1284,12 @@ function buildGround() {
 
 }
 
-import {footShadows,snapSun} from './foot-shadows.js?v=164';
+import {footShadows,snapSun} from './foot-shadows.js?v=166';
 import { makeHero, lightFighters, prepareHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
-import {heroLight} from './heroes/light.js?v=164';
-import {skillView} from './skill-view.js?v=165';
+import {heroLight} from './heroes/light.js?v=166';
+import {skillView} from './skill-view.js?v=166';
+import {pressure} from './compression-wave.js';
+const pressureFX=pressure(scene);
 const skills=skillView(scene,software);
 const contacts=footShadows(scene,camera,TERR,renderer.shadowMap.enabled);
 const signature=heroLight(scene,software?360:720);
@@ -1388,23 +1392,25 @@ function updateParticles(dt) {
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software,TERR);
-import { roadLights } from './street-light.js?v=164';
-import { fractures } from './fracture-fx.js?v=164';
+import { roadLights } from './street-light.js?v=166';
+import { fractures } from './fracture-fx.js?v=166';
 const illuminate=urban && !TRAINING ? roadLights(scene,camera):null;
 const debris=fractures(scene,camera,TERR,software);
-const impacts=impactFX(scene,camera,TERR,software);
-import {masonry} from './rubble.js?v=164';
+const impacts=impactFX(scene,camera,TERR,software,settings);
+import {masonry} from './rubble.js?v=166';
 const dusts=impacts.slots,spawnDust=impacts.dust;
-const masonryFX=BLOCK?masonry(scene,camera,TERR,software,spawnDust):null;
+import {stressView} from './stress-view.js';
+const stressFX=TRAINING?null:stressView(scene,software);
+const masonryFX=!TRAINING?masonry(scene,camera,TERR,software,spawnDust):null;
 function updateDust(dt) {
   impacts.step(dt,qual.level);
   debris.step(dt,qual.level);
-  masonryFX?.step(dt,qual.level);
+  masonryFX?.step(dt,qual.level);stressFX?.update();
   sparks.step(dt,qual.level);
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=165';
+import { makeTracers } from './ordnance.js?v=166';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1463,7 +1469,7 @@ function updatePounds(dt){
   }
 }
 function spawnRing(p){ impacts.wave(p.x,p.y,p.z,14); }
-import {solarRays} from './solar-rays.js?v=164';
+import {solarRays} from './solar-rays.js?v=166';
 const rays=solarRays(scene);
 const heatLight = new THREE.PointLight(hero.beamColor, 0, 18, 1.5);
 scene.add(heatLight);
@@ -1654,6 +1660,19 @@ const Sfx = (() => {
       noise({ dur:.51, freq:2200, sweep:420, gain:.46, pos });
     },
     // Ana darbe örneğinin üstünde hareketin yönünü ve ağırlığını duyur.
+    deflect(pos){
+      tone({f0:930,f1:1760,dur:.087,gain:.22,pos});
+      noise({dur:.085,freq:2520,sweep:5100,gain:.1,pos});
+    },
+    shieldEnd(pos,broken){
+      if(broken){sample('glass',pos,.64);tone({f0:260,f1:53,dur:.27,gain:.34,pos});}
+      else tone({f0:580,f1:310,dur:.29,gain:.12,pos});
+    },
+    latch(pos,i){
+      const gain=.14+.041*i;
+      noise({type:'bandpass',q:1.2,freq:2870,sweep:320,dur:.088,gain,pos});
+      tone({f0:212-i*24,f1:64,dur:.18,gain,pos,delay:.025});
+    },
     strike(pos,kind) {
       if(kind==='jab')return;
       const heavy=kind==='kick'||kind==='spike';
@@ -1665,7 +1684,13 @@ const Sfx = (() => {
         noise({freq:330,sweep:90,dur:.38,attack:.03,gain:.21,delay:.04,pos});
       }
     },
-    punch(pos,hit,id) {
+    punch(pos,hit,id,surface) {
+      if(surface==='glass')sample('glass',pos,.58);
+      if(surface==='stone')sample('brick',pos,.92);
+      if(surface==='armor'){
+        tone({f0:1180,f1:370,dur:.093,gain:.109,pos});
+        noise({type:'bandpass',freq:3800,sweep:790,q:2.2,dur:.093,gain:.13,pos});
+      }
       if(hit && id && sample('strike-'+id,pos))return;
       if (sample(hit ? 'punch' : 'swing',pos)) return;
       if (hit) { tone({ f0: 150, f1: 45, dur: 0.25, gain: 0.9, pos }); noise({ dur: 0.18, freq: 900, gain: 0.6, pos }); }
@@ -1962,7 +1987,7 @@ const QUALITY = [
 if(TRAINING)QUALITY.forEach(q=>{q.shR=38;q.fog=[110,280];});
 if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=105;q.fog=[54,315];});
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=164';
+import {frameBudget} from './frame-budget.js?v=166';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2000,7 +2025,7 @@ function applyQuality(level) {
   camera.far=Math.max(600,far+100);camera.updateProjectionMatrix();
   propDist = q.prop * k;
   updatePropViews(true);
-  worker.postMessage({ t: 'set', maxFreePieces: q.pieces, buildR: Math.max(95, Math.round(q.buildR * k)) });
+  worker.postMessage({ t: 'set', touch:IS_TOUCH,maxFreePieces: q.pieces, buildR: Math.max(95, Math.round(q.buildR * k)) });
 }
 // Hollywood'da kısa görüş seçiliyken bile irtifa tavanından aşağı
 // bakıldığında şehrin zemini kamera ve sis menzilinin içinde kalsın.
@@ -2439,7 +2464,7 @@ function spawnSonic(pos, dir) {
   s.cone.visible=s.ring.visible=true;
   if(settings.shake && camera.position.distanceToSquared(pos)<900){
     flashEl.style.transition='none';
-    flashEl.style.opacity=.45;
+    flashEl.style.opacity=settings.softFX?.06:.32;
     requestAnimationFrame(()=>{flashEl.style.transition='opacity .26s ease-out';flashEl.style.opacity=0;});
   }
   spawnParticles(pos,64,new THREE.Color(0xf2f8ff),14,1.2,-.4);
@@ -2778,7 +2803,10 @@ function warmUpShaders() {
   const fc = [];
   scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { fc.push(o); o.frustumCulled = false; } });
   renderer.shadowMap.needsUpdate = true;
-  renderer.render(scene, camera);
+  // Yazılım çiziminde ısınma turunda bütün şehri gölgelendirmek çok pahalı.
+  // Programları derle, ilk görünür karede yalnız kamera alanını çiz.
+  if(software)renderer.compile(scene,camera);
+  else renderer.render(scene, camera);
   for (const o of fc) o.frustumCulled = true;
   for (let i = restore.length - 1; i >= 0; i--) { const [o, k, v] = restore[i]; o[k] = v; }
 }
@@ -2946,6 +2974,7 @@ function applyState(m) {
   }
   if(m.player.punchAnim>(st?.player.punchAnim||0)+.2)hero.motion.contactPending=true;
   if(m.player.powerT>(st?.player.powerT||0)+.2)hero.motion.castPending=true;
+  personalBest(HERO_ID,m.mastery);
   st = m;
 }
 function playEffects(m){
@@ -2958,7 +2987,9 @@ function playEffects(m){
       sparks.burst(at,Math.min(2.8,f[5]*.55),f[4]);
       impacts.wave(f[1],f[2],f[3],f[5]);
     }
+    else if(f[0]==='pressure')pressureFX.add(f);
     else if(f[0]==='strike') {
+      if(f[5]!=='throw'&&f[5]!=='spike')hero.motion.contactPending=true;
       const at=_v.set(f[1],f[2],f[3]);
       Sfx.strike(at,f[5]);
       sparks.burst(at,f[5]==='kick'?2.3:1.1,f[4]);
@@ -2983,6 +3014,7 @@ function playEffects(m){
       debris.impact(x,y,z,2.2,Math.min(1.4,force));
     }
     else if(f[0]==='spall')masonryFX?.scatter(f[1],f[2],f[3],f[4],f[5],f[6],f[7]);
+    else if(f[0]==='crackTrace')stressFX?.change(f);
     else if(f[0]==='strain'){
       const [,x,y,z,force]=f;
       spawnDust(x,y+.84,z,1.3+force*.45);
@@ -3052,7 +3084,9 @@ const pRender = new THREE.Vector3();
 const overlay = document.getElementById('overlay');
 let freeMouse = false;
 export function updateSettings() {
+  if(TRAINING&&settings.onlineRules)fightView?.unlock();
   if(!simReady) return;
+  if(TRAINING)worker.postMessage({t:'set',practice:{profile:settings.practice,anchor:settings.anchor,online:settings.onlineRules}});
   Sfx.setVolume(settings.volume); Sfx.music(settings.music);
   if (updateSettings.civ !== settings.civilians) {
     worker.postMessage({t:'set',civilians:settings.civilians});
@@ -3062,6 +3096,7 @@ export function updateSettings() {
   applyQuality(settings.autoQuality ? qual.level : settings.quality);
 }
 export function resumeGame(usingPad = false) {
+  skipSample=true;
   if(!simReady || endShown) return;
   Sfx.init(); Sfx.music(settings.music);
   if (!started) {
@@ -3107,7 +3142,9 @@ document.addEventListener('pointerlockchange', () => {
 });
 addEventListener('blur',()=>{keys.clear();heatMouse=false;if(playing() && !locked && !endShown) pauseGame();});
 addEventListener('keydown', (e) => {
-  if(e.code==='KeyM' && !e.ctrlKey && !e.metaKey && (mapDialog.open || playing())){
+  const code=mappedKey(e.code,settings.bind);
+  if(!code)return;
+  if(code==='KeyM' && !e.ctrlKey && !e.metaKey && (mapDialog.open || playing())){
     e.preventDefault();
     if(!e.repeat){
       if(TRAINING)returnToStart();
@@ -3116,30 +3153,30 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!playing()) return;
-  if(e.code==='Escape'){
+  if(code==='Escape'){
     if(document.pointerLockElement) document.exitPointerLock();
     else pauseGame();
     return;
   }
-  keys.add(e.code);
-  if(e.code==='KeyK' && DUEL && !e.repeat) actions.push('kick');
-  if(e.code==='KeyJ' && !e.repeat) actions.push('punch');
-  if(e.code==='KeyL' && DUEL && !e.repeat) fightView.toggle(st);
-  if(e.code==='KeyZ' && DUEL && !TRAINING && !e.repeat) actions.push('parry');
-  if(e.code==='KeyB' && !e.repeat)actions.push('power');
-  if (e.code === 'KeyE') actions.push('slam');
-  if (e.code === 'KeyG') actions.push('grab');
-  if (e.code === 'KeyV' && !e.repeat) actions.push('dash');
-  if (e.code === 'KeyX') actions.push('pound');
-  if (e.code === 'KeyT') cycleCam();
-  if(e.code==='KeyR' && !e.ctrlKey && !e.metaKey && !e.repeat && MODE!=='cok'){
+  keys.add(code);
+  if(code==='KeyK' && duelControls() && !e.repeat) actions.push('kick');
+  if(code==='KeyJ' && !e.repeat) actions.push('punch');
+  if(code==='KeyL' && duelControls() && !e.repeat) fightView.toggle(st);
+  if(code==='KeyZ' && duelControls() && !TRAINING && !e.repeat) actions.push('parry');
+  if(code==='KeyB' && !e.repeat)actions.push('power');
+  if (code === 'KeyE') actions.push('slam');
+  if (code === 'KeyG') actions.push('grab');
+  if (code === 'KeyV' && !e.repeat) actions.push('dash');
+  if (code === 'KeyX') actions.push('pound');
+  if (code === 'KeyT') cycleCam();
+  if(code==='KeyR' && !e.ctrlKey && !e.metaKey && !e.repeat && MODE!=='cok'){
     if(TRAINING)actions.push('reset');
     else location.reload();
   }
-  if (e.code === 'Space') e.preventDefault();
+  if (code === 'Space') e.preventDefault();
   if(!e.repeat) sendInput();
 });
-addEventListener('keyup', (e) => {if(keys.delete(e.code) && playing()) sendInput();});
+addEventListener('keyup', (e) => {if(keys.delete(mappedKey(e.code,settings.bind)) && playing()) sendInput();});
 addEventListener('mousemove', (e) => {
   if (!locked && !freeMouse) return;
   player.yaw -= e.movementX * 0.0022 * settings.sensitivity / 100;
@@ -3165,11 +3202,15 @@ function setPlaying(on, keepMenuHidden) {
   if (keepMenuHidden) return;
   overlay.style.display = on ? 'none' : 'flex';
   document.body.classList.toggle('menu', !on);
-  if (!on) refreshMenu();
+  if (!on) {
+    if(TRAINING)restorePractice();
+    metricPanel.hidden=false;readMetrics();refreshMenu();
+  }
 }
+function duelControls(){return DUEL&&!(TRAINING&&settings.onlineRules);}
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
-  worker.postMessage({ t: 'in', cam: camMode, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
+  worker.postMessage({ t: 'in', cam: camMode, syncStart:BLOCK, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
     heat: heatMouse || vHeat || keys.has('KeyF') || !!window.__forceHeat, xray: keys.has('KeyQ') || vkeys.has('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
 }
 // --- oyun kolu: sol çubuk uçuş, sağ çubuk bakış ---
@@ -3207,7 +3248,7 @@ function pollPad(dt) {
   set('KeyW', ly < -0.3); set('KeyS', ly > 0.3); set('KeyA', lx < -0.3); set('KeyD', lx > 0.3);
   set('Space', B(0)); set('KeyC', B(1)); set('ShiftLeft', B(6)); set('KeyQ', B(4));
   vHeat = B(7);
-  if(edge(14) && DUEL){
+  if(edge(14) && duelControls()){
     if(TRAINING)returnToStart();
     else actions.push('parry');
   }
@@ -3215,7 +3256,7 @@ function pollPad(dt) {
   if (edge(2)) actions.push('punch');
   if (edge(3)) actions.push('slam');
   if (edge(5)) actions.push('dash');
-  if (edge(11)) { if(DUEL)fightView.toggle(st); else actions.push('pound'); }
+  if (edge(11)) { if(duelControls())fightView.toggle(st); else actions.push('pound'); }
   if (edge(10)) actions.push('pound');
   if (edge(13)) actions.push('grab');
   if (edge(12)) cycleCam();
@@ -3228,10 +3269,15 @@ function buildTouch() {
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
     [['punch', 'YUMRUK'], ['heat', label(spec.weapon.name)], ['slam', 'ŞOK'], ['dash',label(spec.dash)], ['pound', 'ÇAKIL'], ['up', spec.jump?(HERO_ID==='pulse'?'JET':'ZIPLA'):'▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power',label(spec.power)],
-      ...(TRAINING?[['reset','SIFIRLA'],['home','BAŞA DÖN']]:[['grab','TUT'],['xray','RÖNTGEN']]),
+      ...(TRAINING?[]:[['grab','TUT'],['xray','RÖNTGEN']]),
       ...(DUEL&&!TRAINING?[['parry','KONTRA']]:[]),
       ...(DUEL?[['kick','TEKME'],['lock','KİLİT']]:[]),
-      ...(BLOCK||TRAINING?[['cam','KAMERA']]:[]),['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+      ...(BLOCK||TRAINING?[['cam','KAMERA']]:[]),['more','DİĞER'],['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
+  if(TRAINING)root.insertAdjacentHTML('beforeend','<div id="rangeTools"><button data-k="reset">SIFIRLA</button><button data-k="home">BAŞA DÖN</button></div>');
+  const group=root.querySelector('#tBtns');
+  for(const b of group.children){
+    if(['pound','down','fast','cam','xray','kick'].includes(b.dataset.k))b.classList.add('secondary');
+  }
   document.body.appendChild(root);
   const stick = root.querySelector('#tStick'), knob = stick.firstChild;
   let sid = null, lid = null, lx = 0, ly = 0;
@@ -3258,9 +3304,21 @@ function buildTouch() {
   const HOLD = { heat: null, xray:'KeyQ', up: 'Space', down: 'KeyC', fast: 'ShiftLeft' };
   for (const b of root.querySelectorAll('button')) {
     const k = b.dataset.k;
+    let hold;
     b.addEventListener('touchstart', (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (k === 'pause') pauseGame();
+      if(k==='more')b.textContent=group.classList.toggle('expanded')?'KAPAT':'DİĞER';
+      else if(k==='pause')pauseGame();
+      else if(settings.holdReset&&(k==='reset'||k==='home')){
+        b.classList.add('holding');
+        hold=setTimeout(()=>{
+          if(playing()&&b.classList.contains('holding')){
+            if(k==='home')returnToStart();
+            else {actions.push(k);sendInput();}
+          }
+          b.classList.remove('holding');
+        },600);
+      }
       else if(k==='cam')cycleCam();
       else if(k==='home')returnToStart();
       else if(k==='lock') fightView.toggle(st);
@@ -3270,7 +3328,7 @@ function buildTouch() {
       if(playing())sendInput();
       b.classList.add('on');
     }, { passive: false });
-    const up = (e) => { e.preventDefault(); if (k === 'heat') vHeat = false; else if (k in HOLD) vkeys.delete(HOLD[k]); b.classList.remove('on'); if(playing())sendInput(); };
+    const up = (e) => { clearTimeout(hold);b.classList.remove('holding');e.preventDefault(); if (k === 'heat') vHeat = false; else if (k in HOLD) vkeys.delete(HOLD[k]); b.classList.remove('on'); if(playing())sendInput(); };
     b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
   }
 }
@@ -3288,7 +3346,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster, heroById } from './roster.js?v=164';
+import { HEROES as mpRoster, heroById } from './roster.js?v=166';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3361,6 +3419,7 @@ function receiveMotion(id, s) {
   updatePeerLabel(r, p.name || 'Kahraman');
 }
 function receiveActs(id, list) {
+  if(!net.isHost()&&!mp.resyncAt)mp.resyncAt=performance.now()+4500;
   const p = net.peers.get(id);
   if (!p) return;
   const r = remotes.get(id);
@@ -3392,7 +3451,9 @@ function receiveSnapshot(data) {
     return b ? (b.cx - player.pos.x) ** 2 + (b.cz - player.pos.z) ** 2 : Infinity;
   };
   data.sort((a, b) => distance(a) - distance(b));
-  mp.snapshot = data; mp.snapIndex = 0;
+  // Devam eden bir yıkımda yarım kalan listeyi ezme.
+  mp.snapshot = mp.snapshot?mp.snapshot.slice(mp.snapIndex).concat(data):data;
+  mp.snapIndex = 0;
 }
 function requestWorkerSnapshot(resolve) {
   // Birkaç kişi aynı anda katılırsa işçi şehrin durumunu yalnızca bir kez çıkarır.
@@ -3405,7 +3466,7 @@ async function startMultiplayer() {
   if (net || mp.starting) return;
   mp.starting = true;
   boardEl.hidden = false; boardEl.textContent = 'ÇOK OYUNCULU · Bağlanıyor…';
-  const { createNet, MotionBuffer } = await import('./net.js?v=164');
+  const { createNet, MotionBuffer } = await import('./net.js?v=166');
   mp.MotionBuffer = MotionBuffer;
   const name = settings.playerName || `Kahraman-${Math.floor(100 + Math.random() * 900)}`;
   mp.hero = Math.max(0, mpRoster.findIndex((h) => h.id === HERO_ID));
@@ -3425,7 +3486,7 @@ async function startMultiplayer() {
     .on('drop', () => {
       clearTimeout(mp.roundTimer);
       mp.roundTimer = null; mp.round = null; mp.pickPending = false; mp.snapshot = null; mp.snapWait = null;
-      mp.outActs.length = 0;
+      mp.synced=false;mp.outActs.length = 0;
       worker.postMessage({ t: 'mp', k: 'peers', list: [] });
     })
     .on('state', receiveMotion)
@@ -3526,6 +3587,7 @@ function sendMotion(m, now) {
 function mpOnState(m) {
   if (!net?.room) return;
   const now = performance.now();
+  if(!net.isHost()&&!mp.resyncAt&&(m.touched.length||m.mpe.length))mp.resyncAt=now+4500;
   let urgent = false;
   for (const e of m.mpe) {
     if (e.k === 'claim') net.toHost('claim', { round: e.round });
@@ -3600,11 +3662,20 @@ function drawPeer(r, s, dt, now) {
 function mpFrame(dt) {
   if (!net) return;
   const now = performance.now();
+  // Fizik parçaları istemcide kalır. Duvar ve geçit kayıpları tek yönlü
+  // olduğundan ev sahibinin eksik elemanları güvenle tekrar uygulanabilir.
+  if(net.requestSnapshot&&!net.isHost()&&!mp.snapshot&&mp.resyncAt&&now>mp.resyncAt){
+    net.requestSnapshot();mp.resyncAt=0;
+  }
   if (mp.snapshot) {
     const data = mp.snapshot.slice(mp.snapIndex, mp.snapIndex + 2);
     worker.postMessage({ t: 'mp', k: 'snap', data });
     mp.snapIndex += data.length;
-    if (mp.snapIndex >= mp.snapshot.length) { mp.snapshot = null; toast('Şehir eşitlendi'); }
+    if (mp.snapIndex >= mp.snapshot.length) {
+      mp.snapshot=null;
+      if(!mp.synced)toast('Şehir eşitlendi');
+      mp.synced=true;
+    }
   }
   const peers = now >= mp.peerT && (remotes.size || mp.hadPeers) ? [] : null;
   for (const [id, r] of remotes) {
@@ -3685,6 +3756,19 @@ function checkEnd() {
       why.textContent='Kül Meydanı  ·  '+DIFF_NAMES[DIFF]+'  ·  '+heroById(HERO_ID).name;
       const best=E.won?saveBest(['mahalle',HERO_ID,DIFF].join(':'),Math.round(E.time*100),true):null;
       stats.textContent=E.kills+' nakavt · '+E.counters+' kontra · '+fmtTime(E.time)+(best?.better?'  ·  Yeni rekor':'');
+      const review=document.createElement('div');review.className='resultReview';
+      const {incoming,dealt,zone,last}=E.stats;
+      const top=Object.entries(dealt).sort((a,b)=>b[1]-a[1])[0];
+      const ability={F:heroById(HERO_ID).weapon.name,B:heroById(HERO_ID).power,J:'Yumruk',K:'Tekme',V:heroById(HERO_ID).dash,E:'Şok',X:'Çakılma',land:'İniş'};
+      const summary=top?'En etkili · '+ability[top[0]]+'  '+Math.round(top[1]):'İsabet yok';
+      review.textContent=summary+'   /   Çember '+Math.round(zone)+'\n'+incoming.map(s=>s.source+' '+s.key+' −'+Math.ceil(s.amount)).join('   ·   ');
+      stats.after(review);
+      if(last){
+        const rematch=document.createElement('button');
+        rematch.textContent=heroById(last).name+' ile düello';
+        rematch.onclick=()=>{sel.mode='arena';sel.rival=last;sel.map='hollywood';el.style.display='none';play();};
+        el.querySelector('.box').append(rematch);
+      }
     }else if(E.story) {
       const c=chapterFor(MAP);
       const prize=finishChapter(E);
@@ -3745,18 +3829,44 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=165';
+import { battleView } from './battle-view.js?v=166';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
-const fightView=DUEL?encounters(scene,camera,MAP,MODE,player):null;
+const coach=TRAINING?practiceHints(heroById(HERO_ID),settings,IS_TOUCH):null;
+const grabControl=document.querySelector('#tBtns [data-k=grab]');
+const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
 const hud = document.getElementById('hud');
+import {frameMeter} from './telemetry.js';
+const times=frameMeter();
+let skipSample=true,firstBattleDraw=BLOCK;
+function metrics(){
+  const m=performance.memory;
+  return {...times.read(),tier:QUALITY[qual.level].name,software,buffer:[renderer.domElement.width,renderer.domElement.height],
+    gpuResources:{...renderer.info.memory},heapMiB:m?Math.round(m.usedJSHeapSize/1048576):null};
+}
+const metricPanel=document.getElementById('metrics');
+const readMetrics=()=>{
+  const m=metrics();
+  document.getElementById('metricsText').textContent=m.count?
+    `${m.seconds.toFixed(1)} sn · ${m.tier} · ${m.buffer.join('×')} · ${m.fps.toFixed(1)} FPS · P95 ${m.p95} ms · P99 ${m.p99} ms`:
+    'Ölçüm oyuna dönünce başlar';
+};
+document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
+document.getElementById('saveMetrics').onclick=()=>{
+  const report={build:166,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+    viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
+  const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(file);a.download='yikim-'+MODE+'-'+HERO_ID+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
 let hudDebug = false;
 addEventListener('keydown', (e) => { if (e.code === 'F3') { hudDebug = !hudDebug; e.preventDefault(); } });
-let hudT = 0, frames = 0, worstFrame = 0, punchAnim = 0, shake = 0, loisAttached = false;
+let hudT = 0, punchAnim = 0, shake = 0, loisAttached = false;
 function updateHud(dt) {
-  frames++; hudT += dt; worstFrame = Math.max(worstFrame, dt);
+  hudT += dt;
   if (!st || (hudT < 0.5 && updateHud.lastDash === st.player.dashLevel)) return;
   updateHud.lastDash = st.player.dashLevel;
-  const fps = Math.round(frames / hudT);
+  const timing=hudDebug?metrics():null;
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   const P=st.player,spec=heroById(P.hero);
   const move=P.slowed?'Yavaşladı':P.dash?spec.dash+(P.hero==='solar'?' ×'+P.dashLevel:''):
@@ -3770,8 +3880,8 @@ function updateHud(dt) {
     (MODE==='yaris'?'YIKIM YARIŞI':'SERBEST YIKIM')+`\n${G.destroyed} bina · ${G.drones} dron`;
   const progress=MODE==='arena'&&!RIVAL ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
   hud.textContent=title+progress+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
-    (hudDebug?`\n${fps} FPS · en uzun kare ${Math.round(worstFrame*1000)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
-  frames = 0; hudT = 0; worstFrame = 0;
+    (hudDebug?`\n${Math.round(timing.fps)} FPS · en uzun kare ${Math.round(timing.worst)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nP50 / 95 / 99 · ${timing.p50} / ${timing.p95} / ${timing.p99} ms · ${timing.buffer.join('×')} ${timing.heapMiB?timing.heapMiB+' MiB':''}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
+  hudT = 0;
 }
 const beamEnd=new THREE.Vector3(),firstHit=new THREE.Vector3(),beamDir=new THREE.Vector3();
 function updateLaserView() {
@@ -3844,7 +3954,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=164';
+import {viewArms} from './first-person.js?v=166';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -3913,6 +4023,8 @@ function frame(now) {
   }
   if(endShown && document.getElementById('endscreen').style.display==='flex')return;
   const rawMs = Math.max(0,now - last);
+  if(!skipSample&&playing()&&!document.hidden&&!firstBattleDraw)times.sample(rawMs);
+  skipSample=!playing()||document.hidden;
   const dt = Math.min(0.05, rawMs / 1000);
   last = now;
   if (simReady) {
@@ -3959,6 +4071,7 @@ function frame(now) {
       hero.motion.castPending=false;
     }
     poseHero(dt,speed,blend,nowS(),hero,punchAnim,pose);
+    pressureFX.update(dt,settings.softFX);
     rays.begin(nowS());
     if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
@@ -3973,6 +4086,8 @@ function frame(now) {
     traffic?.(camera,dt,qual.level);
     battle.step(st,dt,nowS(),motionGuard);
     drawTraining?.(st,fightView.lock);
+    coach?.(st,fightView.lock);
+    if(grabControl)grabControl.hidden=!settings.touchFull&&!st.player.canGrab;
     updateLaserView();
     lightFighters(sun,SUN_DIR,hemi,climate);
     contacts.begin();
@@ -3985,6 +4100,7 @@ function frame(now) {
     for(const {h} of battle.bots.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     if(MODE==='cok')for(const {hero:h} of remotes.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     signature.finish();
+    skills.light.setExposure(settings.softFX?.45:.88);
     skills.step(st,dt,nowS(),pRender,battle.bots,remotes,camMode==='pov'?camera:null);
     fightView?.draw(st,nowS(),battle);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
@@ -4046,6 +4162,10 @@ function frame(now) {
   }
   const tR = performance.now();
   cinema.render(scene,camera,qual.level);
+  if(firstBattleDraw&&st?.game.state==='play'){
+    firstBattleDraw=false;skipSample=true;
+    requestAnimationFrame(()=>worker.postMessage({t:'set',drawn:true}));
+  }
   const rMs = performance.now() - tR;
   prof.render = Math.max(prof.render, rMs);
   if (rMs > 12 && prof.log) prof.log.push({ ms: +rMs.toFixed(1), progs: renderer.info.programs.length, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, nm: prof.nm, calls: renderer.info.render.calls });
@@ -4057,6 +4177,7 @@ initialMessages.length = 0;
 requestAnimationFrame(frame);
 
 window.__game = {
+  metrics,resetMetrics:times.reset,remoteHealth:id=>remotes.get(id)?.hp,
   prof, battle, hero, rays, signature, skills, impacts, cinema, software, debris, masonryFX, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
   fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),

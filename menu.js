@@ -1,8 +1,8 @@
-import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=164';
+import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=166';
 import { resource } from './resources.js';
-import { HEROES, heroById } from './roster.js?v=164';
-import {zones,areaLabel} from './flight-zone.js?v=164';
-import { mapFromUrl } from './terrain.js?v=7';
+import { HEROES, heroById } from './roster.js?v=166';
+import {zones,areaLabel} from './flight-zone.js?v=166';
+import { mapFromUrl } from './terrain.js?v=8';
 
 const $ = id => document.getElementById(id);
 const panel = $('panel');
@@ -16,7 +16,7 @@ const modes = {
   mahalle: ['Mahalle arenası', 'Kül Meydanı · Birinci şahıs. Yedi bot birbirine ve sana karşı. Çember daralırken son ayakta kalan ol.'],
   antrenman: ['Antrenman', 'Test sahası · Boş alandaki beş sabit mankene vur. Hasarını ölç, yeteneklerini yenile ve süresiz çalış.'],
   arena: ['Arena', 'Bire bir düello için rakibini seç veya üç dalgada altı kahramanı yen.'],
-  cok: ['Çok oyunculu', 'Şehirde en fazla 10 oyuncuyla savaş. Lois’i ilk kurtaran 100, rakibini deviren 50 puan alır.'],
+  cok: ['Çok oyunculu', '10 kişilik şehir. Yumruk ve kahraman güçleri açık. Tekme, kilit ve kontra kapalı. Ayarlardan çevrimiçi prova yapabilirsin.'],
   gorev: ['Kurtarma görevi', 'Lois’i yardım çağrısının yönünden bul. Bulunduğu kat çökerse görev biter. Kulaklık önerilir.'],
   serbest: ['Serbest yıkım', 'Süre sınırı olmadan oyna, sokakları keşfet ve şehrin altını üstüne getir.'],
   yaris: ['Yıkım yarışı', 'İki dakikada en yüksek puanı topla. Art arda yıktığın binalarla çarpanı 10’a çıkar.'],
@@ -42,8 +42,9 @@ const icons = {
 const icon = id => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`;
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 const read = key => { try {return JSON.parse(localStorage.getItem(key)) || {};} catch {return {};} };
-export const settings = {vstyle:'real',light:'cycle',weather:'auto',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
-  volume:70,ambience:85,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
+import {preferences} from './preferences.js';
+export const settings = {bind:{},hudSize:100,softFX:false,touchFull:false,fairDuel:false,leftHand:false,holdReset:true,guide:true,onlineRules:false,vstyle:'real',light:'cycle',weather:'auto',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
+  practice:'plain',anchor:false,volume:70,ambience:85,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
 function save() { try {localStorage.setItem('yikim.settings',JSON.stringify(settings));} catch {} }
 const localFile = location.protocol === 'file:';
 const query = new URLSearchParams(localFile && location.hash.startsWith('#mod=') ? location.hash.slice(1) : location.search);
@@ -89,7 +90,8 @@ export function finishChapter(result){
   return saved ? ('Sv. '+next.level+(next.xp>progress.xp?'   +'+(next.xp-progress.xp)+' TP':'')+'   ·   '+perks[next.level]) : 'Tarayıcı kayda izin vermedi';
 }
 let game, loading = false, applied, previousVolume = 70;
-const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,sel.mode==='arena'?sel.rival:'',settings.vstyle,settings.light,settings.weather,settings.drones].join('/');
+const paintKeys=preferences(settings,()=>{save();refreshMenu();});
+const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,sel.mode==='arena'?sel.rival:'',sel.mode==='arena'&&sel.rival&&settings.fairDuel,settings.vstyle,settings.light,settings.weather,settings.drones].join('/');
 const art = id => `url("${resource('assets/art/' + id + '.webp')}")`;
 const city = id => `url("${resource('docs/' + maps[id][2] + '.jpg')}")`;
 const focus = ['69.5% 7%','69.3% 7%','69% 10%','76% 6%','80% 5%','78% 6%','78.6% 5%','74% 4%'];
@@ -103,6 +105,19 @@ for (const [i,h] of HEROES.entries()) {
 function pick(group,id) {
   if(group==='map') sel.map=id; else {sel.mode=id;if(id==='mahalle'||id==='antrenman')sel.map='hollywood'; if(id==='hikaye')sel.map=chapters[profile().open-1].map;}
   panel.close();refreshMenu();
+}
+import {title as masteryTitle} from './mastery.js';
+const milestones=read('yikim.personal');
+let saveRecord=0;
+function flushRecords(){
+  clearTimeout(saveRecord);saveRecord=0;
+  try{localStorage.setItem('yikim.personal',JSON.stringify(milestones));}catch{}
+}
+addEventListener('pagehide',()=>{if(saveRecord)flushRecords();});
+export function personalBest(id,value){
+  if(!value||value<=(milestones[id]||0))return;
+  milestones[id]=value;
+  if(!saveRecord)saveRecord=setTimeout(flushRecords,1500);
 }
 const records=read('yikim.best');
 for (const [group,list] of [['map',maps],['mode',modes]]) {
@@ -126,12 +141,14 @@ export function refreshMenu(){
   }
   $('role').textContent=h.role.toLocaleUpperCase('tr-TR');
   $('details').querySelector('h2').textContent=h.name;
-  $('attributes').innerHTML=[['Can',h.hp,200],['Hareket hızı',h.speed,40,' m/sn'],['Yumruk hasarı',h.damage,45],['Azami hız',h.boost,90,' m/sn']]
+  $('attributes').innerHTML=[['Can',h.hp,200],['Hareket hızı',h.speed,40,' m/sn'],['Temel yumruk',h.damage,45],['Shift hızı',h.boost,90,' m/sn']]
     .map(([label,value,max,unit=''])=>`<div>${label}<b>${value}${unit}</b><i style="--pct:${100*value/max}%"></i></div>`).join('');
-  const cd=h.mobilityCd?' · '+h.mobilityCd+' sn':'';
+  const cd=h.beam?' · 150 / 300 / 450 m/sn':h.mobilityCd?' · '+h.mobilityCd+' sn':'';
   $('powerInfo').innerHTML=`<div><kbd>F</kbd><b>${h.weapon.name}</b><span>${h.weapon.damage} ${h.beam?'hasar/sn':'hasar'}</span></div>
     <div><kbd>V</kbd><b>${h.dash}</b><span>${cd.slice(3)}</span></div><p>${h.passive}</p>
-    <div><kbd>B</kbd><b>${h.power}</b><span>${h.cooldown} sn</span></div><p>${h.description}</p>`;
+    <div><kbd>B</kbd><b>${h.power}</b><span>${h.cooldown} sn</span></div><p>${h.description}</p>
+    <p class="comboCard">${settings.bind.J||'J'} · ${settings.bind.J||'J'} · ${settings.bind.K||'K'} &nbsp; ${[.8,1.04,1.78].map(c=>(c*h.damage).toLocaleString('tr-TR',{maximumFractionDigits:2})).join(' → ')} hasar<br>×0,80 &nbsp; → &nbsp; ×1,04 &nbsp; → &nbsp; ×1,78</p>`;
+  paintKeys();
   $('keyMove').textContent=h.move+(h.jump?' / Hızlı düşüş':' / Alçal');
   $('keyWeapon').textContent=h.weapon.name+' · Seri ateş için basılı tut';
   $('keyDash').textContent=h.dash+cd+' · '+h.passive;
@@ -148,12 +165,14 @@ export function refreshMenu(){
   $('rivalRow').hidden=sel.mode!=='arena';
   $('rival').value=sel.rival;
   const duel=sel.mode==='arena'&&sel.rival;
-  $('modeTitle').innerHTML=modes[sel.mode][0]+(sel.mode==='arena'?'<em>'+(duel?'Bire bir':'Botlara karşı')+'</em>':'');
+  $('modeTitle').innerHTML=modes[sel.mode][0]+(sel.mode==='arena'?'<em>'+(duel?(settings.fairDuel?'Eşit düello':'Bire bir'):'Botlara karşı')+'</em>':'');
   $('modeIcon').innerHTML=icon(sel.mode);
   const story=sel.mode==='hikaye', progress=profile(), chapter=chapterFor(sel.map);
   $('mapCaption').textContent=story?'BÖLÜM 0'+(chapters.indexOf(chapter)+1)+'  /  '+chapter.city.toLocaleUpperCase('tr-TR'):'HARİTA';
-  $('mastery').hidden=!story;
+  $('mastery').hidden=false;
   $('mastery').querySelector('span').textContent='Seviye '+progress.level+'   ·   '+perks[progress.level]+'   ·   '+progress.xp+' TP';
+  $('mastery').querySelector('i').hidden=!story;
+  if(!story)$('mastery').querySelector('span').textContent='Rekor  /  '+masteryTitle(h.id,milestones[h.id]);
   $('mastery').style.setProperty('--xp',progress.level===4?1:(progress.xp%100)/100);
   for(const [i,c] of chapters.entries()){
     const el=document.querySelector('[data-map="'+c.map+'"]');
@@ -199,7 +218,7 @@ let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js?v=164');
+    viewer ??= await import('./showcase.js?v=166');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
@@ -225,7 +244,7 @@ for (const b of document.querySelectorAll('[data-d]')) b.onclick=()=>{sel.diff=+
 let lobbyTimer;
 async function poll(){
   if(!panel.open||$('lobbyRow').hidden||$('maps').hidden) return;
-  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=164');
+  const {fetchLobbies,MAX_USERS}=await import('./net.js?v=166');
   const result=await fetchLobbies();
   $('lobbyRow').textContent=result ? Object.keys(maps).map(id=>`${maps[id][0]} ${result[id]||0}/${MAX_USERS}`).join(' · ') : 'Lobi bilgisi alınamadı';
   clearTimeout(lobbyTimer);lobbyTimer=setTimeout(poll,5000);
@@ -243,8 +262,12 @@ panel.onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
 };
 panel.onclose=()=>clearTimeout(lobbyTimer);
-const controls={Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
+const controls={Fair:'fairDuel',Guide:'guide',Soft:'softFX',Hud:'hudSize',Hold:'holdReset',Full:'touchFull',Left:'leftHand',Online:'onlineRules',Practice:'practice',Anchor:'anchor',Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
 function syncSettings(){
+  document.body.style.setProperty('--hudScale',settings.hudSize/100);
+  document.body.classList.toggle('fullPad',settings.touchFull);
+  document.body.classList.toggle('leftHand',settings.leftHand);
+  document.body.classList.toggle('onlineRules',settings.onlineRules);
   if(!settings.volume)stopPreviewSound();
   $('setQ').disabled=settings.autoQuality;
   $('setWeather').disabled=settings.vstyle==='toon';
@@ -286,7 +309,7 @@ async function listenToMove(id,mode){
   const ctx=openAudio(),request=previewRequest;
   if(!ctx)return;
   try{
-    const {effectsFor}=await import('./effect-library.js?v=164');
+    const {effectsFor}=await import('./effect-library.js?v=166');
     const samples=await effectsFor(ctx);
     if(request!==previewRequest || document.hidden || sel.hero!==id || !settings.volume)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -366,12 +389,35 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=165');
+    game=await import('./game-mt.js?v=166');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}
 }
 $('play').onclick=()=>play();
+let beforePractice;
+$('tryHero').onclick=()=>{
+  if(sel.mode!=='antrenman'){
+    beforePractice={...sel};
+    try {sessionStorage.setItem('yikim.beforePractice',JSON.stringify(beforePractice));} catch {}
+  }
+  sel.mode='antrenman';sel.map='hollywood';refreshMenu();play();
+};
+export function restorePractice(){
+  try {
+    beforePractice??=JSON.parse(sessionStorage.getItem('yikim.beforePractice'));
+    sessionStorage.removeItem('yikim.beforePractice');
+  } catch {}
+  if(beforePractice && sel.mode==='antrenman'){
+    Object.assign(sel,beforePractice);
+    beforePractice=null;
+    const url=new URL(location.href),params=localFile?new URLSearchParams(url.hash.slice(1)):url.searchParams;
+    params.set('mod',sel.mode);params.set('harita',sel.map);params.set('hero',sel.hero);
+    if(sel.rival)params.set('rakip',sel.rival);
+    if(localFile)url.hash=params.toString();
+    history.replaceState(null,'',url);
+  }
+}
 addEventListener('keydown',e=>{
   if(loading||!document.body.classList.contains('menu')||panel.open||['INPUT','SELECT'].includes(e.target.tagName)||e.repeat)return;
   if(e.code==='Escape')detailPage(false);

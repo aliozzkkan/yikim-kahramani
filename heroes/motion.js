@@ -1,4 +1,4 @@
-import {styles} from './index.js?v=164';
+import {styles} from './index.js?v=166';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};

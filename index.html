@@ -12,9 +12,9 @@
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<link rel="stylesheet" href="menu.css?v=164">
-<link rel="stylesheet" href="hud.css?v=165">
-<link rel="stylesheet" href="city-map.css?v=164">
+<link rel="stylesheet" href="menu.css?v=166">
+<link rel="stylesheet" href="hud.css?v=166">
+<link rel="stylesheet" href="city-map.css?v=166">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
 {
@@ -22,12 +22,12 @@
     "three": "./vendor/three.module.min.js",
     "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js",
     "three/addons/objects/Sky.js": "./vendor/Sky.js",
-    "./resources.js": "./resources.js?v=165",
-    "./city-visibility.js": "./city-visibility.js?v=164",
-    "./motion-view.js": "./motion-view.js?v=164",
-    "./fighters.js": "./fighters.js?v=164",
-    "./impact-fx.js": "./impact-fx.js?v=164",
-    "./soundscape.js": "./soundscape.js?v=164"
+    "./resources.js": "./resources.js?v=166",
+    "./city-visibility.js": "./city-visibility.js?v=166",
+    "./motion-view.js": "./motion-view.js?v=166",
+    "./fighters.js": "./fighters.js?v=166",
+    "./impact-fx.js": "./impact-fx.js?v=166",
+    "./soundscape.js": "./soundscape.js?v=166"
   }
 }
 </script>
@@ -65,7 +65,7 @@
       <small id="role"></small>
       <h2></h2><div id="attributes"></div>
       <div id="powerInfo"></div>
-      <button id="selectHero" class="primary">SEÇ VE GERİ DÖN <i data-icon="next"></i></button>
+      <div class="heroChoice"><button id="selectHero" class="primary">SEÇ VE GERİ DÖN</button><button id="tryHero">SAHADA DENE</button></div>
     </section>
     <section id="lineup">
       <div id="model" hidden>
@@ -125,6 +125,7 @@
   </section>
   <section id="pSet">
       <div id="settings">
+
         <div class="row"><span>Görsel stil</span><select id="setStyle"><option value="toon">Stilize (çizgi film)</option><option value="real">Gerçekçi</option></select></div>
         <div class="row"><span>Şehir ışığı<small>Gerçekçi stilde yeni oyunda uygulanır</small></span><select id="setLight"><option value="day">Gündüz</option><option value="dusk">Gün batımı</option><option value="night">Gece</option><option value="cycle">Gün döngüsü</option></select></div>
         <div class="row"><span>Hava durumu<small>Yağmur, ıslak yollar ve gök gürültüsü</small></span><select id="setWeather"><option value="auto">Değişken</option><option value="clear">Açık</option><option value="rain">Yağmurlu</option><option value="storm">Fırtına</option></select></div>
@@ -138,6 +139,24 @@
         <div class="row"><span>Müzik</span><label class="sw"><input type="checkbox" id="setMusic"><i></i></label></div>
         <div class="row"><span>Çevre sesleri<small>Şehir, kıyı, rüzgâr ve dronlar</small></span><input type="range" id="setAmb" min="0" max="100"></div>
         <div class="row"><span>Ana ses</span><input type="range" id="setVol" min="0" max="100"></div>
+        <div id="metrics" hidden>
+          <span id="metricsText"></span><button id="resetMetrics">Ölçümü sıfırla</button>
+          <button id="saveMetrics">Raporu indir</button>
+        </div>
+        <div class="row"><span>Gösterge boyutu</span><select id="setHud"><option value="85">%85</option><option value="100">%100</option><option value="115">%115</option></select></div>
+        <div class="row"><span>Parlamayı azalt</span><label class="sw"><input type="checkbox" id="setSoft"><i></i></label></div>
+        <div class="row"><span>Mobilde tüm tuşları göster</span><label class="sw"><input type="checkbox" id="setFull"><i></i></label></div>
+        <div class="row"><span>Mobilde eylem tuşları solda</span><label class="sw"><input type="checkbox" id="setLeft"><i></i></label></div>
+        <div class="row"><span>Sıfırlamak için basılı tut · 0,6 sn</span><label class="sw"><input type="checkbox" id="setHold"><i></i></label></div>
+
+        <div class="row keysEdit"><select id="chooseAction" aria-label="Eylem"></select><button id="assignKey" title="Yeni tuş ata"></button><button id="clearKeys">Varsayılanlar</button></div>
+        <small id="keyNotice" role="status"></small>
+        <div class="row"><span>Eşit düello<small>Arena rakibi seçildiğinde iki tarafın temel can ve hasarı korunur. Dronlar kapalıdır.</small></span><label class="sw"><input type="checkbox" id="setFair"><i></i></label></div>
+        <div class="row"><span>Antrenman hedefi<small>Değişince sayaç sıfırlanır</small></span><select id="setPractice"><option value="plain">Normal · 500 can</option><option value="armor">Titan zırhı · %11</option><option value="block">Kül Meydanı · ×0,74</option></select></div>
+        <div class="row"><span>Kanca istasyonu<small>Antrenmanda yukarıdaki halkaya F ile tutun</small></span><label class="sw"><input type="checkbox" id="setAnchor"><i></i></label></div>
+        <div class="row"><span>Antrenman rehberi</span><label class="sw"><input type="checkbox" id="setGuide"><i></i></label></div>
+        <div class="row"><span>Çevrimiçi kurallarla prova<small>Tekme, kilit ve kontra kapalı</small></span><label class="sw"><input type="checkbox" id="setOnline"><i></i></label></div>
+
       </div>
   </section>
 </dialog>
@@ -182,6 +201,8 @@
 <div id="hud"></div>
 <div id="osm">© OpenStreetMap katkıcıları (ODbL)</div>
 <div id="cockpit">
+  <div id="signatureStatus" hidden></div>
+  <div id="coach" hidden><span id="coachText"></span><button id="skipCoach">Atla</button></div>
   <div id="vitals"><div id="identity"></div>
     <div id="gauges"><b id="callsign"></b><strong id="hpValue"></strong>
       <div id="health"><div class="fill"></div></div>
@@ -194,7 +215,7 @@
     <div><small>Son 1 sn</small><b>0</b></div>
     <span><kbd>R</kbd> Sıfırla<br><kbd>M</kbd> Başa dön</span>
   </div>
-  <div id="storyHUD" hidden><div id="directive"><strong></strong><span></span><i></i></div>
+  <div id="rangeBreakdown" hidden></div><div id="storyHUD" hidden><div id="directive"><strong></strong><span></span><i></i></div>
     <div id="chapterIntro" hidden><small></small><strong></strong><p></p></div>
     <div id="zonePointer" hidden></div><div id="bossBar" hidden><b></b><span></span><i></i></div>
     <div id="danger" hidden></div></div>
@@ -203,5 +224,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=165"></script>
+<script type="module" src="menu.js?v=166"></script>
 </body></html>

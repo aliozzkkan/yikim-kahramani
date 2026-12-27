@@ -1,5 +1,5 @@
 // WebSocket rölesi ve tarayıcılar arası yedek bağlantı.
-import { encodeState, decodeState, senderId, validEvent, validRound, validShips, validSnapshot } from './server/protocol.js?v=164';
+import { encodeState, decodeState, senderId, validEvent, validRound, validShips, validSnapshot } from './server/protocol.js?v=166';
 const page = globalThis.location;
 const params = new URLSearchParams(page?.search);
 const hosted = page?.origin === 'https://vps.appnor.io' && page.pathname.startsWith('/oyun/');
@@ -21,7 +21,7 @@ export async function createNet(opts) {
   // Adresi kullanıcı belirlediyse başka bir ağdaki lobiye katılma.
   if (!params.has('sunucu')) {
     try {
-      const { Net } = await import('./net-p2p.js?v=164');
+      const { Net } = await import('./net-p2p.js?v=166');
       return new Net(opts);
     } catch { console.warn('[net] WebRTC yüklenemedi, röle yeniden denenecek'); }
   }
@@ -149,7 +149,17 @@ export class NetWS {
   onMessage(m) {
     switch (m.t) {
       case 'join': case 'profile': this.addPeer(m.id, m.profile || m.v); break;
-      case 'leave': this.peers.delete(m.id); this.emit('leave', m.id); break;
+      case 'leave': {
+        const changed=m.id===this.hostId();
+        this.peers.delete(m.id);this.emit('leave',m.id);
+        if(changed){
+          for(const req of this.reqs.values())clearTimeout(req.timeout);
+          this.reqs.clear();
+          clearTimeout(this.snapTimer);
+          if(!this.isHost())this.snapTimer=setTimeout(()=>this.requestSnapshot(),2750);
+        }
+        break;
+      }
       case 'state':
         if (m.from !== this.hostId()) return;
         if (m.k === 'round' && validRound(m.v)) this.round.receive(m.v);
@@ -236,7 +246,7 @@ export class NetWS {
     sendPart();
   }
   requestSnapshot() {
-    if (!this.room || this.isHost()) return;
+    if (!this.room || this.isHost()||this.reqs.size) return;
     const rid = ++this.rid;
     this.reqs.set(rid, { data: [], timeout: setTimeout(() => this.reqs.delete(rid), 15000) });
     this.send({ t: 'req', n: 'snap', rid, to: this.hostId() });

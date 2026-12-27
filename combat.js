@@ -1,0 +1,14 @@
+// Zamanlar saniye cinsinden, tam ve düşük ayrıntılı iskeletlerde aynı.
+const peak={solar:.05,titan:.10,vega:.05,volta:5/60,vortex: .05,pulse:4/60,esik:4/60,hukum:4/60};
+export const contactTime=(id,kick)=>kick?.15:peak[id]??.067;
+export const price={power:12,slam:15,parry:8,move:7,boost:20,punch:2,kick:5};
+export function missingEnergy(spec,p,energy,key){
+  if((key==='move'&&(p.returnT||p.dash))||(key==='weapon'&&p.hook))return false;
+  const n=key==='move'?(spec.beam||spec.id==='pulse'?price.boost:price.move):
+    key==='weapon'?(spec.beam?0:spec.weapon.cost):price[key];
+  return energy.lock||energy.lockout||energy.v<n||energy.v<=0;
+}
+export function lockScore(dot,meters,blocked,training){
+  if(dot<.24)return Infinity;
+  return (blocked?1e4:0)+(training?1-dot+meters*.00001:meters+24*(1-dot));
+}

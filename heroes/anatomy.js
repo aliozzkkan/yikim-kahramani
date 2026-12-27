@@ -126,14 +126,21 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   waist.rotation.y+=.09*shift*a.forward;
   // Solar'ın arka ayağı vuruş tarafında parmak ucuna basar. Gövde
   // öne çıktığında iki ayağın da dünya konumunu ters kinematik korur.
-  const strike=h.solarPose?.weight&&!kick?planted:0;
+  const heavy=h.id==='titan';
+  const strike=!kick?planted*(heavy?1.22:h.solarPose?1:.73):0;
   const press=strike*swing,load=strike*m.load;
-  const upper=h.solarPose?.action==='Uppercut';
+  const upper=state.strike==='uppercut'||h.solarPose?.action==='Uppercut';
   const advance=(upper?.053:.094)*press-.042*load;
   h.root.position.z-=advance;
   h.root.position.x+=m.hand*(.035*load-.023*press);
-  waist.rotation.y+=m.hand*(.28*press-.15*load);
-  const bend=clamp((upper?.51:.25)*load+.083*press+(h.titanPose?.weight?h.titanPose.bend:0)+.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+.34*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
+  waist.rotation.y+=m.hand*((heavy?.39:.28)*press-.19*load);
+  if(heavy){
+    const compression=clamp((state.land||0)/.32);
+    waist.rotation.x-=.21*Math.sin(compression*Math.PI);
+    h.torso.rotation.y+=m.hand*(.13*m.returning-.16*load)*planted;
+    h.head.rotation.y-=.13*m.hand*press;
+  }
+  const bend=clamp((upper?.51:.25)*load+.083*press+(h.titanPose?.weight?h.titanPose.bend:0)+.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+(heavy?.63:.39)*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
   // İki parçalı bacağın hedefe ulaşması için kosinüs teoremi.
   const dy=.825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
   h.root.position.y+=planted*(standingY-(.825-dy)*h.root.scale.y-h.root.position.y);

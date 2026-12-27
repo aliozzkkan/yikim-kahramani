@@ -2,6 +2,7 @@
 // Aynı rastgele dizileri iki tarafa da sırayla ver. Yüksek isabetli taraf
 // yer değiştirir, iki rakibin aynı anda vurabildiği adımlarda sıra avantajı yok.
 import {HEROES,skillRules,projectileDamage,armorFactor} from '../roster.js';
+import {contactTime,price} from '../combat.js';
 import {pathToFileURL} from 'node:url';
 
 function random(seed){
@@ -10,7 +11,7 @@ function random(seed){
 function spawn(spec,seed){
   const rng=random(seed);
   return {spec,rng,r:skillRules[spec.id],hp:spec.hp,power:rng()*2.1,fire:rng()*.63,energy:100,
-    shield:0,ward:0,dodge:0,nextV:.3+rng()*2,stun:0,aim:.5+rng()*.36,pending:[]};
+    chain:0,last:-5,shield:0,ward:0,dodge:0,nextV:.3+rng()*2,stun:0,aim:.5+rng()*.36,pending:[]};
 }
 function action(a,b,t,d){
   if(t<a.stun)return;
@@ -40,12 +41,17 @@ function action(a,b,t,d){
   }
   if(t<a.fire)return;
   const melee=d<=5 && rng()<.55;
-  const period=melee?.28:h.beam?.2:w.period;
-  const cost=melee?2:h.beam?w.cost*period:w.cost;
+  if(t-a.last>1.65)a.chain=0;
+  const finish=melee&&a.chain===2;
+  const period=melee?(finish?.48:.28):h.beam?.2:w.period;
+  const cost=melee?(finish?price.kick:price.punch):h.beam?w.cost*period:w.cost;
   if(a.energy<cost){a.fire=t+2;a.energy+=21;return;}
   a.energy-=cost;a.fire=t+period;
   if(rng()>chance)return;
-  if(melee)hit(h.damage);
+  if(melee){
+    hit(h.damage*[.8,1.04,1.78][a.chain],contactTime(id,finish),finish?.14:.37);
+    a.chain=(a.chain+1)%3;a.last=t;
+  }
   else if(h.beam)hit(h.beam*period);
   else {
     hit(projectileDamage(h,rng()),d/w.speed);

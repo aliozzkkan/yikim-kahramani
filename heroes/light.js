@@ -1,4 +1,4 @@
-import {sigils} from './sigils.js?v=164';
+import {sigils} from './sigils.js?v=166';
 import * as THREE from '../vendor/three.module.min.js';
 
 // Silahların yerel eklem koordinatlarını dünya uzayına taşı. Çizgi ve hale
@@ -63,7 +63,9 @@ export function heroLight(scene,capacity=640){
   scene.add(mesh);
   const a=new THREE.Vector3(),b=new THREE.Vector3(),tint=new THREE.Color();
   let count=0,actor,space;
+  let exposure=1;
   function line(x,y,z,u,v,w,size,gain){
+    gain*=exposure;
     if(count>=capacity||gain<.012||!size)return;
     a.set(x,y,z).applyMatrix4(space);
     b.set(u,v,w).applyMatrix4(space);
@@ -88,6 +90,7 @@ export function heroLight(scene,capacity=640){
     },
   };
   return {
+    setExposure(v){exposure=v;},
     begin(){count=0;},
     world(transform,color){space=transform;tint.setHex(color);return brush;},
     draw(h,local=true){

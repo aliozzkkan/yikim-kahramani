@@ -1,6 +1,7 @@
+import {missingEnergy} from './combat.js';
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=164';
-import {heroById} from './roster.js?v=164';
+import {chapterFor} from './campaign.js?v=166';
+import {heroById,skillRules} from './roster.js?v=166';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -40,8 +41,16 @@ function mount(b,scene,chapter){
     const tr=new THREE.Object3D();
     for(let i=0;i<12;i++){
       const a=i*Math.PI/6;
-      tr.position.set(Math.sin(a)*.75,Math.cos(a)*.75,0);
-      tr.rotation.z=-a; tr.scale.set(.047,i%3 ? .128:.29,.06);
+      if(b.hero==='titan'){
+        tr.position.set(Math.sin(a)*.81,.25+Math.abs(Math.cos(a))*.59,Math.cos(a)*.42);
+        tr.rotation.z=-Math.sin(a)*.7;tr.scale.set(.12,.35+.14*Math.cos(2*a),.16);
+      }else if(b.hero==='pulse'){
+        tr.position.set((i%2?1:-1)*(.55+.055*(i>>1)),.82-.155*(i>>1),.09);
+        tr.rotation.z=i%2?-1.05:1.05;tr.scale.set(.085,.39,.11);
+      }else{
+        tr.position.set(Math.sin(a)*.75,Math.cos(a)*.75,0);
+        tr.rotation.z=-a;tr.scale.set(.047,i%3?.128:.29,.06);
+      }
       tr.updateMatrix();shards.setMatrixAt(i,tr.matrix);
     }
     seal.add(shards);h.seal=seal;
@@ -76,9 +85,32 @@ export function battleView(scene,camera,heroId,mode,map){
   }
   const marker=el('hitmarker');
   let markUntil=0;
+  const statusBox=el('signatureStatus'),reticle=el('cross');
+  function signature(P,online){
+    if(P.anchor||P.release){
+      if(P.anchor)cameraVector.fromArray(P.anchor).sub(camera.position);
+      else cameraVector.fromArray(P.vel);
+      cameraVector.transformDirection(camera.matrixWorldInverse);
+      const dir=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(4*Math.atan2(cameraVector.x,-cameraVector.z)/Math.PI)+8)%8];
+      return P.anchor?dir+'  Geçit · '+P.returnT.toFixed(1)+' sn':dir+'  Kanca bırakıldı';
+    }
+    if(heroId==='vortex'){
+      const ratio=Math.min(1,Math.hypot(P.vel[0],P.vel[2])/roster.boost);
+      const bonus=Math.round(skillRules.vortex.bonus*100*ratio);
+      if(statusBox.dataset.bonus!==String(bonus)){
+        statusBox.dataset.bonus=bonus;reticle.classList.add('speedRing');reticle.style.setProperty('--speed',ratio+'turn');
+      }
+      return 'Burgu  +%'+bonus;
+    }
+    if(heroId==='pulse'&&P.powerT>0)return (P.powerT>skillRules.pulse.guardTime-.45?'Ağır zırh':'Zırh')+'  ·  '+P.powerT.toFixed(1)+' sn';
+    if(heroId==='hukum'&&P.ward)return Math.ceil(P.ward)+' kalkan  ·  '+P.wardT.toFixed(1)+' sn';
+    return online?'Çevrimiçi prova':'';
+  }
   function step(st,dt,now,motionGuard){
     if(!st)return;
     const P=st.player, G=st.game;
+    const note=signature(P,st.training?.online);
+    statusBox.hidden=!note;if(note)write(statusBox,note);
     cooldown(slam,P.slamCd);cooldown(power,P.powerCd);
     const rapid=roster.weapon.period>0&&roster.weapon.period<.1;
     const shooting=rapid&&P.shotT>.19&&P.shotCd<.1;
@@ -106,13 +138,27 @@ export function battleView(scene,camera,heroId,mode,map){
       touchPower.classList.toggle('cool',!!blocked||P.powerCd>.01);
       touchSlam.classList.toggle('cool',!!blocked||P.slamCd>.01);
     }
+    {
+      for(const [row,button,key,cd] of [
+        [weapon,touchWeapon,'weapon',P.shotCd],[dash,touchDash,'move',P.moveCd],
+        [slam,touchSlam,'slam',P.slamCd],[power,touchPower,'power',P.powerCd]]){
+        const low=!blocked&&cd<=.01&&missingEnergy(roster,P,st.energy,key);
+        if(button&&!!button.dataset.low!==!!low){
+          if(low)button.dataset.low='1';else delete button.dataset.low;
+        }
+        if(!low)continue;
+        row.classList.add('cool');
+        write(row.lastElementChild,'Enerji az');
+        button?.classList.add('cool');
+      }
+    }
     if(!active)return;
     write(hp,Math.ceil(P.hp)+' / '+P.maxHp);
     life.firstChild.style.transform=`scaleX(${P.hp/P.maxHp})`;
     damage.style.opacity=Math.max(P.hit*.82,P.hp<.22*P.maxHp?.32:0);
     const hint= G.outside?'Çemberin dışındasın · Meydana dön':G.phase===3 && mode==='mahalle'?'Son düello · Can azalıyor':P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
       G.waveT>0 ? `Sonraki dalga · ${Math.ceil(G.waveT)}` :
-      P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : '';
+      P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : mode==='mahalle'&&G.elapsed<3.5 ? 'Rakibe dön · '+(touchParry?'KONTRA':parry.firstElementChild.textContent+' ile kontra yap') : '';
     write(msg,hint || (P.counter>0?'Kontra · Şok dalgası hazır':P.parry>0?'Savunma':''));
     msg.classList.toggle('counter',P.counter>0);
     if(!duel)return;
@@ -159,7 +205,7 @@ export function battleView(scene,camera,heroId,mode,map){
       actor.lastHp=b.hp;
       actor.initial=false;
       if(h.seal) {
-        h.seal.rotation.z=now*(st.story.rage?2:.6);
+        h.seal.rotation.z=b.hero==='volta'?now*(st.story.rage?2:.6):.05*Math.sin(now*5);
         h.seal.scale.setScalar((st.story.rage?1.28:1)+.09*Math.sin(now*6));
         h.mesh.material.emissive.lerp(h.seal.children[0].material.color,st.story.rage ? .42:.17);
       }
@@ -171,10 +217,11 @@ export function battleView(scene,camera,heroId,mode,map){
       locate(tag,g.position,camera,distance);
       const soon=b.incoming!==null && b.incoming<=.36;
       alert ||= soon;
+      tag.classList.toggle('obstructed',!!b.covered);
       tag.classList.toggle('threat',b.incoming!==null);
       tag.classList.toggle('imminent',soon);
       tag.style.setProperty('--windup',b.windup);
-      write(tag.lastChild,b.attackType);
+      write(tag.lastChild,b.attackType||(b.covered?'Siper':''));
       write(tag.firstChild,`${b.incoming!==null&&b.windup>.15?'! ':''}${b.boss?chapter.boss:heroById(b.hero).name} · ${Math.round(distance)} m`);
       tag.children[1].value=b.hp/b.maxHp;
     }

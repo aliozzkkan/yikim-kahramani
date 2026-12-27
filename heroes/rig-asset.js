@@ -74,7 +74,7 @@ function variant(name,path,required){
         dst.position.copyAt(k,source.position,i);
         dst.normal.setXYZ(k,source.normal.getX(i),source.normal.getY(i),source.normal.getZ(i));
         dst.color.setXYZ(k,c.r,c.g,c.b);
-        dst.finish.setXYZ(k,m.roughness,m.metalness,rock?-2:m.emissive.isColor&&m.emissive.r?m.emissiveIntensity:0);
+        dst.finish.setXYZ(k,m.roughness,m.metalness,rock?-2:m.name==='Skin'?-.05:m.emissive.isColor&&m.emissive.r?m.emissiveIntensity:0);
         let mass=0;
         for(let j=0;j<4;j++){
           dst.skinIndex.array[4*k+j]=lookup[source.skinIndex.getComponent(i,j)];

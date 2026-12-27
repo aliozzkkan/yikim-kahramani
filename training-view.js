@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {rangeStart,rangeZone,stations} from './training.js?v=165';
+import {rangeStart,rangeZone,stations} from './training.js?v=166';
 
 function texture(size,paint){
   const canvas=document.createElement('canvas');
@@ -147,6 +147,9 @@ export function trainingView(scene,camera){
   const transform=new T.Object3D(),point=new T.Vector3(),me=new T.Vector3(),tint=new T.Color();
   const display=document.getElementById('rangeStats'),marker=document.getElementById('hitmarker');
   display.hidden=false;
+  const summary=document.getElementById('rangeBreakdown');
+  const hook=new T.Mesh(new T.TorusGeometry(1.6,.14,8,32),new T.MeshStandardMaterial({color:0x54efff,emissive:0x126a99}));
+  hook.position.set(0,13,5);hook.visible=false;scene.add(hook);
   const [total,recent]=display.querySelectorAll('b');
   const tags=stations.map(([x,z],i)=>{
     transform.position.set(x,0,z);
@@ -168,6 +171,15 @@ export function trainingView(scene,camera){
     camera.updateMatrixWorld(true);
     const now=state.game.elapsed;
     const stats=state.training;
+    hook.visible=stats.anchor;
+    summary.hidden=!stats.total&&!stats.previous&&!stats.anchor&&stats.profile==='plain';
+    const id=lock||stats.last;
+    const split=Object.entries(stats.skills).map(([k,v])=>k+' '+number.format(v)).join('   ');
+    const rule={plain:'',armor:'Zırh %11',block:'Kül ×0,74'}[stats.profile];
+    const delta=stats.total-stats.previous;
+    const previous=stats.previous?'Önceki '+number.format(stats.previous)+(stats.total?'  ('+(delta>0?'+':'')+number.format(delta)+')':''):'';
+    write(summary,[rule, id?'0'+id+' · '+number.format(stats.targets[id]||0):'',split,
+      previous,stats.anchor?'↑ Kanca 13 m':''].filter(Boolean).join('   /   '));
     write(total,number.format(stats.total));
     write(recent,number.format(stats.second));
     display.classList.toggle('renewed',now-stats.resetAt<.6);
@@ -175,6 +187,11 @@ export function trainingView(scene,camera){
     let hit=false;
     for(const [i,b] of state.bots.entries()){
       const tag=tags[i],age=now-b.hitAt;
+      const chain=state.player.hero==='volta'&&state.player.powerT>0&&b.damage>0;
+      if(chain&&tag.dataset.chain!==String(b.hitAt)){
+        tag.dataset.chain=b.hitAt;
+        tag.animate([{filter:'brightness(2.4)'},{filter:'brightness(1)'}],{duration:300,delay:i*42});
+      }
       const flash=Math.max(0,1-6*age);
       hit ||= age<.16;
       models.setColorAt(i,tint.setRGB(1+flash*2.6,1-flash*.53,1-flash*.65));

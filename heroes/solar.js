@@ -47,6 +47,11 @@ export function paint(e,m){
     }
   }
   if(!c)return;
+  e.on('torso');
+  const rise=Math.min(1,t*7);
+  e.flare(0,.47+.22*rise,-.195,.11+.075*rise,c*(1-rise*.45));
+  for(const s of [-1,1])
+    e.line(s*.152,.44,-.163,0,.5+.19*rise,-.19,.014,c);
   e.on('head');
   for(let i=0;i<3;i++)e.arc(0,0,-.27-.85*i*t,.16+.145*i+.26*t,t*6+i*2,5.4,.025,c);
   for(let i=0;i<10;i++){

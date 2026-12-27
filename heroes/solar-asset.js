@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
-import {rigAsset} from './rig-asset.js?v=164';
+import {rigAsset} from './rig-asset.js?v=166';
 
-const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=164',
+const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=166',
   ['Breath','Hover','Takeoff','Cruise','Sunrush','Brake','Jab','Cross','Uppercut','Focus','Ray','Helios']);
 export const {load:loadSolar,skin:solarSkin}=asset;
 const clamp=v=>Math.max(0,Math.min(1,v));
@@ -90,6 +90,11 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   const j=p.joints;
   j.torso.z-=.19*m.bank*p.flight;
   j.head.z+=.13*m.bank*p.flight;
+  if(p.action==='Helios'){
+    const age=.55-state.powerT;
+    const shock=Math.sin(27*Math.max(0,age-.085))*Math.exp(-5*Math.max(0,age-.085));
+    j.torso.x+=.23*shock;j.head.x-=.14*shock;
+  }
   if(!p.action){
     const pitch=clamp(-(state.tilt||0)/1.57);
     j.head.x+=(pitch-1)*p.flight*.88;
@@ -100,7 +105,7 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   }
 }
 
-// Çıkışlar, miğferin gerçek ışıklı yarıklarıyla aynı yerel koordinatlarda.
+// Çıkışlar, yüzün ışıklı gözleriyle aynı yerel koordinatlarda.
 // Hedefe bakarken boynun yan ve düşey hareketine anatomik sınır koy.
 const inverse=new T.Quaternion(),dir=new T.Vector3(),center=new T.Vector3();
 export function aimSolar(h,end,weight=1){

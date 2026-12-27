@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {shops,addresses} from './neighborhood.js?v=164';
-import {heroById} from './roster.js?v=164';
+import {shops,addresses} from './neighborhood.js?v=166';
+import {heroById} from './roster.js?v=166';
 
 // Tek atlas, tek malzeme. Satır indisi örnek renginin kırmızı kanalında.
 // Panel ile aynı blok matrisini aldığı için tabela da döşemeyle devrilir.
@@ -76,6 +76,7 @@ export function districtView(scene){
 // Kavşakta aşınmış döküm rozet, taş halkalar ve şerit süzgeçleri.
 // Saydam bölgelerde mevcut yol ve ıslak asfalt gölgelendiricisi görünür.
 export function plaza(scene){
+  routeSurfaces(scene);
   const canvas=document.createElement('canvas');
   canvas.height=canvas.width=1024;
   const ctx=canvas.getContext('2d');
@@ -156,4 +157,37 @@ export function tireShadows(scene,source){
     }
     mesh.instanceMatrix.needsUpdate=true;
   };
+}
+
+import {routes,garageRise} from './neighborhood.js?v=166';
+function routeSurfaces(scene){
+  for(const {id,x,z,w,l,ink,name} of routes){
+    const canvas=document.createElement('canvas');
+    canvas.width=id===7?512:192;canvas.height=1024;
+    const c=canvas.getContext('2d'),W=canvas.width;
+    c.fillStyle=id===7?'#605f52':'#313439';c.fillRect(0,0,W,1024);
+    c.strokeStyle='#25262a';c.lineWidth=1;
+    for(let j=0;j<40;j++)for(let i=0;i<W;i+=38)c.strokeRect(i-19*(j%2),j*26,38,26);
+    c.fillStyle=ink;c.strokeStyle=ink;
+    for(const start of [10,W-16])c.fillRect(start,0,6,1024);
+    for(const s of [-1,1]){
+      c.save();c.translate(W/2,512);c.rotate(s<0?Math.PI:0);
+      c.textAlign='center';c.font='bold 34px sans-serif';c.fillText(name,0,439);
+      c.lineWidth=7;
+      for(let i=0;i<6;i++){
+        c.beginPath();c.moveTo(-49,340-i*47);c.lineTo(0,315-i*47);c.lineTo(49,340-i*47);c.stroke();
+      }
+      c.restore();
+    }
+    if(id===7)for(let j=0;j<6;j++){
+      c.lineWidth=5;c.beginPath();c.arc(W/2,512,54+j*23,0,Math.PI*2);c.stroke();
+    }
+    const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
+    const g=new T.PlaneGeometry(w,l,14,52).rotateX(-Math.PI/2);
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++)p.setY(i,.084+garageRise(x+p.getX(i),z+p.getZ(i)));
+    g.computeVertexNormals();
+    const mesh=new T.Mesh(g,new T.MeshStandardMaterial({map:tex,roughness:.83}));
+    mesh.receiveShadow=true;mesh.position.set(x,0,z);scene.add(mesh);
+  }
 }

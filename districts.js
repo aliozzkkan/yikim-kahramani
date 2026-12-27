@@ -1,5 +1,5 @@
-import {zones,contains} from './flight-zone.js?v=164';
-import {makeTerrain} from './terrain.js?v=7';
+import {zones,contains} from './flight-zone.js?v=166';
+import {makeTerrain} from './terrain.js?v=8';
 
 // Merkezler OSM'den gelir. Çevre sokakları oyuna özgü ve her istemcide
 // aynı sırada üretilir. Bu sıra, ortak yıkım kayıtlarındaki kimlikleri korur.

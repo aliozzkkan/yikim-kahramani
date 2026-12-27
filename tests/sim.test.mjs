@@ -18,6 +18,12 @@ if (isMainThread) {
     }));
   }
   for(const h of HEROES)scenario('Antrenman · sabit hedefler ve hasar · '+h.name,'antrenman',{hero:h.id});
+  scenario('Şehirde yakın binanın katları ayrı zamanlarda kopar','serbest',{cityStages:true,hero:'titan'});
+  scenario('Fizik saati 50 ms ve kesirli adımları korur','antrenman',{clock:true});
+  scenario('Çevrimiçi prova · gerçek yumruk bedeli ve kilit sınırı','antrenman',{online:true,hero:'titan'});
+  scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vortex'});
+  scenario('Meydan ilk çizime kadar bekler','mahalle',{draw:true});
+  scenario('Eşit düelloda zorluk can ve hasar çarpanı eklemez','arena',{rival:'vega',fair:true,hero:'solar'});
   const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
     scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
@@ -81,6 +87,7 @@ if (isMainThread) {
   if(mode==='antrenman')q.set('dr','1');
   if(workerData.fullMatch)q.set('z','1');
   if(workerData.rival){q.set('rakip',workerData.rival);q.set('dr','1');q.set('z','1');}
+  if(workerData.fair){q.set('fair',1);q.set('z',0);}
   await import('../sim.js?' + q);
   assert.equal(init.mode, mode);
   const send = data => self.onmessage({ data });
@@ -103,7 +110,7 @@ if (isMainThread) {
     return snapshot.find(s => s.b === index)?.g ?? [];
   }
   await send({ t: 'set', buildR: 45, maxFreePieces: 120 });
-  await step({}, ['start']);
+  await step({syncStart:workerData.draw}, ['start']);
   assert.equal(state.player.hero, hero);
   assert.equal(state.game.state, mode === 'serbest' ? 'free' : 'play');
 
@@ -111,7 +118,66 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(mode==='antrenman'){
+  if(workerData.fair){
+    assert.equal(state.bots[0].maxHp,HEROES.find(h=>h.id==='vega').hp);
+    assert.equal(state.dr,null);
+    await send({t:'eval',src:`
+      const b=S.bots[0];S.player.invuln=0;
+      const hp=S.player.hp;S.hurt(S.player,b,20);
+      return hp-S.player.hp;`});
+    assert.equal(probe,20);
+  }else if(workerData.lanes){
+    for(const [x,z] of [[-16,-44],[-46,46],[-48,0]]){
+      await send({t:'eval',src:`
+        for(const b of S.bots){b.wait=1e3;b.stun=1e3;}
+        S.player.pos.set(${x},1.1,${z+(x===-48?9:12)});
+        S.player.vel.setScalar(0);
+        S.player.invuln=200;
+      `});
+      for(let i=0;i<90&&state.game.state==='play';i++)await step({yaw:0,keys:['KeyW']});
+      assert.ok(state.player.pos[2]<z-8,JSON.stringify([x,z,state.player.pos]));
+    }
+  }else if(workerData.draw){
+    assert.equal(state.game.elapsed,0);
+    await send({t:'set',drawn:true});
+    for(let i=0;i<60;i++)await step();
+    assert.ok(state.game.elapsed>.9);
+    assert.equal(state.player.hp,state.player.maxHp);
+  }else if(workerData.online){
+    await send({t:'set',practice:{profile:'armor',online:true}});
+    await step({focus:1,yaw:0,pitch:0},['kick']);
+    for(let i=0;i<16;i++)await step();
+    assert.equal(state.training.total,0);
+    await step({focus:1,yaw:0,pitch:0},['punch']);
+    for(let i=0;i<15;i++)await step({focus:1,yaw:0,pitch:0});
+    assert.ok(Math.abs(state.training.total-42*.89)<.001,state.training.total);
+    await send({t:'eval',src:'return S.inp.focus'});
+    assert.equal(probe,0);
+  }else if(workerData.clock){
+    await send({t:'eval',src:'return S.SSUM.steps'});
+    const start=probe;
+    for(let i=0;i<20;i++){
+      for(const delay of [50,23,27]){
+        time+=delay;scheduled();
+      }
+    }
+    await send({t:'eval',src:'return S.SSUM.steps'});
+    assert.equal(probe-start,120);
+  }else if(workerData.cityStages){
+    await send({t:'eval',src:`
+      const b=S.buildings.find(b=>!b.spec.bridge&&!b.spec.round&&b.spec.ny>=3&&b.spec.ny<12&&S.ensureBuilt(b)!==false&&b.elems.some(e=>e.type==='col'));
+      const legs=b.elems.filter(e=>e.type==='col'&&!e.story);
+      S.player.pos.copy(legs[0].pos);
+      for(const e of legs)S.breakElem(e,new S.THREE.Vector3(1,0,0),39,'punch');
+      S.updateSupport(b);
+      const q=S.failing.get(b)?.queue||[],stages=q.length;
+      const delays=q.map(s=>s.delay);
+      const shock=q.some(s=>s.shock?.v.x>0);
+      S.step(90);
+      return {stages,delays,shock,left:S.failing.get(b)?.queue.length||0};`});
+    assert.ok(probe.stages>1&&probe.shock&&probe.left<probe.stages,JSON.stringify(probe));
+    assert.ok(probe.delays.at(-1)>probe.delays[0]);
+  }else if(mode==='antrenman'){
     await send({t:'set',civilians:true});
     await send({t:'eval',src:'return [S.buildings.length,S.props.length,S.civs.length,S.drivers.length,S.drones.length,S.ships.length]'});
     assert.deepEqual(probe,[0,0,0,0,0,0]);
@@ -136,6 +202,9 @@ if (isMainThread) {
       check();
     };
     await step({},['grab','punch']);
+    assert.equal(state.bots[0].hp,500);
+    assert.ok(state.player.punchAnim>0);
+    for(let j=0;j<7;j++)await step();
     assert.ok(!state.player.grip && state.bots[0].hp<500);
     assert.equal(state.player.damage,Math.round(state.training.total*10)/10);
     assert.ok(Math.abs(state.training.total-HEROES.find(h=>h.id===hero).damage*.8)<1e-6);
@@ -469,8 +538,10 @@ if (isMainThread) {
     }else{
       for(let i=1;i<=3;i++){
         await step({},['punch']);
+        assert.equal(state.player.chain,i-1);
+        for(let j=0;j<10;j++)await step();
         assert.equal(state.player.chain,i);
-        if(i<3)for(let j=0;j<18;j++)await step();
+        if(i<3)for(let j=0;j<8;j++)await step();
       }
       assert.equal(state.player.strike,'kick');
       assert.ok(state.bots[0].knock>0);

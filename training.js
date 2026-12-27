@@ -19,15 +19,20 @@ export function trainingMap(){
 // birden fazla isabet sayaçları değiştirmesin.
 export function trainingMeter(){
   const windowHits=[];
-  const stats={total:0,second:0,resetAt:-10};
+  const stats={total:0,second:0,resetAt:-10,previous:null,skills:{},targets:{},last:0,profile:'plain',anchor:false};
   return {
     stats,
     reset(now){
       windowHits.length=0;
+      if(stats.total)stats.previous=stats.total;
+      stats.skills={};stats.targets={};stats.last=0;
       stats.total=stats.second=0;
       stats.resetAt=now;
     },
-    hit(b,amount,now){
+    hit(b,amount,now,key='J'){
+      stats.skills[key]=(stats.skills[key]||0)+amount;
+      stats.targets[b.id]=(stats.targets[b.id]||0)+amount;
+      stats.last=b.id;
       stats.total+=amount;
       stats.second+=amount;
       const last=windowHits.at(-1);

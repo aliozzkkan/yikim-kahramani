@@ -248,3 +248,45 @@ body.touch #tBtns :is([data-k=reset],[data-k=home]){background:#1e617dcc}
   body.training:not(.touch) #hud{display:none}
   #rangeStats{gap:12px}
 }
+
+#readout,#vitals,#rangeStats{scale:var(--hudScale,1)}
+#readout{transform-origin:bottom right}
+#vitals{transform-origin:bottom left}
+#rangeStats{transform-origin:top right}
+.target.locked.obstructed span{outline:2px dashed #ffdba8;outline-offset:2px}
+#rangeBreakdown,#coach,#signatureStatus,#rangeTools button{
+  position:fixed;background:#0b1c2ee8;padding:.55rem .8rem;border-radius:3px;
+  font:600 .8rem/1.45 Inter;color:#eef7ff;font-variant-numeric:tabular-nums}
+#rangeBreakdown{right:3vw;top:calc(3vh + 83px);border-right:3px solid #5cceff;max-width:min(36vw,380px);white-space:pre-line}
+#signatureStatus,#coach{left:50%;transform:translateX(-50%);text-align:center}
+#signatureStatus{top:60%;color:#acffec}
+#coach{top:14%;border-bottom:2px solid var(--hero);white-space:nowrap}
+#skipCoach{pointer-events:auto;color:#ffbe70;margin-left:1rem}
+body.touch #coach{z-index:6;top:6px;left:10px;transform:none;font-size:11px;padding:.45rem}
+body.touch #rangeBreakdown{top:104px;right:10px;font-size:10px;max-width:30vw;padding:5px}
+#rangeTools{position:fixed;top:62px;right:66px;display:flex;gap:6px}
+#rangeTools button{position:relative;font-size:10px;background:#143b55da;border:1px solid #b0def159;min-height:36px}
+#rangeTools button.holding{background:linear-gradient(#4b806e 0 0) left/0 100% no-repeat #11283a;animation:resetHold .6s linear forwards}
+@keyframes resetHold{to{background-size:100% 100%}}
+body.touch:not(.fullPad) #tBtns:has(button){grid-template-columns:repeat(3,minmax(0,1fr));width:min(37vw,239px);gap:6px}
+body.touch:not(.fullPad) #tBtns:not(.expanded) .secondary,body.fullPad [data-k=more],body.training.onlineRules #tBtns :is([data-k=kick],[data-k=lock]){display:none}
+body.touch #tBtns [data-k=more]{color:#ecbd75;background:#151e29e0;order:-1}
+body.touch #tBtns :is([data-k=punch],[data-k=heat],[data-k=power]){order:2}
+body.touch #tBtns :is([data-k=dash],[data-k=up]){order:1}
+body.touch #tBtns button[data-low]::after{content:'⚡ AZ';display:block;font-size:9px;color:#ffd589}
+body.leftHand #touch #tBtns{left:12px;right:auto}
+body.leftHand #touch #tStick{right:18px;left:auto}
+@media(max-width:650px) and (orientation:portrait){
+ body.touch:not(.fullPad) #tBtns:has(button){width:59vw}
+ body.touch #rangeTools{top:67px;right:8px}
+ body.touch #rangeBreakdown{left:8px;top:118px;right:auto;max-width:75vw}
+ body.touch #coach{left:50%;transform:translateX(-50%);top:182px}
+ body.touch #rangeStats{transform-origin:top left}
+}
+@media(max-height:500px){
+ body.touch:not(.fullPad) #tBtns.expanded:has(button){grid-template-columns:repeat(4,minmax(0,1fr));width:min(43vw,290px)}
+ body.touch #coach{top:62px;left:6px}
+}
+#cross.speedRing{width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%}
+#cross.speedRing::before{inset:0;width:100%;height:100%;border-radius:50%;background:conic-gradient(#ffb45e var(--speed),#08172461 0);mask:radial-gradient(circle,transparent 59%,black 61%);box-shadow:none}
+#cross.speedRing::after{top:13px;left:13px;width:6px;height:6px;border-radius:50%}

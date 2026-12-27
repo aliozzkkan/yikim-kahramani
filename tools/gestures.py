@@ -93,3 +93,36 @@ def animate(name,take):
     take('Fire',[(0,mix(idle,aim,.65)),(2,aim),(4,recoil),(8,aim),(14,idle)])
     take('Power',[(0,idle),(4,charge),(9,apex),(12,release),(15,mix(release,apex,.13)),(21,idle)])
     take('Guard',[(0,idle),(4,coil),(9,mix(coil,aim,.15)),(13,idle)])
+
+    # The loaded leg bends before the chest catches up. Turn, crouch,
+    # off-hand spread and kick height are authored per fighter (degrees).
+    turn,fold,spread,height={
+        'Vega':(32,53,48,114), 'Volta':(-23,24,64,87),
+        'Vortex':(40,44,33,105),'Pulse':(-9,33,24,81),
+        'Esik':(-25,27,60,96),'Hukum':(15,38,22,72)
+    }[name]
+    brake=p((12+fold*.14,-turn,turn*.45),(-26,spread,47,8),(38,spread,56,-7),
+        (fold+15,-fold-12,-14,-26))
+    plant=p((-fold,turn*.55,-turn*.34),(45,spread,42,10),(-16,spread+7,53,8),
+        (36+fold,-46-fold,27,-fold-24))
+    recover=p((-fold*.32,-turn*.25,6),(5,spread,43,0),(19,24,62,6),
+        (19,-32,27,-43))
+    tucked=p((9,-turn,-7),(14,22,89,12),(31,27,69,15),(86,-103,12,-25))
+    extend=p((21,turn*.88,9),(-23,spread,44,0),(39,37,41,9),
+        (height,-8,-13,-12))
+    flinch=p((22,25,19),(-16,37,41,-9),(37,spread,59,17),(10,-32,-12,-25))
+    flinch['head']=(19,-13,21)
+    take('Stop',[(0,rush),(4,brake),(9,mix(brake,plant,.53)),(16,idle)])
+    take('Land',[(0,air),(3,plant),(5,mix(plant,recover,.14)),(10,recover),(16,idle)])
+    take('Kick',[(0,idle),(3,tucked),(6,extend),(8,mix(extend,tucked,.22)),(12,tucked),(18,idle)])
+    take('Flinch',[(0,idle),(2,flinch),(5,mix(flinch,coil,.3)),(10,recover),(16,idle)])
+    # Sustained / secondary actions, independent of the initial cast.
+    accent={
+        'Vega':p((20,24,-22),(158,15,16,-14),(-47,39,39,6),(71,-104,25,-76)),
+        'Volta':p((-12,15,9),(108,51,16,-55),(94,36,48,-38),(13,-31,-7,-16)),
+        'Vortex':p((-28,-26,30),(25,58,73,-8),(-36,39,52,-7),(64,-80,-9,-12)),
+        'Pulse':p((17,-14,4),(-29,42,62,-24),(22,36,58,-9),(26,-44,11,-18)),
+        'Esik':p((-17,8,3),(63,-19,58,-16),(65,-19,57,-16),(35,-54,5,-12)),
+        'Hukum':p((-19,24,6),(44,18,67,-13),(71,17,24,3),(39,-47,-6,-19))
+    }[name]
+    take('Signature',[(0,aim),(4,accent),(10,mix(accent,recoil,.14)),(16,idle)])

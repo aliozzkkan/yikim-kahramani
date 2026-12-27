@@ -34,12 +34,19 @@ for(const {id,name} of HEROES)test(name+' · iki Blender yüzeyi, silah ve harek
     const poses=new Set();
     for(const [action,params,hit] of [
       ['Breath',{}],['Air',{ground:false,vel:[0,11,0]}],['Rush',{burst:.15}],
-      ['Strike',{},.79],['Fire',{shotT:.24,shotCd:.053}],
+      ['Strike',{strikePoint:[.18,.05,-1.14]},.79],['Fire',{shotT:.24,shotCd:.053}],
       ['Power',{powerT:id==='pulse'?2.79:.34}],['Guard',{wardT:2}]
     ]){
       const state={preview:true,ground:true,hp:100,maxHp:100,heldCar:-1,...params};
       poseHero(.016,0,0,.26,h,hit,state);
       h.group.updateMatrixWorld();
+      if(action==='Strike'){
+        const i=h.hand===1?1:0;
+        const wrist=h.hands[i].getWorldPosition(new T.Vector3());
+        const shoulder=h.arms[i].getWorldPosition(new T.Vector3());
+        assert.ok(wrist.toArray().every(Number.isFinite)&&wrist.z<shoulder.z);
+        assert.ok(wrist.distanceTo(shoulder)<1.25);
+      }
       if(id!=='solar'&&id!=='titan'){
         assert.equal(h.suitPose.action,action);
         poses.add(h.torso.quaternion.toArray().join(','));
@@ -52,6 +59,10 @@ for(const {id,name} of HEROES)test(name+' · iki Blender yüzeyi, silah ve harek
     }
     if(h.suitPose){
       assert.equal(poses.size,7);
+      for(const [action,more] of [['Kick',{kick:.31}],['Flinch',{hit:.77,impactX:-.8}],['Land',{land:.25}]]){
+        poseHero(.016,0,0,.34,h,0,{ground:true,preview:true,...more});
+        assert.equal(h.suitPose.action,action);
+      }
       poseHero(.016,0,0,.27,h,0,{held:true,shotT:.25});
       assert.equal(h.suitPose.weight,0);
     }

@@ -239,7 +239,7 @@ export function islands(list){
 
 // Kırılma cephesine en yakın düğümden düşey darbe uygula. Açısal hız
 // için r × J ve katın kütle merkezindeki atalet tensörünü kullan.
-export function releaseMotion(list,origin,properties=floorProperties(list)){
+export function releaseMotion(list,origin,properties=floorProperties(list),shock=null){
   const {center,mass,inertia}=properties;
   let distance=Infinity,edge;
   for(const e of list){
@@ -250,6 +250,13 @@ export function releaseMotion(list,origin,properties=floorProperties(list)){
   const v=new Vector3(arm.x,0,arm.z).clampLength(0,1).multiplyScalar(.22);
   v.y=-Math.min(1.18,.49+Math.sqrt(distance)*.043);
   const angular=arm.cross(v).multiplyScalar(mass);
+  if(shock){
+    const lever=shock.p.clone().sub(center);
+    const transfer=Math.exp(-.17*lever.length())*.092/Math.sqrt(1+mass/42);
+    const impulse=shock.v.clone().multiplyScalar(transfer);
+    v.add(impulse);
+    angular.add(lever.cross(impulse).multiplyScalar(mass));
+  }
   angular.x/=Math.max(.01,inertia.x);
   angular.y/=Math.max(.01,inertia.y);
   angular.z/=Math.max(.01,inertia.z);
