@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from '../vendor/three.module.min.js';
+import {contactTime} from '../combat.js';
 import {HEROES} from '../roster.js';
 import {makeHero,prepareHero,poseHero} from '../fighters.js';
 import {viewArms} from '../first-person.js';
@@ -34,7 +35,7 @@ for(const {id,name} of HEROES)test(name+' · iki Blender yüzeyi, silah ve harek
     const poses=new Set();
     for(const [action,params,hit] of [
       ['Breath',{}],['Air',{ground:false,vel:[0,11,0]}],['Rush',{burst:.15}],
-      ['Strike',{strikePoint:[.18,.05,-1.14]},.79],['Fire',{shotT:.24,shotCd:.053}],
+      ['Strike',{strikePoint:[.18,.05,-1.14]},1-5*contactTime(id,false)],['Fire',{shotT:.24,shotCd:.053}],
       ['Power',{powerT:id==='pulse'?2.79:.34}],['Guard',{wardT:2}]
     ]){
       const state={preview:true,ground:true,hp:100,maxHp:100,heldCar:-1,...params};

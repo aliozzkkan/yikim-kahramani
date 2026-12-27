@@ -36,6 +36,7 @@ void main(){
 }`;
 const fragment=`
 uniform sampler2D cloud;
+uniform float softFlash;
 varying vec3 field,view,normalEye;
 varying vec4 info;
 void main(){
@@ -81,6 +82,13 @@ void main(){
     col+=vec3(.62,.13,.008)*rim*(1.-t);
     alpha=(1.-smoothstep(.51,.995,t))*smoothstep(.08,.73,face+density*.61)*breakup*.91;
   }
+  // İzleyiciye yaklaşan gazlar ışığı çevreye taşır. Merkezde
+  // üst üste binen çekirdeklerin hedefi silmesini önle.
+  float nearEye=1.-smoothstep(2.,12.,length(view));
+  float centre=1.-smoothstep(.025,.36,length(view.xy)/max(.01,view.z));
+  float veil=nearEye*(.26+.56*centre);
+  alpha*= (1.-veil)*(1.-softFlash*.47);
+  col/=1.+col*(veil*.7+softFlash*.53);
   gl_FragColor=vec4(col,alpha);
   #include <colorspace_fragment>
 }`;
@@ -94,7 +102,7 @@ export function detonation(scene,camera,noise,software){
   const position=attr('centerScale'),phase=attr('ageSeed');
   const mesh=new THREE.Mesh(geo,new THREE.ShaderMaterial({
     defines:software?{SIMPLE_FIRE:1}:{},
-    vertexShader:vertex,fragmentShader:fragment,uniforms:{cloud:{value:noise}},transparent:true,depthWrite:false
+    vertexShader:vertex,fragmentShader:fragment,uniforms:{cloud:{value:noise},softFlash:{value:0}},transparent:true,depthWrite:false
   }));
   mesh.name='Basınç ve yanma';mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=5;
   scene.add(mesh);
@@ -129,7 +137,8 @@ export function detonation(scene,camera,noise,software){
       }
     }
   }
-  function update(dt,tier){
+  function update(dt,tier,soft=false){
+    mesh.material.uniforms.softFlash.value=soft?1:0;
     budget=[34,26,17,12][tier];
     visible.length=0;
     for(const b of list){

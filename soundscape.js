@@ -87,7 +87,7 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
     return src;
   }
   const beds=[];
-  let motorLoop, nextUpdate=0, nextStreet=5, duckUntil=0, muted=false;
+  let motorLoop, nextUpdate=0, nextStreet=5, duckUntil=0, priorityUntil=0, muted=false;
   function load(samples) {
     bank=samples;
     for(const name of terrain.hasWater ? ['city','coast'] : ['city']) {
@@ -124,7 +124,25 @@ export function soundscape(ctx,master,camera,terrain,map,occlusion) {
     lastCover=cover;
     lane.low.frequency.value=(1100+15800/(1+.019*d))*(1-.79*cover);
     const street=name==='siren'||name==='ferry'||name==='horn';
-    lane.level.gain.value=gain*Math.sqrt(strength)*(1-.43*cover)*(street?ambientLevel:1);
+    // Yakın oyuncu darbesi başladığında arkadaki enkazı kısa süre bastır.
+    // Var olan kanalları da yumuşakça indir, ardından özgün seviyeye dön.
+    const priority=limit===PRIORITY&&d<24;
+    lane.background=limit<PRIORITY&&d>12;
+    lane.baseGain=gain*Math.sqrt(strength)*(1-.43*cover)*(street?ambientLevel:1);
+    lane.level.gain.cancelScheduledValues(now);
+    lane.level.gain.value=lane.baseGain;
+    if(priority){
+      priorityUntil=now+.17;
+      for(const other of active)if(other.background){
+        const level=other.level.gain;
+        level.cancelScheduledValues(now);
+        ramp(level,other.baseGain*.48,now,.015);
+        ramp(level,other.baseGain,priorityUntil,.085);
+      }
+    }else if(lane.background&&now<priorityUntil){
+      lane.level.gain.value*=.48;
+      ramp(lane.level.gain,lane.baseGain,priorityUntil,.085);
+    }
     source.buffer=bank.get(name);
     source.playbackRate.value=rate;
     source.connect(lane.level);

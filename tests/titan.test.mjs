@@ -8,7 +8,7 @@ import {addresses,neighborhood,districtPlan} from '../neighborhood.js';
 import {masonry} from '../rubble.js';
 import {impactFX} from '../impact-fx.js';
 
-test('Titan · Blender iskeleti, sekiz klip, iki ayrıntı düzeyi ve POV elleri',async()=>{
+test('Titan · Blender iskeleti, dokuz klip, iki ayrıntı düzeyi ve POV elleri',async()=>{
   const bytes=await readFile(new URL('../assets/titan.glb',import.meta.url));
   const old=makeHero('titan');
   assert.equal(await prepareTitan(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)),true);
@@ -28,7 +28,7 @@ test('Titan · Blender iskeleti, sekiz klip, iki ayrıntı düzeyi ve POV elleri
     for(const [name,state,punch] of [
       ['Breath',{}],['Stride',{vel:[0,0,-8]}],['Leap',{ground:false,jumps:0,vel:[0,18,0]}],
       ['Brace',{land:.23}],['Cast',{shotT:.18}],['Hammer',{},.64],
-      ['Ram',{burst:.2}],['Fault',{powerT:.35}]
+      ['Kick',{kick:.31}],['Ram',{burst:.2}],['Fault',{powerT:.35}]
     ]){
       poseHero(.016,0,0,.71,h,punch,{preview:true,ground:true,...state});
       h.group.updateMatrixWorld();
@@ -41,7 +41,7 @@ test('Titan · Blender iskeleti, sekiz klip, iki ayrıntı düzeyi ve POV elleri
       for(const joint of h.mesh.skeleton.bones)assert.ok(joint.matrixWorld.elements.every(Number.isFinite));
       poses.add(h.arms.map(a=>a.quaternion.toArray().join(',')).join('/'));
     }
-    assert.equal(poses.size,8);
+    assert.equal(poses.size,9);
     const count=scene.getObjectByName('Birinci şahıs').geometry.index.count;
     assert.ok(count>300&&count<g.index.count);
     h.dispose();
@@ -75,6 +75,8 @@ test('Kopuntular · eğik atış, zeminde yığılma ve sabit bellek',()=>{
   assert.equal(fx.batches[1].active.size,0);
   fx.scatter(3,22,2,0,-4,0,'slab');
   const r=fx.batches[1].items[0];
+  // Dar bir döşeme de uzun kenarının etkisiyle ağır olabilir.
+  r.scale.set(.54,.55,1.2);
   step(30);
   assert.ok(r.p.y<22&&r.v.y<0);
   step(340);

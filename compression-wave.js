@@ -1,3 +1,4 @@
+import {pressureRange} from './combat.js?v=167';
 import * as T from './vendor/three.module.min.js';
 // Temas noktası ile yumruk arasındaki havayı göster. Tek tampon, derinlik
 // testi açık. Nişangâhın ortasını kapatmadan koni boyunca kırılan halkalar.
@@ -12,7 +13,7 @@ export function pressure(scene){
   return {
     add([,x,y,z,a,b,c,hex,heavy]){
       const origin=new T.Vector3(x,y,z),dir=new T.Vector3(a,b,c).sub(origin),d=dir.length();
-      if(d<1.12)return;
+      if(d<=pressureRange)return;
       if(pool.length>=limit)pool.shift();
       pool.push({origin,dir:dir.normalize(),d,hex,heavy,age:0});
     },
@@ -22,8 +23,8 @@ export function pressure(scene){
         const w=pool[j],t=w.age/(w.heavy?.23:.16);
         if(t>=1){pool.splice(j,1);continue;}
         for(let k=0;k<ringCount;k++){
-          const u=.18+.78*(k/3),r=(.105+.20*u+.38*t)*(w.heavy?1.3:1);
-          obj.position.copy(w.origin).addScaledVector(w.dir,.52+(w.d-.72)*(u+(1-u)*t));
+          const u=.06+.88*(k/3),r=(.094+.23*u+.42*t)*(w.heavy?1.3:1);
+          obj.position.copy(w.origin).addScaledVector(w.dir,.52+(w.d-.72)*(u+(1-u)*(1-(1-t)**3)));
           obj.position.y+=.17;
           obj.quaternion.setFromUnitVectors(zAxis,w.dir);
           obj.rotateZ(k*2.2+t*3);

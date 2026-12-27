@@ -1,8 +1,9 @@
 import * as T from '../vendor/three.module.min.js';
+import {kickPhase} from '../combat.js?v=167';
 import {rigAsset} from './rig-asset.js?v=166';
 
-const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=166',
-  ['Breath','Hover','Takeoff','Cruise','Sunrush','Brake','Jab','Cross','Uppercut','Focus','Ray','Helios']);
+const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=167',
+  ['Kick','Breath','Hover','Takeoff','Cruise','Sunrush','Brake','Jab','Cross','Uppercut','Focus','Ray','Helios']);
 export const {load:loadSolar,skin:solarSkin}=asset;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const ease=(x,lo,hi)=>T.MathUtils.smoothstep(x,lo,hi);
@@ -44,7 +45,7 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   p.flight+=(drive-p.flight)*blend;
   p.accel=Math.max(0,p.accel-dt);
   p.brake=Math.max(0,p.brake-dt);
-  const held=state.held||state.caught||state.grip||state.parry||state.pound||state.slamCd>.81||state.kick||kick;
+  const held=state.held||state.caught||state.grip||state.parry||state.pound||state.slamCd>.81;
   p.weight=held?0:(1-limp)*(ground&&speed>1&&phase===1&&!firing&&!state.powerT?.33:.96);
   if(phase<p.lastPhase-.12&&!held)p.combo=(p.combo+1)%2;
   p.lastPhase=phase;
@@ -67,14 +68,18 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     sample(p,p.base,.16+.84*(1-p.brake/.36),ease(p.brake,0,.13));
   }
   // Güç, yakın dövüş ve lazer için fizik işçisinin zamanını izle.
-  if(state.powerT>0){
+  if(state.kick>0){
+    p.action='Kick';
+    p.weight=1-limp;
+    sample(p,'Kick',kickPhase(state.kick));
+  }else if(state.powerT>0){
     p.action='Helios';
     const u=1-state.powerT/.55;
     sample(p,p.action,u,1-ease(u,.86,1),false,p.flight*.83);
   }else if(phase<1){
     p.action=state.strike==='uppercut'?'Uppercut':p.combo?'Jab':'Cross';
     const peak=p.action==='Jab'?.25:4/14;
-    const u=phase<.23?phase*peak/.23:peak+(1-peak)*(phase-.23)/.77;
+    const u=phase<.25?phase*peak/.25:peak+(1-peak)*(phase-.25)/.75;
     sample(p,p.action,u,1-ease(u,.67,1),m.hand<0,p.flight);
   }else if(firing){
     p.action=p.laserAge<.15?'Focus':'Ray';

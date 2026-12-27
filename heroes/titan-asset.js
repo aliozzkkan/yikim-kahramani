@@ -1,8 +1,9 @@
 import * as T from '../vendor/three.module.min.js';
+import {kickPhase} from '../combat.js?v=167';
 import {rigAsset} from './rig-asset.js?v=166';
 
-const asset=rigAsset('Titan · Ocak','assets/titan.glb?v=166',
-  ['Hammer','Stride','Fault','Leap','Brace','Cast','Ram','Breath']);
+const asset=rigAsset('Titan · Ocak','assets/titan.glb?v=167',
+  ['Kick','Hammer','Stride','Fault','Leap','Brace','Cast','Ram','Breath']);
 export const {load:loadTitan,skin:titanSkin}=asset;
 
 // Her karede yalnız etkin çekimi örnekle. Yerde ayak kilidi, havada
@@ -15,15 +16,17 @@ export function sampleTitan(h,state,t,phase,limp,kick,dt){
   const vy=state.vel?.[1]||0;
   const speed=Math.hypot(state.vel?.[0]||0,state.vel?.[2]||0);
   let name='Breath',u=t/asset.clips.Breath.duration%1,w=.85,mirror=false;
-  if(state.held||state.caught||state.grip||state.parry||state.pound||state.slamCd>.81||kick||limp>.55){
+  if(state.held||state.caught||state.grip||state.parry||state.pound||state.slamCd>.81||limp>.55){
     pose.weight=0;pose.name='';return;
   }
-  if(state.powerT>0){
+  if(state.kick>0){
+    name='Kick';u=kickPhase(state.kick);w=1;
+  }else if(state.powerT>0){
     name='Fault';u=1-state.powerT/.55;
   }else if(state.burst){
     name='Ram';u=1-state.burst/.34;
   }else if(phase<1){
-    name='Hammer';u=phase;mirror=m.hand<0;
+    name='Hammer';u=phase<.5?phase*2/3:(1+4*(phase-.5))/3;mirror=m.hand<0;
   }else if(state.shotT>0){
     name='Cast';u=1-state.shotT/.3;
   }else if(!state.ground&&!state.planted&&state.jumps!==undefined){

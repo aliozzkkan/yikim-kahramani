@@ -190,7 +190,7 @@ export function trainingView(scene,camera){
       const chain=state.player.hero==='volta'&&state.player.powerT>0&&b.damage>0;
       if(chain&&tag.dataset.chain!==String(b.hitAt)){
         tag.dataset.chain=b.hitAt;
-        tag.animate([{filter:'brightness(2.4)'},{filter:'brightness(1)'}],{duration:300,delay:i*42});
+        tag.animate([{filter:'brightness(2.4)'},{filter:'brightness(1)'}],{duration:300});
       }
       const flash=Math.max(0,1-6*age);
       hit ||= age<.16;

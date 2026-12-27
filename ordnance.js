@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { heroById } from './roster.js?v=166';
 
+import {salvo} from './combat.js?v=167';
 const COUNT = 12, STEPS = 24, FORK = 7, WIDTH = 5;
 const MAX_POINTS = COUNT * (STEPS + 1 + 2 * (FORK + 1)) * WIDTH;
 const ARC = heroById('volta').color, CABLE = heroById('vega').color;
@@ -68,8 +69,8 @@ export function makeTracers(scene,impact) {
     ray.kind=kind;
     ray.tint.setHex(kind);
     ray.attach=attach;
-    ray.life=ray.max=kind===CABLE ? .4:kind===ARC ? .33:kind===SOLAR ? .35:ray.missile ? .39:.16;
-    ray.delay=ray.missile?slot*.056:0;
+    ray.life=ray.max=kind===CABLE ? .4:kind===ARC ? .33:kind===SOLAR ? .35:ray.missile ? salvo.life:.16;
+    ray.delay=ray.missile?slot*salvo.step:0;
     ray.hit=false;
     ray.slot=slot;
     if(ray.missile){
@@ -94,7 +95,7 @@ export function makeTracers(scene,impact) {
       // Vizörün önünde dar doğan ışık, halkaların arasından geçerken açılır.
       if(kind===SOLAR)s*=.035+.965*s;
       const electric=kind===ARC;
-      if(pulse)s*=Math.min(1,phase*1.6);
+      if(pulse)s*=Math.min(1,phase/salvo.impact);
       p.lerpVectors(start,end,s);
       const envelope=Math.sin(s*Math.PI);
       if(electric) {
@@ -138,12 +139,14 @@ export function makeTracers(scene,impact) {
     for(const ray of slots){
       if(ray.life<=0) continue;
       const {start,end,kind}=ray;
+      let advance=dt;
       if(ray.delay>0){
-        ray.delay-=dt;
+        const wait=Math.min(ray.delay,dt);
+        ray.delay-=wait;advance-=wait;
         if(ray.delay>0)continue;
       }
-      const phase=1-ray.life/ray.max;
-      if(ray.missile && (phase>=.625 || ray.life<=dt) && !ray.hit){
+      const phase=Math.min(1,1-(ray.life-(ray.missile?advance:0))/ray.max);
+      if(ray.missile && phase>=salvo.impact && !ray.hit){
         ray.hit=true;
         impact?.(end,ray.slot);
       }
@@ -168,7 +171,7 @@ export function makeTracers(scene,impact) {
           strip(ray,a,b,FORK,.18,.8*intensity,phase,true);
         }
       }
-      ray.life-=dt;
+      ray.life-=advance;
     }
     rockets.visible=rockets.count>0;
     if(rockets.visible)rockets.instanceMatrix.needsUpdate=true;

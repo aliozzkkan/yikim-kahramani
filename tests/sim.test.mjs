@@ -18,6 +18,8 @@ if (isMainThread) {
     }));
   }
   for(const h of HEROES)scenario('Antrenman · sabit hedefler ve hasar · '+h.name,'antrenman',{hero:h.id});
+  for(const reverse of [false,true])
+    scenario('Şehirde iki eşzamanlı çöküş · '+(reverse?'B → A':'A → B'),'serbest',{dual:true,reverse,hero:'titan'});
   scenario('Şehirde yakın binanın katları ayrı zamanlarda kopar','serbest',{cityStages:true,hero:'titan'});
   scenario('Fizik saati 50 ms ve kesirli adımları korur','antrenman',{clock:true});
   scenario('Çevrimiçi prova · gerçek yumruk bedeli ve kilit sınırı','antrenman',{online:true,hero:'titan'});
@@ -27,6 +29,7 @@ if (isMainThread) {
   const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
     scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
+  scenario('Şehir · kamera merkezi yanındaki dar sütun','serbest',{lens:true});
   scenario('Kül Meydanı · kamera merkezi yanındaki dar sütun','mahalle',{lens:true});
   scenario('Kül Meydanı · taşıyıcı kaybı katları sırayla koparır','mahalle',{partial:true,hero:'titan'});
   scenario('Devrilen kat karşı bloğa çarpar ve uzaktaki binayı korur','mahalle',{impact:true});
@@ -163,6 +166,28 @@ if (isMainThread) {
     }
     await send({t:'eval',src:'return S.SSUM.steps'});
     assert.equal(probe-start,120);
+  }else if(workerData.dual){
+    await send({t:'eval',src:`
+      const candidates=S.buildings.filter(b=>!b.spec.bridge&&!b.spec.round&&b.spec.ny>=3&&b.spec.ny<=9);
+      const a=candidates[0],b=candidates.slice(1).filter(k=>k.spec.ny===a.spec.ny)
+        .sort((u,v)=>Math.hypot(u.cx-a.cx,u.cz-a.cz)-Math.hypot(v.cx-a.cx,v.cz-a.cz))[0];
+      S.player.pos.set((a.cx+b.cx)/2,1,(a.cz+b.cz)/2);
+      const pair=${workerData.reverse?'[b,a]':'[a,b]'};
+      for(const k of pair){
+        S.constructBuilding(k);
+        for(const e of k.elems.filter(e=>e.type==='col'&&!e.story))
+          S.breakElem(e,new S.THREE.Vector3(1,0,0),39,'punch');
+        S.updateSupport(k);
+      }
+      const stages=pair.map(k=>S.failing.get(k)?.queue.length||0);
+      const counts=()=>pair.map(k=>k.elems.filter(e=>e.state==='static').length);
+      const initial=counts();
+      S.step(54);const mid=counts();
+      S.step(90);return {stages,initial,mid,end:counts()};`});
+    for(let i=0;i<2;i++){
+      assert.ok(probe.stages[i]>=3,JSON.stringify(probe));
+      assert.ok(probe.initial[i]>probe.mid[i]&&probe.mid[i]>probe.end[i],JSON.stringify(probe));
+    }
   }else if(workerData.cityStages){
     await send({t:'eval',src:`
       const b=S.buildings.find(b=>!b.spec.bridge&&!b.spec.round&&b.spec.ny>=3&&b.spec.ny<12&&S.ensureBuilt(b)!==false&&b.elems.some(e=>e.type==='col'));
@@ -220,7 +245,14 @@ if (isMainThread) {
     for(let i=0;i<90;i++)await step();
     assert.equal(state.training.total,0);
     await step({},['power']);
-    for(let i=0;i<100;i++){await step();check();}
+    const pulses=[];
+    for(let i=0;i<101;i++){
+      if(i)await step();
+      check();
+      if(state.training.total!==(pulses.at(-1)?.[1]||0))pulses.push([i+1,state.training.total]);
+    }
+    if(hero==='volta')assert.deepEqual(pulses,[[1,70],[3,140],[6,210],[8,280],[11,350]]);
+    if(hero==='pulse')assert.deepEqual(pulses,[[15,63],[18,126],[22,189]]);
     assert.ok(state.bots[0].hp<500);
     assert.ok(Math.abs(500-state.bots[0].hp-skillRules[hero].hits.reduce((a,b)=>a+b,0))<(hero==='titan'?6:1e-5));
     if(hero==='volta')assert.equal(state.training.total,350);
@@ -801,11 +833,10 @@ if (isMainThread) {
     assert.equal(state.bots.length, 1);
     const initial = state.bots[0].hp;
     await step({}, ['power']);
-    assert.ok(state.bots[0].hp < initial);
     if(hero==='pulse'){
       assert.deepEqual(state.fx.filter(f=>f[0]==='bolt').map(f=>f[8]),[0,1,2]);
-      assert.ok(Math.abs(initial-state.bots[0].hp-skillRules.pulse.hits[0]*skillRules.titan.armor)<1e-6);
-    }
+      assert.equal(state.bots[0].hp,initial);
+    }else assert.ok(state.bots[0].hp < initial);
     assert.ok(state.fx.some(f => f[0] === 'power' && f[4] === hero));
     if(hero==='volta')assert.ok(state.fx.some(f=>f[0]==='storm'));
     if(hero==='titan')assert.ok(state.fx.some(f=>f[0]==='fault'&&f[4]===38));
@@ -813,6 +844,10 @@ if (isMainThread) {
     await step({}, ['power']);
     assert.equal(state.fx.some(f => f[0] === 'power'), false);
     assert.equal(state.energy.v, 88);
+    if(hero==='pulse'){
+      for(let i=0;i<24;i++)await step();
+      assert.ok(Math.abs(initial-state.bots[0].hp-skillRules.pulse.hits[0]*skillRules.titan.armor)<1e-6);
+    }
   } else if (mode === 'cok' && hero === 'pulse') {
     const remote = (hero, action) => send({ t: 'mp', k: 'acts', hero, from: 'peer1', rtt: 55, list: [action] });
     for (let i = 0; i < 45; i++) await step({ keys: ['KeyW', 'ShiftLeft'] });

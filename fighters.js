@@ -1,10 +1,11 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {loadSuit,suitSkin,sampleSuit} from './heroes/roster-asset.js?v=166';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=166';
-import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=166';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=166';
+import {contactTime} from './combat.js?v=167';
+import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=167';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=167';
+import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=167';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=167';
 import {styles} from './heroes/index.js?v=166';
 import {makeMotion} from './heroes/motion.js?v=166';
 import { heroById, HEROES } from './roster.js?v=166';
@@ -902,16 +903,17 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const hover=1-fly, breath=Math.sin(t*h.motion.style.tempo);
   const block=state.parry>0 ? 1 : 0;
   const riposte=clamp((state.counter||0)*4-1.85);
-  if(punch>h.lastPunch+.16)h.hand*=-1;
+  if(punch>h.lastPunch+.16 && !state.kick)h.hand*=-1;
   h.lastPunch=punch;
   const hit=clamp(state.hit||0), launched=state.knock>0, stun=clamp((state.stun||0)*4);
   const cast=clamp(state.cast??((state.powerT||0)*3));
   const release=clamp(((state.slamCd||0)-.81)*3);
   const dive=state.pound?1:0;
   const phase=1-clamp(punch);
-  const contact=heavy?.34:quick||fin?.16:.23;
+  const contact=contactTime(id,false)*5;
   const kickTime=clamp((state.kick||0)/.46);
-  const kick=THREE.MathUtils.smoothstep(kickTime,0,.42)*(1-THREE.MathUtils.smoothstep(kickTime,.72,1));
+  const elapsed=.46*(1-kickTime);
+  const kick=THREE.MathUtils.smoothstep(elapsed,.018,.15)*(1-THREE.MathUtils.smoothstep(elapsed,.15,heavy?.345:.303));
   const coil=Math.sin(kickTime*PI);
   const grip=state.grip>0?1:0;
   const upper=state.strike==='uppercut'?1:0;
@@ -928,6 +930,12 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     const pose=h.titanPose||h.solarPose||h.suitPose,target=pose?.joints[obj.name];
     if(target&&pose.weight){
       const mix=pose.weight*(pose.weights?.[obj.name]??1);
+      // Temas klipleri zaten yumuşak. İkinci bir filtre, hızlı uzanışı
+      // kare hızına göre geciktirir ve dönüşte ikinci bir tepe oluşturur.
+      if(mix>.94&&(kickTime||attack>0)){
+        r.set(target.x,target.y,target.z);
+        return;
+      }
       // Euler sarmalında en kısa yayı kullan.
       x+=Math.atan2(Math.sin(target.x-x),Math.cos(target.x-x))*mix;
       y+=Math.atan2(Math.sin(target.y-y),Math.cos(target.y-y))*mix;
@@ -961,9 +969,9 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   root.position.y=(heavy ? .124:-.02)+breath*.033*hover+.047*attack+h.motion.offset;
   for(const joint of h.kit)rotate(joint,0,0,0);
   if(h.byName.rotor)h.byName.rotor.rotation.y+=dt*h.motion.shot*22;
-  root.rotation.x=h.tumble+.24*kick+.06*grip;
-  root.rotation.y=.57*coil;
-  root.position.y+=kick*.09;
+  root.rotation.x=h.tumble+.06*grip;
+  root.rotation.y=.18*coil;
+  root.position.y-=kick*.044;
   if(h.jaw){
     const blink=state.preview && !dt?0:Math.pow(Math.max(0,Math.cos(t*1.69+.5*Math.sin(t*1.3))),220);
     const tense=clamp(attack+kick+.67*cast+.5*grip+hit);
@@ -1044,8 +1052,8 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   // hız, yön değiştirirken önce boyun ve köprücük kemiğine yansır.
   const {sx,sz,vx,vz}=h.motion;
   const balance=state.knock?.45:1;
-  root.position.x=balance*.14*sx;
-  root.position.z=balance*.12*sz;
+  root.position.x=balance*.14*sx+.071*coil;
+  root.position.z=balance*.12*sz-(heavy?.17:.10)*kick;
   torso.rotation.z-=sx*k;
   torso.rotation.x+=sz*k;
   head.rotation.z+=k*(sx*.48+vx*.028);
@@ -1055,6 +1063,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
     hands[i].rotation.z+=k*(sx*.3-vx*.027);
   }
   bodyPose(h,state,dt,k,fly,limp,kick);
+  if(h.suitPose)followSkill(h,state,dt);
   if(state.strikePoint&&!kick&&!limp)alignPunch(h,state.strikePoint,attack);
   const fx=h.mesh.material.userData;
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;

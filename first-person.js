@@ -10,6 +10,10 @@ export function viewArms(scene,hero){
     elbow.traverse(b=>belongs.add(mesh.skeleton.bones.indexOf(b)));
     mesh.add(elbow);
   }
+  // Sol kaval ile ayak da aynı iskelet ve çizim çağrısını kullanır.
+  const shin=h.knees[0],boot=h.body.limbs[0].ankle;
+  shin.traverse(b=>belongs.add(mesh.skeleton.bones.indexOf(b)));
+  mesh.add(shin);
   const tri=src.index.array,bone=src.attributes.skinIndex;
   for(let i=0;i<tri.length;i+=3)
     if(belongs.has(bone.getX(tri[i])) && belongs.has(bone.getX(tri[i+1])) && belongs.has(bone.getX(tri[i+2])))
@@ -57,6 +61,14 @@ export function viewArms(scene,hero){
     phase+=dt*(6+Math.min(10,speed*.74));
     h.group.position.copy(cam.position);h.group.quaternion.copy(cam.quaternion);
     const ratio=Math.min(1,cam.aspect/1.4),zoom=Math.tan(cam.fov*Math.PI/360)/.84;
+    const push=m.kick||0;
+    // Diz alt kenardan girer. Darbede ayak hedefin hemen altındadır.
+    // İkinci bir ekran geçişi veya model gerektirmez.
+    shin.position.set(-.135*ratio*zoom,(-.93+.55*push)*zoom,-.27-.19*push);
+    shin.rotation.set(.72+1.19*push,-.095*ratio,.06);
+    shin.scale.setScalar((heavy?.97:.87)*Math.max(.74,ratio));
+    boot.rotation.set(-.16*push,0,-.055);
+    h.body.limbs[0].toe.rotation.x=.09*push;
     mesh.material.userData.wear.value=1-p.hp/p.maxHp;
     mesh.material.userData.glow.value=1+2*m.cast+1.3*m.shot+heat*2;
     if(sun)mesh.material.emissive.setRGB(.16*heat,.051*heat,.006*heat);
@@ -126,6 +138,8 @@ export function viewArms(scene,hero){
         point.y+=zoom*(.092*lift-.04*roll-.026*weight);
         point.z+=.047*roll-.064*extend;
       }
+      point.x+=side*.074*push*ratio;
+      point.y+=.055*push;
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);

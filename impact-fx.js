@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {blasts,detonation} from './detonation.js?v=166';
+import {blasts,detonation} from './detonation.js?v=167';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -169,7 +169,8 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
     if(s/(1+camera.position.distanceToSquared(p))>=flash.intensity/(460*(1+camera.position.distanceToSquared(flash.position)))){
       flash.color.setHex(spec.hue);flash.position.set(x,y+1.2,z);flash.intensity=460*s*(settings.softFX?.19:.76)*(.42+.58*THREE.MathUtils.smoothstep(camera.position.distanceTo(p),2,14));
     }
-    puff(2,x,y,z,0,0,0,10*s,.24,.76);
+    const clearance=THREE.MathUtils.smoothstep(camera.position.distanceTo(p),1.8,13);
+    puff(2,x,y,z,0,0,0,(6+4*clearance)*s,.24,(.12+.64*clearance)*(settings.softFX?.48:1));
     if(!spec.heat){
       dust(x,y,z,4.6*s);
       for(let j=0;j<8;j++){
@@ -206,7 +207,7 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
     }
   }
   function step(dt,level){
-    fire.update(dt,level);
+    fire.update(dt,level,settings.softFX);
     visible.length=0;tier=level;budget=[44,36,24,16][tier];flash.intensity*=Math.exp(-9*dt);
     cloud.material.uniforms.hotSpot.value.set(flash.position.x,flash.position.y,flash.position.z,flash.intensity*.53);
     const drag=Math.exp(-2.1*dt);

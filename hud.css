@@ -273,6 +273,8 @@ body.touch:not(.fullPad) #tBtns:not(.expanded) .secondary,body.fullPad [data-k=m
 body.touch #tBtns [data-k=more]{color:#ecbd75;background:#151e29e0;order:-1}
 body.touch #tBtns :is([data-k=punch],[data-k=heat],[data-k=power]){order:2}
 body.touch #tBtns :is([data-k=dash],[data-k=up]){order:1}
+body.touch #tBtns button[data-k=up]{font-variant-numeric:tabular-nums;line-height:1.07;white-space:normal}
+body.touch #tBtns button[data-k=up].empty{color:#ffbd8a;border-color:#ee966a}
 body.touch #tBtns button[data-low]::after{content:'⚡ AZ';display:block;font-size:9px;color:#ffd589}
 body.leftHand #touch #tBtns{left:12px;right:auto}
 body.leftHand #touch #tStick{right:18px;left:auto}

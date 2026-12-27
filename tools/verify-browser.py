@@ -16,6 +16,8 @@ parser.add_argument('--url', default='http://127.0.0.1:8765/')
 parser.add_argument('--shots', type=Path)
 parser.add_argument('--seconds',type=int,default=10)
 parser.add_argument('--hardware', action='store_true')
+parser.add_argument('--report',type=Path,help='Cihaz ölçümlerini JSON dosyasına yaz')
+parser.add_argument('--repeat',type=int,default=1)
 options = parser.parse_args()
 if options.shots:
     options.shots.mkdir(parents=True,exist_ok=True)
@@ -219,7 +221,133 @@ def online():
         process.wait(timeout=10)
         for client in clients:client.close()
 
+def optics():
+    # Şehir aracını sabit kamerada, aynı tekerlek merkezi karşısında iki
+    # uzaklıkta çiz. Merkezden arka planın ne kadarı görülebiliyor?
+    p=new('mahalle','titan',(960,540))
+    play(p)
+    result=p.evaluate("""()=>{
+      const {THREE:T,scene,renderer}=__game,source=scene.getObjectByName('car');
+      const s=new T.Scene(),cam=new T.PerspectiveCamera(74,1,.05,20);
+      s.background=new T.Color(0xff00ff);
+      const car=new T.InstancedMesh(source.geometry,source.material,1);
+      car.frustumCulled=false;
+      car.setColorAt(0,new T.Color(0x305070));
+      s.add(car,new T.HemisphereLight(0xffffff,0x999999,1.2));
+      const dest=new T.WebGLRenderTarget(128,128),previous=renderer.getRenderTarget();
+      const data=new Uint8Array(16*16*4),mat=new T.Matrix4();
+      const cleared=distance=>{
+        car.setMatrixAt(0,mat.makeTranslation(-1.37,-.351,-distance-.919));
+        car.instanceMatrix.needsUpdate=true;
+        renderer.setRenderTarget(dest);renderer.render(s,cam);
+        renderer.readRenderTargetPixels(dest,56,56,16,16,data);
+        let n=0;
+        for(let i=0;i<data.length;i+=4)if(data[i]>238&&data[i+1]<20&&data[i+2]>238)n++;
+        return n/256;
+      };
+      const values=[cleared(.43),cleared(2.7)];
+      renderer.setRenderTarget(previous);car.dispose();dest.dispose();
+      return [...values,renderer.getContext().getError()];
+    }""")
+    print('Tekerlek arkasında görünen merkez oranı ve WebGL hatası',result)
+    assert result[0]>.8 and result[1]<.24 and result[2]==0,result
+    # Aynı alevi sabit gürültüyle merkezde, kenarda ve azaltılmış ışıkta çiz.
+    flash=p.evaluate("""()=>{
+      const {THREE:T,scene,renderer}=__game,src=scene.getObjectByName('Basınç ve yanma');
+      const s=new T.Scene(),cam=new T.PerspectiveCamera(74,1,.05,20);
+      s.background=new T.Color(0);
+      const fire=new T.Mesh(src.geometry.clone(),src.material.clone());
+      const noise=new T.DataTexture(new Uint8Array([168,168,168,255]),1,1);
+      noise.needsUpdate=true;
+      fire.material.uniforms.cloud.value=noise;
+      fire.frustumCulled=false;
+      fire.geometry.instanceCount=1;
+      fire.geometry.attributes.ageSeed.setXYZW(0,.18,.61,1,1);
+      s.add(fire);
+      const dest=new T.WebGLRenderTarget(128,128),last=renderer.getRenderTarget();
+      const data=new Uint8Array(4*4*4);
+      function brightness(x,soft){
+        const attr=fire.geometry.attributes.centerScale;
+        attr.setXYZW(0,x,0,-3.5,.52);
+        attr.needsUpdate=true;
+        fire.material.uniforms.softFlash.value=soft;
+        renderer.setRenderTarget(dest);renderer.render(s,cam);
+        const mid=new T.Vector3(x,0,-3.5).project(cam);
+        renderer.readRenderTargetPixels(dest,Math.round(62+64*mid.x),62,4,4,data);
+        return data.reduce((sum,v,i)=>sum+(i%4===0?v:0),0)/16;
+      }
+      const readings=[brightness(0,0),brightness(1.65,0),brightness(0,1)];
+      renderer.setRenderTarget(last);
+      dest.dispose();fire.geometry.dispose();fire.material.dispose();noise.dispose();
+      return [...readings,renderer.getContext().getError()];
+    }""")
+    print('Patlama kırmızı kanal ortalaması, merkez / kenar / azaltılmış ve WebGL hatası',flash)
+    assert 0<flash[2]<flash[0]<flash[1]*.55 and flash[3]==0,flash
+    p.close()
+
+def movement():
+    for hero,w,h,value in [('pulse',844,390,'JET %100'),('vega',390,844,'ZIPLA ×2')]:
+        p=new('antrenman',hero,(w,h),True)
+        play(p)
+        control=p.locator('#tBtns [data-k=up]')
+        p.wait_for_function("v=>document.querySelector('#tBtns [data-k=up]').textContent===v",arg=value)
+        assert control.is_visible()
+        screen(p,hero+'-mobil')
+        if hero=='pulse':
+            sim(p,'S.player.jet=.38;S.player.pos.y=70;S.player.vel.setScalar(0)')
+            p.wait_for_function("()=>document.querySelector('#tBtns [data-k=up]').textContent==='JET %38'")
+        else:
+            sim(p,'S.player.jumps=1;S.player.pos.y=70;S.player.vel.setScalar(0)')
+            p.wait_for_function("()=>document.querySelector('#tBtns [data-k=up]').textContent==='ZIPLA ×1'")
+        print(hero,value,'→',control.inner_text())
+        p.close()
+
+def mix():
+    p=new('antrenman','titan')
+    p.mouse.click(1,1)
+    channels=p.evaluate("""async()=>{
+      const {soundscape}=await import('./soundscape.js');
+      const {effectsFor}=await import('./effect-library.js?v=166');
+      const {Vector3}=await import('./vendor/three.module.min.js');
+      const ctx=new AudioContext();
+      await ctx.resume();
+      await effectsFor(ctx);
+      const levels=[],gain=ctx.createGain.bind(ctx);
+      ctx.createGain=()=>{
+        const node=gain(),calls=[];
+        const target=node.gain.setTargetAtTime.bind(node.gain);
+        node.gain.setTargetAtTime=(v,t,k)=>{calls.push([v,t,k]);return target(v,t,k)};
+        levels.push(calls);
+        return node;
+      };
+      const bus=ctx.createGain();
+      bus.gain.value=0;
+      bus.connect(ctx.destination);
+      const audio=soundscape(ctx,bus,{position:new Vector3()},{},'hollywood',()=>0);
+      await Promise.resolve();
+      if(!audio.play('rumble',new Vector3(32,0,0)) ||
+         !audio.play('punch',new Vector3(2,0,0)) ||
+         !audio.play('glass',new Vector3(25,0,0)))throw Error('Ses örneği yüklenemedi');
+      const active=audio.stats.active;
+      await ctx.close();
+      return {active,levels:levels.filter(x=>x.length)};
+    }""")
+    print('Yakın vuruşta uzak sesler',channels)
+    assert channels['active']==3 and len(channels['levels'])==2,channels
+    start,restore=max(channels['levels'],key=len)
+    assert abs(start[0]/restore[0]-.48)<.001 and abs(restore[1]-start[1]-.17)<.001,channels
+    assert abs(min(channels['levels'],key=len)[0][0]-.48)<.001,channels
+    p.close()
+
 def benchmark():
+    records=[]
+    for iteration in range(1,options.repeat+1):
+        sample_routes(records,iteration)
+        if options.report:
+            options.report.parent.mkdir(parents=True,exist_ok=True)
+            options.report.write_text(json.dumps(records,indent=2,ensure_ascii=False),encoding='utf-8')
+
+def sample_routes(records,iteration):
     for mode,hero in [('antrenman','solar'),('mahalle','titan'),('serbest','pulse')]:
         p=new(mode,hero)
         play(p)
@@ -234,7 +362,12 @@ def benchmark():
             if p.evaluate('!!__game.st.game.end'):
                 break
             p.wait_for_timeout(500)
-        print(mode,json.dumps(p.evaluate('__game.metrics()')))
+        metrics=p.evaluate('__game.metrics()')
+        assert metrics['count']>0,metrics
+        records.append(dict(mode=mode,hero=hero,run=iteration,seconds=round(time.monotonic()-start,3),requestedSeconds=options.seconds,
+            browser=browser.version,viewport=p.viewport_size,frames=metrics,
+            hardwareRequested=options.hardware,hardwareMeasured=options.hardware and not metrics['software']))
+        print(mode,json.dumps(metrics))
         p.close()
 
 if __name__=='__main__':
@@ -244,7 +377,7 @@ if __name__=='__main__':
             args+=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'),args=args)
         for name in options.checks:
-            assert name in ['training','mobile','field','online','benchmark','studio']
+            assert name in ['training','mobile','field','online','benchmark','studio','optics','movement','mix']
             globals()[name]()
         browser.close()
     assert not errors,errors

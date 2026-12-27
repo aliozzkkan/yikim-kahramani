@@ -30,7 +30,7 @@ test('Solar · ısı lazeri, özel güç, uçuş ve yumruk değerleri',()=>{
   assert.deepEqual([h.move,h.dash,h.power],['Uçuş','Süper hız','Güneş huzmesi']);
 });
 
-for(const lite of [false,true])test('Solar · 12 Blender hareketi ve pelerin '+(lite?'bot':'oyuncu'),()=>{
+for(const lite of [false,true])test('Solar · 13 Blender hareketi ve pelerin '+(lite?'bot':'oyuncu'),()=>{
   const h=makeHero('solar',{lite}),g=h.mesh.geometry;
   assert.equal(g.name,'Solar · Şafak');
   assert.equal(h.cloth.length,21);
@@ -73,8 +73,8 @@ for(const lite of [false,true])test('Solar · 12 Blender hareketi ve pelerin '+(
     step(state,0);
   }
   for(let i=0;i<16;i++)step({laser:true});
-  step({powerT:.34});
-  assert.deepEqual([...seen].sort(),['Brake','Breath','Cross','Cruise','Focus','Helios','Hover','Jab','Ray','Sunrush','Takeoff','Uppercut']);
+  step({powerT:.34});step({kick:.31});
+  assert.deepEqual([...seen].sort(),['Brake','Breath','Cross','Cruise','Focus','Helios','Hover','Jab','Kick','Ray','Sunrush','Takeoff','Uppercut']);
   assert.equal(step({held:true}).weight,0);
   assert.equal(step({knock:1}).weight,0);
   h.dispose();

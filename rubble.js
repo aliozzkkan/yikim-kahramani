@@ -61,6 +61,7 @@ export function masonry(scene,camera,terrain,low,dust){
   function scatter(x,y,z,vx,vy,vz,type){
     if(quota<=0||camera.position.distanceToSquared(tmp.position.set(x,y,z))>135**2)return;
     const wall=type==='panel',slab=type==='slab';
+    const column=type==='col',beam=type==='beam';
     const num=Math.min(quota,wall?5:slab?5:3);
     quota-=num;
     for(let i=0;i<num;i++){
@@ -78,7 +79,9 @@ export function masonry(scene,camera,terrain,low,dust){
       r.v.set(vx*.53+w*Math.cos(a),Math.max(-17,vy*.65)+w,vz*.53+w*Math.sin(a)).clampLength(0,27);
       const size=(.69+Math.random()*.56)*(big?(slab?.95:.76):wall?.29:.42);
       const aspect=.79+Math.random()*.38+drive*.31;
-      r.scale.set(size*aspect,size*(big?.75:1.08),size*(slab?1.47:.83)/aspect);
+      const long=big&&(column||beam);
+      r.scale.set(size*aspect*(long?1.34:1),size*(long?1.29:big?.75:1.08),
+        size*(slab?1.47:beam?.57:.83)/aspect);
       r.spin=(vx*Math.sin(a)-vz*Math.cos(a)<0?-1:1)*(2+(big?2:9)*Math.random()+drive*2);r.yaw=-a;r.age=r.angle=0;r.bounces=0;
       b.mesh.setColorAt(r.index,tint.setHex(wall&&i%3?0xc27956:0xddd5cc).multiplyScalar(.61+Math.random()*.54));
       b.mesh.instanceColor.needsUpdate=true;
@@ -102,9 +105,10 @@ export function masonry(scene,camera,terrain,low,dust){
         const pile=piles.get(key)||0;
         const h=terrain.terrainH(p.x,p.z)+.055+Math.min(1.65,pile)+scale.y*.21;
         if(p.y<=h&&v.y<=0){
-          if(v.y< -10&&puffs>0&&scale.x>.6){dust(p.x,h,p.z,1.8);puffs--;}
+          const heavy=scale.x*scale.z>.42;
+          if(v.y< -10&&puffs>0&&heavy){dust(p.x,h,p.z,1.8);puffs--;}
           p.y=h;
-          v.y*=-.24;v.x*=.58;v.z*=.58;r.spin*=.53;
+          v.y*=heavy?-.14:-.31;v.x*=heavy?.46:.64;v.z*=heavy?.46:.64;r.spin*=heavy?.38:.59;
           if(++r.bounces>3||v.lengthSq()<1.2||r.age>4){
             b.active.delete(r);
             r.angle=.19*Math.sin(r.yaw);
@@ -120,4 +124,60 @@ export function masonry(scene,camera,terrain,low,dust){
     }
   }
   return {scatter,step,batches};
+}
+
+// Rapier kutusunu koru. Kırık düzlemdeki ortak koordinatları aynı miktarda
+// içeri çekerek kapalı, pürüzlü bir kesit üret. Çelikler aynı tampon içinde.
+export function splitConcrete(kind,w,h,d,lite=false){
+  const pillar=kind==='colPart',floor=kind==='slabQ';
+  const segments=lite?2:floor?4:3,sides=lite?3:5;
+  const box=new T.BoxGeometry(w,h,d,pillar||floor?segments:1,pillar||floor?1:segments,segments).toNonIndexed();
+  const xyz=[],rgb=[],uv=[],v=new T.Vector3();
+  const {position,normal,uv:tex}=box.attributes;
+  for(let i=0;i<position.count;i++){
+    v.fromBufferAttribute(position,i);
+    const x=v.x/w,y=v.y/h,z=v.z/d;
+    const n=.5+.5*Math.sin(18*x+22*y-27*z+2*Math.cos(14*z+13*y));
+    const depth=.012+n*(floor?.109:.076);
+    if(pillar)v.y-=Math.sign(y)*depth;
+    else{
+      if(Math.abs(x)>.49)v.x-=Math.sign(x)*depth;
+      if(floor&&Math.abs(z)>.49)v.z-=Math.sign(z)*(.106-depth*.79);
+    }
+    const cut=pillar?normal.getY(i)!==0:floor?!normal.getY(i):normal.getX(i)!==0;
+    const shade=cut?.41+.56*n:.93+.065*n;
+    xyz.push(v.x,v.y,v.z);rgb.push(shade,shade*(cut?.93:1),shade*(cut?.83:1));
+    uv.push(tex.getX(i),tex.getY(i));
+  }
+  box.dispose();
+  const point=(a,b,c)=>pillar?[b,a,c]:[a,b,c];
+  const radius=floor?.009:.014;
+  function bar(a,b,c){
+    xyz.push(...a,...b,...c);
+    for(let i=0;i<3;i++){rgb.push(.36,.147,.081);uv.push(.5,.5);}
+  }
+  for(const sign of [-1,1]){
+    const end=sign*(pillar?h:w)*.5;
+    const side=sign*(floor?.29:.21)*d;
+    const offset=(pillar?w:h)*.11;
+    let last;
+    for(const [advance,bend] of [[-.14,0],[.066,0],[floor?.206:.168,sign*.054]]){
+      const ring=Array.from({length:sides},(_,i)=>{
+        const a=i*Math.PI*2/sides;
+        return point(end+advance*sign,offset+bend+radius*Math.cos(a),side+radius*Math.sin(a)-bend*.38);
+      });
+      if(last)for(let i=0;i<sides;i++){
+        const j=(i+1)%sides;
+        const prev=(sign===1)!==pillar?last:ring,next=prev===ring?last:ring;
+        bar(prev[i],prev[j],next[j]);bar(prev[i],next[j],next[i]);
+      }
+      last=ring;
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.computeVertexNormals();
+  return g;
 }

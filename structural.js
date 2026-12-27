@@ -193,14 +193,19 @@ export function sweptMember(e,previous,current,boxes){
 
 // Desteksiz bir kanadı döşeme derzlerinden böl. En yakın kolonun
 // kaybından uzağa ve yukarı doğru ilerleyen kopma cephesini sırala.
-export function fractureStages(parts,origin,building){
+export function fractureStages(parts,origin,building,shock=null){
   const {cx,cz}=building;
-  const splitX=Math.abs(origin.x-cx)>=Math.abs(origin.z-cz);
+  const dx=origin.x-cx,dz=origin.z-cz;
+  const vx=shock?.v.x||0,vz=shock?.v.z||0;
+  const speed=Math.hypot(vx,vz),force=Math.min(1,speed/54);
+  // Zayıf hatta en yakın derzi darbenin yatay momenti de etkiler.
+  const splitX=Math.abs(dx)+.13*Math.abs(vx)>=Math.abs(dz)+.13*Math.abs(vz);
+  const seam=(splitX?cx:cz)+Math.max(-2,Math.min(2,(splitX?dx:dz)*.18))*force;
   const sections=new Map();
   let base=Infinity;
   for(const e of parts)base=Math.min(base,e.story);
   for(const e of parts){
-    const side=(splitX?e.pos.x-cx:e.pos.z-cz)>0?1:0;
+    const side=(splitX?e.pos.x:e.pos.z)>seam?1:0;
     const key=(e.story-base)*2+side;
     let section=sections.get(key);
     if(!section)sections.set(key,section={list:[],p:new Vector3(),mass:0,level:e.story-base});
@@ -212,7 +217,13 @@ export function fractureStages(parts,origin,building){
   const stages=[...sections.values()];
   for(const stage of stages){
     const p=stage.p.divideScalar(stage.mass);
-    stage.delay=.094+.18*stage.level+.014*Math.hypot(p.x-origin.x,p.z-origin.z);
+    const x=p.x-origin.x,z=p.z-origin.z,d=Math.hypot(x,z);
+    const along=(x*vx+z*vz)/Math.max(1,d*speed);
+    // Dalgayla aynı yöndeki açıklık önce yüklenir. Ağır kesitlerin
+    // hareketi daha yavaş başlar. Katlar arası gecikme sınırlı kalır.
+    const inertia=Math.min(1,stage.mass/(stage.list.length*3.5));
+    stage.delay=.083+.035*inertia+(.18-.045*force)*stage.level
+      +.014*d*(1-.42*force*along)-.035*force*along;
   }
   stages.sort((a,b)=>a.delay-b.delay);
   let last=0;

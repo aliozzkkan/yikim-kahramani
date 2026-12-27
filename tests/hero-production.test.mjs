@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
+import {contactTime} from '../combat.js';
 import {HEROES,heroById} from '../roster.js';
 import {makeHero,poseHero,beamOrigin} from '../fighters.js';
 import {heroLight} from '../heroes/light.js';
@@ -27,12 +28,14 @@ for(const {id,name} of HEROES)test(name+' · tam ve sade iskelet, iniş, vuruş,
     assert.ok(h.motion.land>.6);
     pose(.95);
     assert.ok(h.motion.load>.25);
-    pose(.75);
+    pose(1-5*contactTime(id,false));
     assert.ok(h.motion.attack>.75);
     pose(.35);
     assert.ok(h.motion.returning>.6);
+    pose(0,{kick:.46-contactTime(id,true)});
+    assert.ok(h.motion.kick>.99);
     pose(0,{kick:.22});
-    assert.ok(h.motion.kick>.9);
+    assert.ok(h.motion.kick>0&&h.motion.kick<.9,'Temastan sonra diz geri çekilir');
     assert.ok(Object.values(h.motion.channels).some(x=>x.some(n=>n!==0)));
     const power=pose(0,{powerT:id==='pulse'?2.84:.39});
     assert.notDeepEqual(power,flight);

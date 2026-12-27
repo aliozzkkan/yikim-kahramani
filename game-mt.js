@@ -19,13 +19,13 @@ import { createGameWorker, resource } from './resources.js';
 import {neighborhood,districtZone} from './neighborhood.js?v=166';
 import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
-const rangeVisuals=TRAINING?await import('./training-view.js?v=166'):null;
+const rangeVisuals=TRAINING?await import('./training-view.js?v=167'):null;
 document.body.classList.toggle('training',TRAINING);
 const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=166';
 import { encounters } from './encounter-view.js?v=166';
 import {mappedKey,practiceHints} from './preferences.js';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=166';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=167';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -728,7 +728,7 @@ function makeCarGeo() {
   for(const [key,data,k] of [['position',pos,3],['color',color,3],['uv',uv,2],['finish',finish,3]]) geo.setAttribute(key,new THREE.Float32BufferAttribute(data,k));
   geo.computeVertexNormals();
   const mat=stdMat({map,vertexColors:true,metalness:.22,roughness:.3,envMapIntensity:1.7});
-  mat.customProgramCacheKey=()=> 'sedan-v1';
+  mat.customProgramCacheKey=()=> 'sedan-v2';
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec3 finish; varying vec4 vSurface;\n'+shader.vertexShader.replace('#include <color_vertex>',`
       vColor = color;
@@ -738,7 +738,17 @@ function makeCarGeo() {
       vColor *= mix(1.,smoothstep(.1,.78,position.y)*.57+.43,finish.x);
       vSurface=vec4(finish.yz,finish.x,position.y);`);
     shader.fragmentShader='varying vec4 vSurface;\n'+shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>','float roughnessFactor=vSurface.x;')
+      .replace('#include <roughnessmap_fragment>',`
+        // Yakına savrulan araç kamera içine girince merkezi aç. Karoser
+        // dış çizgisini koru, ilave saydam geçiş veya yeni malzeme kurma.
+        if(vViewPosition.z<2.55){
+          float edge=length(vViewPosition.xy)/max(.04,vViewPosition.z);
+          float coverage=smoothstep(.38,2.55,vViewPosition.z)*.99;
+          coverage=mix(coverage,1.,smoothstep(.14,.76,edge));
+          float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+          if(noise>coverage)discard;
+        }
+        float roughnessFactor=vSurface.x;`)
       .replace('#include <emissivemap_fragment>',`
         totalEmissiveRadiance+=vSurface.y*diffuseColor.rgb*${DUSK?'3.2':'1.'};
         if (vSurface.x < .12 || vSurface.z > .5) {
@@ -791,11 +801,15 @@ function makeLampGeo() {
   ]);
 }
 // Dinamik parça ve sokak eşyası görünümleri (simülasyondaki türlerle aynı adlar)
+const lightDebris=initialTier>=2;
+const cutSurface=MAT.concrete.clone();
+cutSurface.vertexColors=true;
+cutSurface.flatShading=true;
 const KIND_RENDER = {
   col: [GEO.col, MAT.concrete], beam: [GEO.beam, MAT.concrete], slab: [GEO.slab, MAT.concrete],
-  colPart: [new THREE.BoxGeometry(COLW, CLEAR / 3, COLW), MAT.concrete],
-  beamHalf: [new THREE.BoxGeometry(PW / 2, BEAMH, BEAMW), MAT.concrete],
-  slabQ: [new THREE.BoxGeometry((S - BEAMW) / 2, SLABT, (S - BEAMW) / 2), MAT.concrete],
+  colPart: [splitConcrete('colPart',COLW,CLEAR/3,COLW,lightDebris), cutSurface],
+  beamHalf: [splitConcrete('beamHalf',PW/2,BEAMH,BEAMW,lightDebris), cutSurface],
+  slabQ: [splitConcrete('slabQ',(S-BEAMW)/2,SLABT,(S-BEAMW)/2,lightDebris), cutSurface],
   rubble: [new THREE.IcosahedronGeometry(0.3, 0), MAT.rubble],
   rebar: [new THREE.CylinderGeometry(0.035, 0.035, 1.8, 5), MAT.steel],
   brick: [UNIT, MAT.brick], stucco: [UNIT, MAT.stucco], metal: [UNIT, MAT.metal],
@@ -1285,10 +1299,11 @@ function buildGround() {
 }
 
 import {footShadows,snapSun} from './foot-shadows.js?v=166';
+import {contactTime} from './combat.js?v=167';
 import { makeHero, lightFighters, prepareHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
 import {heroLight} from './heroes/light.js?v=166';
 import {skillView} from './skill-view.js?v=166';
-import {pressure} from './compression-wave.js';
+import {pressure} from './compression-wave.js?v=167';
 const pressureFX=pressure(scene);
 const skills=skillView(scene,software);
 const contacts=footShadows(scene,camera,TERR,renderer.shadowMap.enabled);
@@ -1397,7 +1412,7 @@ import { fractures } from './fracture-fx.js?v=166';
 const illuminate=urban && !TRAINING ? roadLights(scene,camera):null;
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software,settings);
-import {masonry} from './rubble.js?v=166';
+import {masonry,splitConcrete} from './rubble.js?v=167';
 const dusts=impacts.slots,spawnDust=impacts.dust;
 import {stressView} from './stress-view.js';
 const stressFX=TRAINING?null:stressView(scene,software);
@@ -1410,7 +1425,7 @@ function updateDust(dt) {
 }
 // Konumları işçi belirler. Çizimdeki yatış ve dönen pervaneler fiziği değiştirmez.
 import { makeDroneModel } from './fighters.js';
-import { makeTracers } from './ordnance.js?v=166';
+import { makeTracers } from './ordnance.js?v=167';
 const droneObjs = [], droneLocal = new THREE.Vector3(), droneInv = new THREE.Quaternion();
 function updateDrones(dr, dt) {
   const n = dr ? dr.length / 4 : 0;
@@ -1469,7 +1484,7 @@ function updatePounds(dt){
   }
 }
 function spawnRing(p){ impacts.wave(p.x,p.y,p.z,14); }
-import {solarRays} from './solar-rays.js?v=166';
+import {solarRays} from './solar-rays.js?v=167';
 const rays=solarRays(scene);
 const heatLight = new THREE.PointLight(hero.beamColor, 0, 18, 1.5);
 scene.add(heatLight);
@@ -1673,7 +1688,13 @@ const Sfx = (() => {
       noise({type:'bandpass',q:1.2,freq:2870,sweep:320,dur:.088,gain,pos});
       tone({f0:212-i*24,f1:64,dur:.18,gain,pos,delay:.025});
     },
-    strike(pos,kind) {
+    strike(pos,kind,ranged) {
+      if(ranged){
+        noise({type:'bandpass',freq:2100,sweep:220,q:.86,attack:.003,dur:.138,gain:.18,pos});
+        tone({f0:156,f1:59,dur:.15,gain:.135,pos});
+      }else if(kind==='jab'||kind==='kick'){
+        noise({type:'lowpass',freq:1420,sweep:280,q:1.2,attack:.002,dur:.062,gain:.17,pos});
+      }
       if(kind==='jab')return;
       const heavy=kind==='kick'||kind==='spike';
       const lift=kind==='uppercut';
@@ -2960,7 +2981,7 @@ function applyState(m) {
     // Düşük kare hızında eski saldırının görseli yeni ölçüme sarkmasın.
     skills.clear();
     tracers.clear();
-    hero.motion.contactPending=hero.motion.castPending=false;
+    hero.motion.contactPending=hero.motion.kickPending=hero.motion.castPending=false;
     pounds.length=pCount=0;
     for(const cloud of dusts)cloud.remain=0;
   }
@@ -2972,7 +2993,7 @@ function applyState(m) {
     for (let i = 0; i < m.rm.length; i += 17) residentData[m.rm[i]].m.fromArray(m.rm, i + 1);
     resDirty = true;
   }
-  if(m.player.punchAnim>(st?.player.punchAnim||0)+.2)hero.motion.contactPending=true;
+
   if(m.player.powerT>(st?.player.powerT||0)+.2)hero.motion.castPending=true;
   personalBest(HERO_ID,m.mastery);
   st = m;
@@ -2989,9 +3010,10 @@ function playEffects(m){
     }
     else if(f[0]==='pressure')pressureFX.add(f);
     else if(f[0]==='strike') {
-      if(f[5]!=='throw'&&f[5]!=='spike')hero.motion.contactPending=true;
+      if(f[5]==='kick')hero.motion.kickPending=true;
+      else if(f[5]==='jab'||f[5]==='uppercut')hero.motion.contactPending=true;
       const at=_v.set(f[1],f[2],f[3]);
-      Sfx.strike(at,f[5]);
+      Sfx.strike(at,f[5],f[7]);
       sparks.burst(at,f[5]==='kick'?2.3:1.1,f[4]);
       impacts.wave(at.x,at.y,at.z,f[5]==='kick'?6:2.5);
     }
@@ -3832,6 +3854,7 @@ function checkEnd() {
 import { battleView } from './battle-view.js?v=166';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const coach=TRAINING?practiceHints(heroById(HERO_ID),settings,IS_TOUCH):null;
+const jumpControl=document.querySelector('#tBtns [data-k=up]');
 const grabControl=document.querySelector('#tBtns [data-k=grab]');
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
 const hud = document.getElementById('hud');
@@ -3852,7 +3875,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:166,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:167,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
   const a=document.createElement('a');
@@ -3869,6 +3892,11 @@ function updateHud(dt) {
   const timing=hudDebug?metrics():null;
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   const P=st.player,spec=heroById(P.hero);
+  if(jumpControl&&spec.jump){
+    const value=P.hero==='pulse'?'JET %'+Math.ceil(P.jet*100):'ZIPLA ×'+(P.jumps??0);
+    if(jumpControl.textContent!==value)jumpControl.textContent=value;
+    jumpControl.classList.toggle('empty',P.hero==='pulse'?P.jet<.01:!P.jumps);
+  }
   const move=P.slowed?'Yavaşladı':P.dash?spec.dash+(P.hero==='solar'?' ×'+P.dashLevel:''):
     P.hero==='pulse'?'Jet %'+Math.ceil(P.jet*100):P.hero==='vega'?'Sıçrayış ×'+P.jumps:spec.move;
   const velocity=`${Math.round(sp)} m/sn · ${move}${st.player.held?' · Fırlat [G]':''}`;
@@ -3954,7 +3982,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=166';
+import {viewArms} from './first-person.js?v=167';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -3994,7 +4022,7 @@ function updateCameraView(dt) {
   frame.cameraReady=true;
   // Duvar çok yaklaşınca zırhın içinden bakma. Darbe titreşiminin
   // kamerayı yeniden yüzeyin ötesine sürüklemesini engelle.
-  if(BLOCK&&k<1){
+  if(k<1){
     hero.group.visible=dist*k>.83;
     camKick.multiplyScalar(THREE.MathUtils.smoothstep(k,.12,.61));
   }
@@ -4037,7 +4065,7 @@ function frame(now) {
     pending.length = 0;
     if (st) {
       player.pos.fromArray(st.player.pos);
-      punchAnim = Math.max(st.player.punchAnim,hero.motion.contactPending?.72:0);
+      punchAnim = hero.motion.contactPending?1-5*contactTime(hero.id,false):st.player.punchAnim;
       hero.motion.contactPending=false;
     }
     // Temasta veya yeniden doğuşta eski hızı ve düzeltmeyi anında bırak.
@@ -4059,6 +4087,7 @@ function frame(now) {
     const speed=frameVelocity.length();
     const blend = THREE.MathUtils.clamp((speed - 4) / 18, 0, 1);
     hero.group.position.copy(pRender);
+    hero.floorAt=terrainH;
     // dönüşlerde gövde içe yatar, havada süzülürken nefes alır
     const yawRate = (player.yaw - (frame.lastYaw ?? player.yaw)) / Math.max(dt, 1e-3);
     frame.lastYaw = player.yaw;
@@ -4066,6 +4095,10 @@ function frame(now) {
     hero.group.rotation.set(st ? st.player.tilt : 0, player.yaw, frame.roll, 'YXZ');
     hero.torso.scale.set(1 + 0.012 * Math.sin(nowS() * 2.1) * (1 - blend), 1, 1 + 0.02 * Math.sin(nowS() * 2.1) * (1 - blend));
     const pose={...st?.player,jumps:heroById(hero.id).jump?st?.player.jumps:undefined,laser:!!st?.laser?.on};
+    if(hero.motion.kickPending){
+      pose.kick=.46-contactTime(hero.id,true);
+      hero.motion.kickPending=false;
+    }
     if(hero.motion.castPending){
       pose.powerT=Math.max(pose.powerT,hero.id==='pulse'?2.84:.39);
       hero.motion.castPending=false;

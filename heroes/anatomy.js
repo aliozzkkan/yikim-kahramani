@@ -87,11 +87,50 @@ export function buildBoot(m,id,s,knee,{shell,trim,rubber,light,base}){
 export function bindAnatomy(h){
   const b=h.byName;
   const limbs=sides.map(s=>({
-    s,shoulder:b['clavicle'+s],thumb:b['thumb'+s],tip:b['thumbTip'+s],
+    s,plant:null,shoulder:b['clavicle'+s],thumb:b['thumb'+s],tip:b['thumbTip'+s],
     ankle:b['ankle'+s],toe:b['toe'+s],
     fingers:Array.from({length:4},(_,j)=>[0,1,2].map(k=>b['digit'+s+':'+j+':'+k]).filter(Boolean))
   }));
   return {limbs,waist:b.waist,neck:b.neck,stand:0,stride:0,forward:0,side:0,curl:[0,0],profile:anatomy[h.id]};
+}
+
+// Her ayağın basışının merkezini yarım adım öne tahmin et. Basış
+// süresince dünya hedefini koru, havadaki ayağı tek bir yayda geri getir.
+// Kökün sola/sağa salınımını ve dönüşünü her karede tersine uygula.
+function strideLeg(h,limb,i,a,speed,rate,dy,ground){
+  const root=h.root,yaw=h.group.rotation.y,cs=Math.cos(yaw),sn=Math.sin(yaw);
+  const scale=root.scale.y,pos=h.group.position,hip=h.legs[i].position.x;
+  const lx=root.position.x+hip*scale,lz=root.position.z;
+  const px=pos.x+cs*lx+sn*lz,pz=pos.z-sn*lx+cs*lz;
+  const half=Math.min(1.48,.29*scale*rate/Math.max(.1,speed));
+  const phase=(a.stride+i*Math.PI+Math.PI)%(2*Math.PI)-Math.PI;
+  const contact=Math.abs(phase)<=half;
+  const amp=Math.min(.29,speed*half/(rate*scale));
+  const u=((phase<0?phase+Math.PI*2:phase)-half)/(Math.PI*2-2*half);
+  const lift=contact?0:Math.sin(Math.PI*u)**2;
+  const dist=contact?-phase/half*amp:(2*smooth(u)-1)*amp;
+  let front=a.forward*dist,side=a.side*dist;
+  if(contact){
+    let p=limb.plant;
+    if(!p||Math.hypot(p.x-px,p.z-pz)>.45*scale||Math.abs(p.y-ground)>.19){
+      p=limb.plant={x:px+scale*(cs*side-sn*front),z:pz-scale*(sn*side+cs*front),y:ground};
+      if(h.floorAt){
+        const change=h.floorAt(p.x,p.z)-ground;
+        if(Math.abs(change)<.13)p.y+=change;
+      }
+    }
+    const dx=p.x-px,dz=p.z-pz;
+    front=(sn*dx-cs*dz)/scale;side=(cs*dx+sn*dz)/scale;
+  }else limb.plant=null;
+  const height=dy+(ground-(limb.plant?.y??ground))/scale-lift*Math.min(.27,.09+speed*.014);
+  const vertical=Math.hypot(height,side),reach=Math.min(.825,Math.hypot(vertical,front));
+  const roll=Math.atan2(side,height),swing=Math.atan2(front,vertical);
+  const thigh=Math.acos(clamp((reach*reach+.426**2-.399**2)/(.852*reach)));
+  const calf=Math.acos(clamp((reach*reach+.399**2-.426**2)/(.798*reach)));
+  h.legs[i].rotation.set(thigh+swing,0,roll,'ZXY');
+  h.knees[i].rotation.set(-thigh-calf,0,0);
+  limb.ankle.rotation.set(calf-swing-.32*lift,0,-roll,'XZY');
+  limb.toe.rotation.set(.24*lift,0,0);
 }
 
 export function bodyPose(h,state,dt,response,fly,limp,kick){
@@ -105,10 +144,14 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   const target=(state.ground || state.planted) && !state.held && !state.knock &&
     !state.pound && !kick && fly<.1 && Math.abs(state.tilt||0)<.17?1:0;
   a.stand+=(target-a.stand)*(state.preview?1:1-Math.exp(-dt*19));
-  const planted=a.stand*alive;
+  const planted=state.kick?0:a.stand*alive;
+  // Desteği sağ bacakta tut. Çekiş sırasında kök yüksekliği gövdeyi
+  // yere bağlar, geriye savrulan dizin ikinci kez öne çıkmasını önler.
+  if(state.kick&&state.ground&&!state.knock){
+    const plant=-(state.soleDrop||1)+(.893-.052*Math.sin(Math.PI*state.kick/.46))*h.root.scale.y;
+    h.root.position.y=plant;
+  }
   // Bel göğüs dönüşüne ters yönde eşlik eder, bakış hedefte kalır.
-  ease(waist,(-.074*m.breath*m.idle-.15*m.land+.076*m.brake)*lean,
-    (-.22*swing*m.hand-.16*m.bank-.18*kick)*lean,-.095*m.bank*lean-.22*m.sx);
   ease(neck,.075*m.breath*m.idle*lean,.13*m.turn*lean,-.09*m.bank*lean);
   // Adım boyu ve fazı yer hızına bağlı. Yan adımda diz havaya kalkar,
   // karşı kol öne gelir. Havalanırken stride etkisini bırak.
@@ -117,13 +160,15 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   const k=1/Math.max(2.2,speed),gain=1-Math.exp(-dt*16);
   a.forward+=((-vx*Math.sin(yaw)-vz*Math.cos(yaw))*k-a.forward)*gain;
   a.side+=((vx*Math.cos(yaw)-vz*Math.sin(yaw))*k-a.side)*gain;
-  if(planted>.05)a.stride=(a.stride+Math.min(19,3.4*speed,10+.22*speed)*dt*(h.id==='titan'?.84:h.id==='vortex'?1.14:1))%(2*Math.PI);
+  const rate=Math.min(25,3.75*speed,10+.91*speed)*(h.id==='titan'?.88:h.id==='vortex'?1.08:1);
+  if(planted>.05)a.stride=(a.stride+rate*dt)%(2*Math.PI);
   const travel=clamp(Math.hypot(a.forward,a.side));
   const standingY=-(state.soleDrop||1)+(.426+.399+.09-.012)*h.root.scale.y;
   const shift=Math.sin(a.stride)*travel*planted;
   h.root.position.x+=.036*shift+.04*a.side*planted;
-  waist.rotation.z-=.039*shift;
-  waist.rotation.y+=.09*shift*a.forward;
+  ease(waist,(-.074*m.breath*m.idle-.15*m.land+.076*m.brake)*lean,
+    (-.22*swing*m.hand-.16*m.bank-.18*kick)*lean+.09*shift*a.forward,
+    -.095*m.bank*lean-.22*m.sx-.039*shift);
   // Solar'ın arka ayağı vuruş tarafında parmak ucuna basar. Gövde
   // öne çıktığında iki ayağın da dünya konumunu ters kinematik korur.
   const heavy=h.id==='titan';
@@ -142,7 +187,10 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   }
   const bend=clamp((upper?.51:.25)*load+.083*press+(h.titanPose?.weight?h.titanPose.bend:0)+.16*Math.abs(m.sx)+.14*Math.abs(m.sz)+(heavy?.63:.39)*m.land+.15*m.brake+.12*swing+(h.id==='titan'?.1:.035));
   // İki parçalı bacağın hedefe ulaşması için kosinüs teoremi.
-  const dy=.825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
+  const running=planted>.94&&speed>1&&travel>.6&&!state.preview&&!m.attack&&!state.burst;
+  const ground=h.group.position.y-h.drop;
+  const dy=running?.742+.024*Math.cos(a.stride*2)-bend*.055:
+    .825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
   h.root.position.y+=planted*(standingY-(.825-dy)*h.root.scale.y-h.root.position.y);
   for(let i=0;i<2;i++){
     const limb=a.limbs[i],s=limb.s;
@@ -166,7 +214,15 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
     }
     limb.thumb.rotation.set(.68-grip*.57,s*.33,-s*(.54+.29*grip));
     limb.tip.rotation.set(-grip*.92,0,-s*(.12+grip*.74));
+    if(running){
+      strideLeg(h,limb,i,a,speed,rate,dy,ground);
+      continue;
+    }
+    limb.plant=null;
     const thigh=h.legs[i].rotation,knee=h.knees[i].rotation;
+    if(thigh.order!=='XYZ'){
+      thigh.reorder('XYZ');limb.ankle.rotation.reorder('XYZ');
+    }
     const pushOff=s===m.hand?press:0;
     let footPitch=0,footRoll=-s*.07;
     if(planted){
@@ -184,6 +240,12 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
       knee.x+=(-hip-shin-knee.x)*planted;
       thigh.z+=(-footRoll-thigh.z)*planted;
       thigh.y+=(-s*.095-thigh.y)*planted;
+    }
+    if(state.kick&&i===0){
+      // Bilek, topuk uzadığında kavalın çizgisini izler.
+      limb.ankle.rotation.set(-.21*kick,.03,-.04);
+      limb.toe.rotation.x=.14*kick;
+      continue;
     }
     ease(limb.ankle,planted*footPitch+(1-planted)*(-.62*fly-.23*kick+.12*m.brake-.07*m.breath),
       -s*.035,footRoll*planted+.09*m.bank);
