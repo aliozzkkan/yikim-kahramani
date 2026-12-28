@@ -1,7 +1,7 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
-import {heroById} from './roster.js?v=166';
-import {solarRays} from './solar-rays.js?v=167';
+import {heroById} from './roster.js?v=171';
+import {solarRays} from './solar-rays.js?v=171';
 import {heroLight} from './heroes/light.js?v=166';
 import { makeHero, poseHero,prepareHero } from './fighters.js';
 
@@ -116,7 +116,7 @@ function createPreview(canvas,listenToMove) {
     time += dt;
     age+=dt;
     const phase=reduced.matches?(mode==='power'?.4:mode==='laser'?.073:.18):age%2.4;
-    const leap=mode==='flight'&&heroById(actor.id).jump>0;
+    const leap=mode==='flight'&&['vega','titan','hukum'].includes(actor.id);
     const mobility=mode==='mobility',solar=actor.id==='solar';
     const flight=mode==='flight'&&!leap||mobility&&solar;
     const rush=mobility?Math.max(0,1-phase/1.21):0;
@@ -132,13 +132,13 @@ function createPreview(canvas,listenToMove) {
     const strike=mode==='strike',power=mode==='power';
     const at=strike?(reduced.matches?.078:phase%1.2):10;
     const punch=at<.3?1-at/.3:at>.44&&at<.72?1-(at-.44)/.28:0;
-    const powerT=power?Math.max(0,(actor.id==='pulse'?3:.55)-phase*.58):0;
+    const powerT=power?Math.max(0,.55-phase*.58):0;
     const weapon=mode==='laser'&&!solar;
     const interval=heroById(actor.id).weapon.period;
     const shotT=weapon&&phase<1.75?Math.max(0,.3-phase%interval):0;
     const speed=leap?20:fly*(dash?92:32+turn*9);
     poseHero(dt,speed,fly,time,actor,punch,{
-      burst:solar||actor.id==='hukum'?0:burst,wardT:actor.id==='hukum'?rush*2.8:0,
+      burst:solar||actor.id==='hukum'?0:burst,flight:actor.id==='hukum'&&rush>0,wardT:0,
       shotT,shotCd:shotT?interval-phase%interval:0,hook:weapon&&actor.id==='vega'&&phase<1.3,
       preview:true,transition:!reduced.matches&&flight,laser,dash,dashLevel:3,planted:!flight&&!leap,powerT,tilt:-1.32*fly,
       jumps:leap?0:undefined,thrust:(leap||rush>0)&&actor.id==='pulse',

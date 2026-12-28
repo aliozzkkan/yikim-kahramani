@@ -47,10 +47,10 @@ export function makeMotion(id){
         this.land=clamp(this.fall/32);
       this.fall=Math.max(0,-vy);
       this.land*=Math.exp(-dt*7);
-      const duration=id==='pulse'?3:.55;
+      const duration=.55;
       const age=state.powerT>0?Math.max(0,duration-state.powerT):10;
       this.age=age;
-      this.guard=id==='pulse'?smooth((state.powerT||0)*3):0;
+      this.guard=id==='pulse'?smooth((state.wardT||0)*9):0;
       this.coil=smooth(age/.055)*(1-smooth((age-.055)/.105));
       this.cast=age<.55?smooth((age+.04)/.15)*(1-smooth((age-.22)/.33)):0;
       this.recoil=age<.55?Math.sin(Math.max(0,age-.095)*17)*Math.exp(-4.4*age):0;

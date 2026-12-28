@@ -2,9 +2,9 @@
 
 Hollywood, İstanbul ve Manhattan’ı keşfet, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Yedi kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=170) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=171) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
-[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=170) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=170) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=171) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=171) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
 
 **Mahalle arenası** birinci şahıs kamerasıyla başlar. Yedi kahramandan birini seç. Diğer altı kahraman hem sana hem birbirlerine karşı savaşır. **L** ile kilitlen, **T** ile kamerayı değiştir, **M** ile kalan rakipleri ve çemberi kontrol et.
 
@@ -12,21 +12,27 @@ Hollywood, İstanbul ve Manhattan’ı keşfet, binaların taşıyıcılarını 
 
 [Eşik ve Hüküm · Geliştirme raporu (PDF)](docs/gelistirme-v159.pdf) · [Önceki denge sonuçları](docs/kahramanlar.md) · [Anatomi, şehir ve yıkım için 10 faz ve puanlar](docs/gercekcilik.md) · [Kahramanlar ve efektler](docs/on-faz.md) · [Yeni mahalleler ve uçuş sınırları](docs/ucus-alani.md) · [Kırılma Hattı](docs/kirilma-hatti.md) · [Performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
 
+## Sürüm 171
+
+[Hüküm ile antrenmanı aç](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=hukum&v=171). **F** tuşunu basılı tutup bırak. **V** ile uçuşu aç ve **Boşluk** ile yüksel. **V** tekrar basıldığında uçuş kapanır. **E** yakın hedefleri savurur. **B** sekiz saniyelik Mutlak Hâkimiyet kubbesini kurar. Savrulmayı görmek için [Eşik’e karşı düello](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&hero=hukum&rakip=esik&v=171) başlat.
+
+Yedi kahramanın özel güçleri 30 saniyede yenilenir. Hollywood’da ek madalyayı kazanmak için bölümü üç dakika içinde tamamla. **J** tek yumruk, **K** tek tekme atar. **Kahramanlar** ekranında her karakterin altı tuşu ve pasif özelliği yer alır.
+
 ## Sürüm 170
 
 Vortex geçici olarak kadro dışında. İlerlemen saklanır. Önceden Vortex seçiliyse veya eski bir Vortex bağlantısını açarsan oyun Solar ile başlar. Kül Meydanı’nda altı rakip var. Eski Vortex düelloları üç dalgalı Arena modunda açılır.
 
 ## Sürüm 169
 
-[**10 faz ve test raporu**](docs/v169.md) · [Yağmurda Kül Meydanı](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=titan&isik=dusk&hava=rain&v=169) · [Vega ile antrenman](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=vega&v=169)
+[**10 faz ve test raporu**](docs/v169.md) · [Yağmurda Kül Meydanı](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=titan&isik=dusk&hava=rain&v=171) · [Vega ile antrenman](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=vega&v=171)
 
 Düşen katların ağırlığı ilk temas eden yüzeylere yayılıyor. Sekiz kahramanın inişi, yön değiştirmesi ve adımları farklı. Gerçekçi stilde dört çevrenin cepheleri ve yol kenarları yenilendi. Orta ve yüksek kalitede WebGPU, derinlikle uyumlu yansımalar, ışık huzmeleri, dönen cam ve beton kırıkları ve iskelet hareketinden üretilen izler ekliyor.
 
 ## Sürüm 168
 
-[Hibrit grafikler ve ölçümler](docs/v168.md) · [Titan ile Fay Kırığı’nı dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=titan&v=169)
+[Hibrit grafikler ve ölçümler](docs/v168.md) · [Titan ile Fay Kırığı’nı dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=titan&v=171)
 
-**Ayarlar → Grafik motoru** bölümünde Otomatik, WebGPU + WebGL2 veya WebGL2 seçebilirsin. Yeni oyunda **F3** ile hangi motorun etkin olduğunu gör. WebGL2 dünyayı çizer. Desteklenen cihazlarda WebGPU ışığı, temas gölgelerini ve ince yıkım parçalarını işler. Titan ile **B** tuşuna basarak darbenin zemine yaydığı tozu ve havaya kalkan parçaları izle.
+**Ayarlar → Grafik motoru** bölümünde Otomatik, WebGPU + WebGL2 veya WebGL2 seçebilirsin. Yeni oyunda **F3** ile hangi motorun etkin olduğunu gör. WebGL2 dünyayı çizer. Desteklenen cihazlarda WebGPU ışığı, temas gölgelerini ve ince yıkım parçalarını işler. Titan ile **E** tuşuna basarak darbenin zemine yaydığı tozu ve havaya kalkan parçaları izle.
 
 ## Sürüm 167
 
@@ -46,7 +52,7 @@ Düşen katların ağırlığı ilk temas eden yüzeylere yayılıyor. Sekiz kah
 
 ## Hızlı başlangıç
 
-Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=170), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
+Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=171), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
@@ -83,7 +89,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürümde de tarayıcının WebGL 2, WebAssembly ve Web Worker desteği olmalı. WebGL 2 başlatılamıyorsa tarayıcıda grafik hızlandırmayı açıp tarayıcıyı yeniden başlat.
 
-**Hızlı deneme** için [Titan ile İstanbul Arenası](http://127.0.0.1:8765/?mod=arena&harita=istanbul&hero=titan) bağlantısını aç. İlk rakibe yaklaş. Onu bir binayla arana aldığında **B** tuşuna bas. Titan'ın darbesi rakibini duvarların içinden savurabilir.
+**Hızlı deneme** için [Titan ile İstanbul Arenası](http://127.0.0.1:8765/?mod=arena&harita=istanbul&hero=titan) bağlantısını aç. V ile ilk rakibine doğru hücum et. B ile büyüdüğünde E’nin duvarlara verdiği hasarı karşılaştır.
 
 ## Kahramanlar
 
@@ -101,29 +107,29 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 
 **Kahramanlar** ekranından yedi kahramanın duruşunu, hareketini, vuruşunu, silahını, taktik hamlesini ve özel gücünü incele. Modeli sürükleyerek döndür. Miğferi ve eklemleri görmek için **Yakın plan** düğmesini kullan.
 
-| Kahraman | Can | Hareket | F veya sağ tık | V | B | B bekleme |
-|---|---:|---|---|---|---|---:|
-| Solar | 174 | Uçuş | Isı lazeri | Süper hız | Güneş huzmesi | 8 sn |
-| Titan | 200 | Dev sıçrayış | Kaya fırlat | Omuz darbesi | Fay kırığı | 10 sn |
-| Vega | 144 | Çift sıçrayış | Salınım kancası | Hayalet adım | Çapraz infaz | 9 sn |
-| Volta | 147 | Süzülme | Ark akımı | Fırtına adımı | Zincir yıldırım | 8 sn |
-| Pulse | 142 | Jet itişi | Döner makineli | Art yakıcı | Füze salvosu | 11 sn |
-| Eşik | 172 | Yavaş düşüş | Yıldız mührü | Çift geçit | Tekillik | 10 sn |
-| Hüküm | 145 | Piston sıçrayışı | Parça topu | İtki kalkanı | Demir kafes | 11 sn |
+| Kahraman | Can | F veya sağ tık | V | E | B | X | G |
+|---|---:|---|---|---|---|---|---|
+| Solar | 190 | Isı Görüşü | Süper Hız | Süper Nefes | Yıldız Hüzmesi | Meteor Dalışı | Hava Kavrayışı |
+| Titan | 200 | Enkaz Fırlatma | Durdurulamaz Hücum | Sismik Yumruk | Mutlak Öfke | Meteor Darbesi | Ezici Kavrayış |
+| Vega | 162 | Salınım Kancası | Hayalet Adım | Bıçak Fırtınası | Ölüm Çemberi | Kartal Pençesi | Zincirli Yakalama |
+| Volta | 155 | Zincir Yıldırım | Yıldırım Adımı | Manyetik Alan | Fırtına Tanrısı | Yıldırım İnişi | Metal Fırlatma |
+| Pulse | 180 | Çift Plazma | Art Yakıcı | Füze Salvosu | Yörünge Bombardımanı | Roket Dalışı | Enerji Kalkanı |
+| Eşik | 172 | Büyü Çemberi | Dönüş Geçidi | Yerçekimi | Kara Delik | Anlık İniş | Telekinezi |
+| Hüküm | 200 | Karanlık Küre | Büyülü Uçuş | Büyü Patlaması | Mutlak Hâkimiyet | Demir Kazıklar | Can Sömürüsü |
 
-**Solar** sürekli uçabilir. **V** ile 150, 300 ve 450 m/sn hız kademeleri arasında geçiş yapar. Dördüncü basışta durur. Sağ tıkla tek çizgide ısı lazeri, **B** ile delici bir huzme gönderir.
+**Solar** açık havada daha hızlı enerji toplar. V basılıyken 450 m/sn’ye kadar hızlanır, bırakınca durur. E ile nefesini yönlendir. B iki saniye hazırlanır, ardından beş saniye boyunca nişangâhını izler.
 
-**Titan** savaşta %11 daha az hasar alır. Kayayı 142 m/sn hızla en fazla 238 m uçurabilir. Sert inişi çevresini sarsar. **B** ile 38 m içindeki rakipleri savurur. Merkeze yakın hedefler daha çok hasar alır.
+**Titan** %11 daha az hasar alır. F ile kayayı, Boşluk ile sıçramayı yükle. Güçlü kalkış zemini kırar. V ile hücumu başlat, tekrar basarak durdur. Enerji biterse hücum sona erer. B sekiz saniye boyunca boyutu, hasarı, savurmayı ve yıkım gücünü ikiye katlar.
 
-**Vega** ile yüksek bir cepheye nişan alıp sağ tık veya **F** tuşunu basılı tut. Yön tuşlarıyla salınımı yönet, **Shift** ile halatı hızla kısalt. Bırakınca halat çözülür. Doğrudan isabet rakibi sana doğru çeker. **V** kısa süre saldırı atlatır, **B** yakındaki hedefleri çapraz kesip toplar.
+**Vega** beş saniye hareketsiz kalınca gizlenir. Gizliyken yürüyebilir. Saldırı ve yetenekler gizliliği bitirir. Arkadan %25 ek hasar verir. L ile 80 m içinde kilitlen. F ile 120 m içindeki yüzeye tutun veya rakibe doğru çekil. V üç haklıdır. Üç saniyede bir hak dolar.
 
-**Volta** havada kalabilir. Sağ tıkı basılı tutarak elektrik akımını sürdür. Akım yakındaki ikinci bir rakibe sıçrar. **B** en fazla beş hedef arasında zincir kurar ve her birine gökten yıldırım indirir.
+**Volta** beş yükte rakibi bir saniye sersemletir. F ile akımı sürdür, V ile baktığın yöne 40 m sıçra. E dört saniye boyunca seni izler. B sekiz saniye boyunca hız ve güç verirken gökten yıldırım indirir.
 
-**Pulse** sağ tıkı basılı tutunca bileğindeki makineli silahla seri atış yapar. Jeti üç saniye kullanabilir. Yerde Boşluk tuşunu bırakarak yakıtı doldur. Salvo başlangıcında gelen hasar 0,45 saniye boyunca %75, kalan 2,55 saniyede %22 azalır.
+**Pulse** %15 daha az hasar alır ve beş saniye hasar almazsa onarıma başlar. V basılıyken 250 m/sn’ye ulaşır. E ile en fazla altı hedef işaretle, bırakarak 12 füze gönder. B iki saniye sonra başlar ve altı saniye sürer. G önden gelen 100 hasarı engeller.
 
-**Eşik** ile düşerken Boşluk tuşunu basılı tut. Mühür rakibi yavaşlatır. **V** ile en fazla 31 metreye geçit aç. Beş saniye içinde tekrar **V** ile başlangıç noktasına dön. Sadece geçidi açan kahraman kullanabilir. İki yönde de yol açık olmalı. Tekillik üç darbede kapanır. En ağır darbe merkezdeki son sıkışmadır.
+**Eşik** sürekli kalkanıyla %25 daha az hasar alır. F çemberinin çapı 200 metrede 1 metreden 12 metreye, hasarı 20’den 80’e çıkar. V ile geçit bırak, 15 saniye içinde tekrar basıp geri dön. Geçit rakibe hasar verir. E hedefleri havaya kaldırır, ikinci basışta yere çarpar. B altı saniye boyunca rakipleri ve enkazı çeker.
 
-**Hüküm** ile hedefi parça topuyla vur. 0,24 saniye sonra ikinci şarapnel darbesi gelir. **V** yakın rakipleri iter ve 2,8 saniye boyunca en fazla 60 hasar emer. **B** ile işaretlenen bölgeye 0,41 saniye arayla dört darbe iner. Kafes her vuruşta daralır.
+**Hüküm** %20 daha az hasar alır ve yarı kuvvetle savrulur. Zırhta biriken yük dolunca patlar. Tam yüklü F birden çok cepheyi deler. V uçuşu saniyede 12 enerji harcar. E, 16 metre içinde hasar verip rakipleri savurur ve beş saniyede yenilenir. B ile kurduğun 35 m yarıçaplı kubbede sekiz saniye boyunca uçuş ücretsizdir. İçerideki rakipler yarı hızda hareket eder ve uçamaz. Kubbenin içinde %40 fazla hasar verir, %40 daha az hasar alırsın. G tuşunu görüş hattındaki rakibe doğru basılı tut. Bağ 30 metreye kadar ve en fazla dört saniye sürer. Verdiğin hasarın yarısı kadar can kazanırsın.
 
 Her özel güç 12 enerji harcar. Kahramanların hız, can, saldırı ve bekleme değerleri [roster.js](roster.js) dosyasında.
 
@@ -135,23 +141,23 @@ Antrenman Test Sahası’nda, mahalle arenası Kül Meydanı’nda oynanır. Di�
 |---|---|---|
 | **Kırılma Hattı** | `?mod=hikaye` | Üç şehirdeki görevleri tamamla, muhafızları ve bölüm sonu rakiplerini yen. |
 | **Mahalle arenası** | `?mod=mahalle` | Kül Meydanı’nda altı botla mücadele et. Tek canın var. Çember daralırken hayatta kal. |
-| **Antrenman** | `?mod=antrenman` | Sabit hedeflerde silahları, özel güçleri ve yakın dövüş serilerini dene. |
+| **Antrenman** | `?mod=antrenman` | Sabit hedeflerde silahları, özel güçleri ve yakın dövüş hareketlerini dene. |
 | **Arena** | `?mod=arena` | Tek bir rakip seçerek düello yap veya üç dalgada sırasıyla bir, iki ve üç botu yen. |
 | **Kurtarma görevi** | `?mod=gorev` | Lois'in yardım çağrısını takip et. Bulunduğu kat çökmeden ona yavaşça yaklaş. |
-| **Serbest yıkım** | `?mod=serbest` | Süre sınırı olmadan şehri keşfet ve yıkım komboları yap. |
+| **Serbest yıkım** | `?mod=serbest` | Süre sınırı olmadan şehri keşfet ve yıkım puanını artır. |
 | **Yıkım yarışı** | `?mod=yaris` | İki dakikada en yüksek puanı topla. Araba patlatmak 60, dron düşürmek 300 taban puanı kazandırır. |
 | **Çok oyunculu** | `?mod=cok` | Rakiplerini nakavt et, Lois'i ilk sen kurtar ve sivilleri koru. |
 
 ### Antrenman
 
-![Volta zincir yıldırım ile beş sabit mankene toplam 350 hasar veriyor](docs/antrenman.jpg)
+![Önceki sürümde Volta ile antrenman](docs/antrenman.jpg)
 
-[Volta ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=169) · [Solar ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=solar&v=169) · [Titan ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=titan&v=169)
+[Volta ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=171) · [Solar ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=solar&v=171) · [Titan ile dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=titan&v=171)
 
 **Oyun modu → Antrenman** seçeneğini aç, kahramanını seç ve **Oyna** düğmesine bas. 160 × 160 metrelik düz sahada beş manken bulunur. Rakip, trafik, sivil, dron ve süre sınırı yoktur. Otomatik ışık ve hava ayarları antrenmanda açık gündüze sabitlenir.
 
-- İlk hedef 5 m ileride. **J J K** ile yakın dövüş serisini dene. **L** ile nişangâhına en yakın hedefe kilitlen. Uzak atışlar için 04 ve 05 numaralı mankenleri kullan.
-- **F** silahı, **V** hareket veya savunma yeteneğini, **E** şok dalgasını, **B** özel gücü çalıştırır. Volta ile doğduğun yerden **B** tuşuna basarak zincir yıldırımın beş hedefe nasıl dağıldığını görebilirsin.
+- İlk hedef 5 m ileride. **J** ile yumruğu ve **K** ile tekmeyi ayrı ayrı dene. **L** ile nişangâhına en yakın hedefe kilitlen. Uzak atışlar için 04 ve 05 numaralı mankenleri kullan.
+- F, V, E, B, X ve G tuşlarının görevleri kahramana göre değişir. Hüküm ile E tuşuna basarak tek patlamanın kaç hedefe isabet ettiğini ölç.
 - Mankenler sabittir. Tutma, savurma ve çekme konumlarını değiştirmez. Karşı saldırı olmadığı için kontra devre dışıdır. Her mankenin 500 canı vardır. Can çubuğu bitince kalan hasar yeni çubuğa geçer. Dört saniye isabet almayan hedefin canı dolar.
 - Hedefin üstünde hasar ve anlık uzaklık görünür. Lazer ve seri atış hasarları tek sayıda birikir. Sağ üstteki toplam, tüm mankenlerin aldığı hasarı gösterir. **Son 1 sn** yalnız son bir saniyedeki toplamı gösterir.
 - **R** ile bulunduğun yerde sayacı, mankenleri ve becerilerin bekleme sürelerini sıfırla. Enerjin de dolar. **M** aynı işlemi yapıp seni başlangıca döndürür. Dokunmatik ekranda **Sıfırla** ve **Başa dön** düğmelerini kullan.
@@ -173,15 +179,15 @@ Antrenman Test Sahası’nda, mahalle arenası Kül Meydanı’nda oynanır. Di�
 | Son Yayın · İstanbul | Vericinin 18 metre yakınında toplam 12 saniye kal. Alandan çıkınca süre korunur. | Yankı'nın yıldırımı için **A** veya **D** ile yana kaç. |
 | Sıfır Noktası · Manhattan | Çekirdekleri **F** ile vur ya da içlerinden geç. | Karartı arka arkaya üç hedef işaretler. Salvo bitene kadar hareket et. |
 
-Rakibe yaklaştığında **J → J → K** ile direkt, aparkat ve tekmeyi bağla. Üç kez **J** de aynı işi görür. **G** ile havada yakalayıp tekrar **G** ile ileri fırlatabilir veya **X** ile yere çakabilirsin. Bölüm sonu rakipleri yakalamaya dirençlidir. Canları yarıya indiğinde daha sık saldırırlar.
+Titan ve Solar yakınlarındaki rakibi G ile yakalayabilir. Tekrar G ile ileri fırlat veya X ile yere çak. Antrenman mankenleri bu hareketlerin hasarını kaydeder ve yerlerinde kalır. Bölüm sonu rakipleri yakalamaya direnir.
 
-**Ustalık yıldızları** için Hollywood'da üçlü vuruş serisi yap, İstanbul'da bir saldırıyı kontrayla karşıla, Manhattan'ı en az yarı canla bitir. Hedefle birlikte zafer de gerekir. Kazandığın yıldız bölüm kartında kalır.
+**Ustalık yıldızları** için Hollywood'da bölümü 180 saniye içinde bitir, İstanbul'da bir saldırıyı kontrayla karşıla, Manhattan'ı en az yarı canla bitir. Hedefle birlikte zafer de gerekir. Kazandığın yıldız bölüm kartında kalır.
 
 Galibiyet 100 tecrübe puanı (TP) kazandırır ve varsa bir sonraki bölümü açar. Yenilgide nakavt başına 10 TP, bölüm sonuna ulaştıysan ek 20 TP alırsın. Yenilgi ödülü en fazla 40 TP. Her kahramanın ilerlemesi bu tarayıcıda ayrı kaydedilir. Site verilerini silersen kayıt da silinir. Hikâyede 100 TP'de azami can 20 artar, 200 TP'de enerji saniyede 5 birim daha hızlı dolar, 300 TP'de özel gücün bekleme süresi %20 kısalır.
 
 ### Arena ve dronlar
 
-[Eşik ile Hüküm’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=esik&rakip=hukum&v=169) · [Hüküm ile Eşik’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=hukum&rakip=esik&v=169)
+[Eşik ile Hüküm’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=esik&rakip=hukum&v=171) · [Hüküm ile Eşik’e karşı oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=arena&harita=hollywood&hero=hukum&rakip=esik&v=171)
 
 **Rakip** listesinden istediğin kahramanı seçerek bire bir düello başlatabilirsin. Düelloda dronlar yoktur. En iyi süre şehir, kahraman, rakip ve zorluğa göre kaydedilir. Üç dalgalı Arena'nın rekorları ve yıldızları ayrıdır.
 
@@ -189,7 +195,7 @@ Botlar mesafe ve görüş hattına göre saldırır. Rakibin adının yanındaki
 
 **Kontra** için rakibe dön. İsim etiketinin altında saldırı türü ve dolan bir çizgi belirir. Çizgi turkuaza dönünce **Z** tuşuna, oyun kolunda **sol yön tuşuna** veya dokunmatik ekranda **KONTRA** düğmesine bas. Önündeki 120 derecelik alandan gelecek ilk bot isabetini 0,36 saniye boyunca karşılayabilirsin. Dron ateşi ve arkadan gelen saldırılar bu savunmayı aşar.
 
-Kontra 8 enerji harcar ve 1,8 saniyede yeniden hazır olur. Başarılı olduğunda 16 enerji kazanırsın, şok dalgan hemen hazır olur ve zırhsız rakip 12–34 hasar alıp bir saniye sersemler. Dalışta, süper hızda veya elin doluyken kontra kullanamazsın. Savunma sırasında diğer saldırılar kullanılamaz.
+Kontra 8 enerji harcar ve 1,8 saniyede yeniden hazır olur. Başarılı olduğunda 16 enerji kazanırsın, E yeteneğin hemen hazır olur ve zırhsız rakip 12–34 hasar alıp bir saniye sersemler. Dalışta, süper hızda veya elin doluyken kontra kullanamazsın. Savunma sırasında diğer saldırılar kullanılamaz.
 
 **Üç dalgalı Arena’da üç yıldız** için maçı kazan, en az üç kez kontra yap ve 120 saniyeyi aşma. Zafer bir yıldız, iki ek hedef de birer yıldız getirir. En hızlı zaferin tarayıcıda şehir, kahraman, zorluk ve dron ayarına göre ayrı kaydedilir.
 
@@ -211,13 +217,13 @@ Kulaklıkla Lois'in sesinin hangi yönden geldiğini dinle. Aradaki binalar sesi
 
 Kurtarma görevi bir yıldız kazandırır. En fazla 20 binaya hasar verirsen ve hiç sivil kaybetmezsen her koşul için birer ek yıldız alırsın. Tarayıcı, en iyi kurtarma süresini ve yıldız sayısını harita ve zorluğa göre saklar.
 
-Yarış ve serbest yıkımda üç saniyeden uzun ara verirsen kombo sıfırlanır. Her 500 taban puanında çarpan bir artar ve en fazla **×10** olur. Tarayıcı yarış rekorlarını haritaya göre saklar.
+Yarış ve serbest yıkımda üç saniyeden uzun ara verirsen puan çarpanı sıfırlanır. Her 500 taban puanında çarpan bir artar ve en fazla **×10** olur. Tarayıcı yarış rekorlarını haritaya göre saklar.
 
 ### 👥 Çok oyunculu nasıl çalışıyor?
 
 Her haritada en fazla **10 kişilik** bir lobi var. Çok oyunculu modu seçip **Harita** menüsünü açarak şehirlerdeki oyuncu sayılarını görebilirsin. **Oyna** düğmesine bastığında seçtiğin kahramanla lobiye girersin. Yer yoksa tek başına oynarken oyun düzenli aralıklarla tekrar bağlanmayı dener. Diğer kahramanların adını, türünü ve canını üzerlerindeki göstergeden takip edebilirsin.
 
-- **Dövüş ve puanlar.** Yumruk, özel güç, menzilli silahlar, şok dalgası, hızla çarpma ve fırlatılan araçlar rakiplere hasar verir. Güçlü bir darbe rakibini binaların içinden savurabilir. Nakavt +50 puan kazandırır. Yenilen oyuncu üç saniye sonra tam canla döner ve iki saniye boyunca hasar almaz. Lois'i ilk kurtaran +100 puan alır. Ölümüne neden olduğun her sivil için 10 puan, Lois için 50 puan kaybedersin.
+- **Dövüş ve puanlar.** Yumruk, özel güç, menzilli silahlar, alan yetenekleri, hızla çarpma ve fırlatılan araçlar rakiplere hasar verir. Güçlü bir darbe rakibini binaların içinden savurabilir. Nakavt +50 puan kazandırır. Yenilen oyuncu üç saniye sonra tam canla döner ve iki saniye boyunca hasar almaz. Lois'i ilk kurtaran +100 puan alır. Ölümüne neden olduğun her sivil için 10 puan, Lois için 50 puan kaybedersin.
 - **Gecikme.** Güncel röle hareket, can ve animasyon bilgisini 44 baytlık ikili paketlerle taşır. Oyun hareket ederken saniyede yaklaşık 30, dururken 5 güncelleme hedefler. Yumruk ve özel güç gibi tek seferlik saldırıları sıradaki hareket paketini beklemeden gönderir. Rakiplerin hareketi, paket geliş sürelerine göre 35–88 ms arası bir tamponla çizilir. Geciken veri için hızdan en fazla 70 ms ileri tahmin yapılır. İsabet hesabı son 180 ms içindeki konumları da dikkate alabilir. WebSocket bağlantısında tablodaki ms değeri röleye gidiş dönüş süresidir. WebRTC bağlantısında iki oyuncu arasındaki süre ölçülür. İnternet bağlantısı ve cihazın hızı toplam gecikmeyi etkiler.
 - **Şehir ve görev.** Lobide en uzun süredir bulunan oyuncu ev sahibidir. Lois'in konumunu ve ilk kurtaranı belirler. Yeni katılanlara yıkım kayıtlarını gönderir. Büyük kayıtlar parçalara bölünür. Ev sahibi çıkınca görev sıradaki oyuncuya geçer. Fizik tarayıcıda çalıştığı için küçük enkazların düştüğü yerler değişebilir. Röle mesaj biçimlerini ve ortak durumu kimin değiştirebileceğini denetler. Konumları veya hasarı sunucuda yeniden hesaplamadığından hileyi tamamen engellemez.
 - **Bağlantı.** GitHub Pages ve yerel sürüm `wss://vps.appnor.io/yikim` üzerinden aynı lobilere bağlanır. VPS sitesindeki oyuncuların ayrı lobi adresi `wss://vps.appnor.io/oyun/ag`. Eski rölelerle JSON üzerinden iletişim sürer. Varsayılan röleye ilk bağlantı kurulamazsa [Trystero](https://github.com/dmotz/trystero) ile WebRTC denenir. Bu yedek yol harici ağ erişimi gerektirir. `?sunucu=` ile adres verdiğinde oyun yalnızca o röleyi yeniden dener.
@@ -247,16 +253,16 @@ npm start
 | Boşluk / C | A / B | Sıçra veya yüksel / alçal |
 | Shift | LT | Hızlan |
 | Sol tık veya J | X | Yumruk at veya elindekini fırlat |
-| Sağ tık veya F | RT | Kahramanının silahıyla ateş et. Seri atış için basılı tut. |
+| Sağ tık veya F | RT | Kahramanının silahıyla ateş et. Titan ve Hüküm ile basılı tutup bırak. |
 | B | Yön tuşu sağ | Özel gücü kullan |
-| E | Y | Şok dalgası oluştur |
-| K | Üçüncü isabette X | Hikâyede, arenalarda ve antrenmanda tekme |
+| E | Y | Kahramana özgü alan yeteneğini kullan |
+| K | — | Hikâyede, arenalarda ve antrenmanda tekme |
 | L | Sağ çubuğa bas | Hikâyede, arenalarda ve antrenmanda hedefe kilitlen veya kilidi bırak |
 | Z | Yön tuşu sol | Hikâyede ve Arena'da zamanlamalı kontra |
 | X | Sol çubuğa bas | Yere çakıl. Yüksekten dalarsan daha geniş alan etkilenir. |
-| V | RB | Karaktere özgü hareketi veya kalkanı kullan. |
+| V | RB | Karaktere özgü hareketi kullan. |
 | Q | LB | Basılı tutarak bakış yönündeki insanları 70 metreye kadar gör |
-| G | Yön tuşu aşağı | Araç, insan veya yakındaki rakibi tut / fırlat |
+| G | Yön tuşu aşağı | Kahramanın G yeteneğini kullan |
 | M | Yön tuşu sol | Antrenmanda başa dön |
 | R | Select / View | Antrenmanda bulunduğun yerde sıfırla |
 | M | Select / View | Şehir haritasını aç, konum seç veya haritayı kapat |
@@ -268,7 +274,7 @@ npm start
 
 **Dokunmatik ekranda** soldaki çubukla uç, boş alanda sürükleyerek bakış yönünü değiştir. Sağdaki düğmelerden **Özel** dahil tüm saldırılara erişebilirsin.
 
-**Enerji** yumruk, atış, röntgen, fırlatma, şok dalgası, özel güç ve süper hız kullandıkça azalır. Kısa süre güç kullanmadığında yeniden dolar. Enerjin tamamen tükenirse 15 birime ulaşana kadar güçlerini kullanamazsın.
+**Enerji** yumruk, atış, röntgen, fırlatma, alan yetenekleri, özel güç ve süper hız kullandıkça azalır. Kısa süre güç kullanmadığında yeniden dolar. Enerjin tamamen tükenirse 15 birime ulaşana kadar güçlerini kullanamazsın.
 
 ### Çarpışmalar
 
@@ -288,9 +294,9 @@ Her kahramanın boyuna ve omuz genişliğine göre bir çarpışma kapsülü var
 
 | Serbest yıkım | Uçuş alanı | İrtifa tavanı | Yeni yerlerden bazıları |
 |---|---:|---:|---|
-| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=169) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
-| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=169) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
-| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=169) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
+| [Hollywood](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=hollywood&v=171) | 8,4 km² | 700 m | Stüdyo Meydanı, Günbatımı Spor Parkı |
+| [İstanbul](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&v=171) | 14,3 km² | 820 m | Anadolu Meydanı, Koru Kortları |
+| [Manhattan](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=manhattan&v=171) | 12,7 km² | 950 m | Central Park’ın güney çayırı, West Side Heliport |
 
 ### Hollywood
 
@@ -327,7 +333,7 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Görüntü, ses ve performans
 
-**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=169).
+**Ayarlar → Şehir ışığı** ile Gerçekçi stilde altı dakikalık **Gün döngüsü**, **Gündüz**, **Gün batımı** veya **Gece** seçebilirsin. **Hava durumu** menüsünde **Değişken**, **Açık**, **Yağmurlu** ve **Fırtına** seçenekleri bulunur. Seçimin yeni oyunda uygulanır. Yeni oyuncular gün döngüsü ve değişken havayla başlar. Hikâyede Hollywood gün batımında, İstanbul fırtınalı bir gecede, Manhattan ise yağmurun dindiği sabah saatlerinde açılır. Sabit ışık ve hava tercihlerin önceliklidir. [İstanbul'da fırtınalı bir geceyi dene](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&isik=night&hava=storm&v=171).
 
 **Yüksek** kalitede, destekleyen masaüstü cihazlarda **Gerçekçi** stil sahneyi yüksek dinamik aralıkta işler. Güneş, enerji ve patlamalardan gelen parlak ışık komşu piksellere yayılır. Karakterin eklemlerinde, duvar diplerinde ve enkaz arasında derinlik verisinden yumuşak gölgeler hesaplanır. Bu özellikler için HDR ekran gerekmez. Ekran kartı desteği yoksa oyun standart görüntüyle devam eder.
 
@@ -346,7 +352,7 @@ Yüksekten Hudson ve East River kıyıları görünür. New York kıyıları [NY
 
 ## Binayı taşıyıcılarından yıkmak
 
-[İstanbul’da serbest oyuna gir](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&hero=solar&v=169). Sokağa in ve lazerle bir binanın zemin katındaki kolonları tek taraftan kes. Kalan kolonlarda toz ve çatırdama, yükün taşınamayacağına işaret eder. Katların ağırlık merkezi ve çarpma açısı, bloğun devrilme yönünü ve önce hangi katın parçalanacağını etkiler. Camı kırmakla kolonları kesmenin sonuçlarını karşılaştır.
+[İstanbul’da serbest oyuna gir](https://aliozzkkan.github.io/yikim-kahramani/?mod=serbest&harita=istanbul&hero=solar&v=171). Sokağa in ve lazerle bir binanın zemin katındaki kolonları tek taraftan kes. Kalan kolonlarda toz ve çatırdama, yükün taşınamayacağına işaret eder. Katların ağırlık merkezi ve çarpma açısı, bloğun devrilme yönünü ve önce hangi katın parçalanacağını etkiler. Camı kırmakla kolonları kesmenin sonuçlarını karşılaştır.
 
 ## Testler
 
@@ -357,6 +363,8 @@ node --test tests/*.test.mjs
 YIKIM_TUM_KAHRAMANLAR=1 node --test --test-name-pattern='tam maç' tests/sim.test.mjs
 node tools/denge.mjs --pairs
 ```
+
+`node tools/denge.mjs` yedi kahramanın 21 eşleşmesinde toplam 12.600 deneme yapar. Her çift 5, 19 ve 55 metre mesafede, aynı rastgele dizileri sırayla kullanır. Sürüm 171’de karakter başına ortalama kazanma oranı %47,0 ile %53,9 arasında değişti. Bu model sabit mesafe ve tahmini isabet oranları kullanır. Haritayı, oyuncu davranışını ve bağlantı gecikmesini hesaba katmaz.
 
 [Kahraman ve efekt testleri](tests/hero-production.test.mjs) her iki model ayrıntısını, iskelet hareketlerini, salvoları, patlama sınırlarını, arazi seçimini, ışık geçişlerini ve 45 ses örneğini denetler. [Gerçekçilik testleri](tests/realism.test.mjs) el ve ayak eklemlerini, kütle dağılımını, kolon yükünü ve dönmüş katlarda temas noktasını doğrular. [Performans raporu](docs/gercekcilik.md) aynı sahnede önceki sürümle karşılaştırma adımlarını içerir.
 

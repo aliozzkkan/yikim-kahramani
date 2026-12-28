@@ -167,3 +167,12 @@ test('Volta beş hedefi zincirler, altıncı hedef ve fazla füze reddedilir',()
   assert.equal(chain('volta',6),false);
   assert.equal(chain('pulse',4),false);
 });
+
+test('Büyü bağlantısı geçerli hedef, yön ve sınırlı iyileşme ister',()=>{
+  const link={k:'s',c:[1,1,2],f:[1,0,0],op:'link',target:'peer1',release:false};
+  const heal={k:'s',c:[2,3,4],op:'leech',target:'peer1',gain:1.1};
+  assert.ok(validEvent('act',[link,heal]));
+  for(const event of [{...link,target:''},{...link,f:[7,2,1]},{...link,release:3},{...heal,gain:-1},{...heal,gain:100}]){
+    assert.equal(validEvent('act',[event]),false);
+  }
+});

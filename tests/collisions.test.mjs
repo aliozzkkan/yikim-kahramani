@@ -16,8 +16,8 @@ if (isMainThread) {
       worker.once('exit', code => code ? reject(Error('Worker exit ' + code)) : resolve());
     }));
   }
-  scenario('gate','Eşik iki yönde de sağlam cephe önünde durur',{hero:'esik'});
-  scenario('shell','Hüküm parça topu giriş cephesini açar, çıkış cephesi korunur',{hero:'hukum'});
+  scenario('gate','Eşik geçidi yerinde açar, sağlam cepheyi bozmadan döner',{hero:'esik'});
+  scenario('shell','Hüküm kısa küresi giriş cephesini açar, çıkış cephesi korunur',{hero:'hukum'});
   scenario('runRoof','Vortex hareketli çatı temasından sıçrayabilir',{hero:'vortex'});
   scenario('wall', 'Normal uçuşta cephe sağlam kalır ve karakteri durdurur');
   scenario('slide', 'Çapraz uçuşta duvar boyunca kayılır');
@@ -32,9 +32,9 @@ if (isMainThread) {
   scenario('boost', '20 Hz hızlanmada örnekler arasında kalan cam duvar');
   scenario('column', '20 Hz hızlanmada iki konum arasındaki ince kolon');
   scenario('roof', '20 Hz düşey uçuşta sağlam döşeme geçilmez');
-  scenario('dash', 'Üçüncü hız seviyesinde iki cephe de açılır');
+  scenario('dash', 'Basılı V ile iki cephe de açılır');
   scenario('vortex', 'Vortex siklon dalışı iki cepheyi de deler', { hero: 'vortex' });
-  scenario('hook', 'Vega kancasına yakalanan karakter iki cepheyi de açar');
+  scenario('hook', 'Vega çemberi hedefi cepheden geçirmez');
   scenario('knock', 'Titan darbesiyle savrulma kolonları kırar ve ağa iletilir');
   scenario('remote', 'Uzaktaki hızlanma iki örnek arasındaki cepheyi deler');
   scenario('bot', 'Yavaş hareket eden bot sağlam camın içinden süzülmez', { mode: 'arena' });
@@ -64,7 +64,7 @@ if (isMainThread) {
   };
   const query = new URLSearchParams({ mod: mode, harita: map, hero, z: '2', dr: '0' });
   // Yalnızca bu yalıtılmış fizik deneyinde arşivdeki Vortex'i etkinleştir.
-  if(hero==='vortex')(await import('../roster.js?v=170')).heroById(hero).inactive=false;
+  if(hero==='vortex')(await import('../roster.js?v=171')).heroById(hero).inactive=false;
   await import('../sim.js?' + query);
   const send = data => self.onmessage({ data });
   // Yalnızca başlangıç koşullarını kurmak ve elemanları okumak için hata ayıklama
@@ -141,7 +141,9 @@ if (isMainThread) {
     intact(await element());
     if(id==='gate'){
       await tick({act:['dash']});
-      assert.ok(state.player.pos[0]<x-.2 && state.player.pos[0]>x-2);
+      assert.ok(Math.abs(state.player.pos[0]-x+5)<.01);
+      await run(16,{keys:forward});
+      assert.ok(state.player.pos[0]<x-.2&&state.player.pos[0]>x-4);
       assert.ok(state.player.returnT);
       intact(await element());
       await tick({act:['dash']});
@@ -344,15 +346,23 @@ if (isMainThread) {
     // Isınma sırasında Vortex yere iner. Hücuma tam sınanacak katın hizasından başla.
     if(id==='vortex')await place([x-4,y,pz],0);
     if (knock) await remote('titan', { k: 'p', c: state.player.pos, f: [1, 0, 0] });
-    else if (id === 'hook') await remote('vega', { k: 'b', h: 'vega', c: [otherX + 6, y, z], f: [-1, 0, 0], ends: [state.player.pos] });
-    else await tick({ act: id === 'dash' ? ['dash', 'dash', 'dash'] : ['dash'], hz: 20 });
-    await run(id === 'dash' ? 1 : 7, { hz: 20 });
-    assert.ok(state.player.pos[0] > otherX + 1, 'Karakter çıkış cephesine ulaşmadı');
-    assert.ok(events.some(e => e.k === (id === 'dash' ? 'd' : id==='vortex'?'v':'k')));
-    if (knock) assert.notEqual((await element('col', x, pz)).state, 'static');
-    else {
-      cut(await element());
-      cut(await element('panel', otherX));
+    else if(id==='hook'){
+      await remote('vega',{k:'b',h:'vega',c:[otherX+6,y,z],f:[-1,0,0],ends:[state.player.pos]});
+      await run(10,{hz:20});
+      assert.ok(state.player.hp<state.player.maxHp);
+      assert.ok(state.player.pos[0]<x);
+      intact(await element());intact(await element('panel',otherX));
+    }
+    else await tick({act:['dash'],keys:['KeyV'],hz:20});
+    if(id!=='hook'){
+      await run(8,{hz:20,keys:['KeyV']});
+      assert.ok(state.player.pos[0] > otherX + 1, 'Karakter çıkış cephesine ulaşmadı');
+      assert.ok(events.some(e => e.k === (id === 'dash' ? 'd' : id==='vortex'?'v':'k')));
+      if (knock) assert.notEqual((await element('col', x, pz)).state, 'static');
+      else {
+        cut(await element());
+        cut(await element('panel', otherX));
+      }
     }
   }
 }

@@ -1,8 +1,8 @@
 // Birim her kahraman için sabit. İstatistikler hiçbir savaş değerine girmez.
 const titles={
   solar:'Kesintisiz lazer',titan:'İsabetli iniş',vega:'Kanca zinciri',
-  volta:'Tek zincirde hedef',vortex:'İsabet anında hız',pulse:'Seri atış',
-  esik:'Tekillikle yakalanan',hukum:'Tek kalkanda emilen'
+  volta:'Fırtınada hedef',vortex:'İsabet anında hız',pulse:'Seri atış',
+  esik:'Kara delikle yakalanan',hukum:'Zırhla emilen'
 };
 export function title(id,value){
   const unit=id==='solar'?' sn':id==='vortex'?' m/sn':id==='hukum'?' hasar':'';

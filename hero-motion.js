@@ -2,7 +2,7 @@
 // collider'ların yüklenmesini veya sonraki world.step() çağrısını bekleme.
 import * as THREE from './vendor/three.module.min.js';
 import RAPIER from './vendor/rapier.es.js';
-import {heroDimensions, makeCapsule, setHeroCapsule} from './hero-hitbox.js?v=166';
+import {heroDimensions, makeCapsule, setHeroCapsule} from './hero-hitbox.js?v=171';
 
 // İleri hız sıfırı geçerken işaret değiştiren bir açı karakteri ters
 // çevirebilir. Yana ve geriye süzülüşü düşey eksene yakın tut.
@@ -55,8 +55,7 @@ export function heroSweep(grid,storyHeight) {
   const extents=vec();
   function configure(actor, capsule, collider, q) {
     setHeroCapsule(capsule,actor);
-    const dims=heroDimensions(actor.hero);
-    collider.halfHeight=dims.halfLength;
+    collider.halfHeight=capsule.a.distanceTo(capsule.b)*.5;
     collider.radius=capsule.radius;
     axis.subVectors(capsule.b,capsule.a).normalize();
     q.setFromUnitVectors(up,axis);

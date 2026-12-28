@@ -26,7 +26,7 @@ test('Kahramanların kayıtları ayrı tutulur, yenilgi bölüm açmaz ve ödül
 
 test('Ustalık yıldızları yalnız zaferde kazanılır ve tekrar oynayınca kaybolmaz',()=>{
   let p=readProgress({},'vega');
-  const runs=[{maxChain:3},{counters:1},{health:.5}];
+  const runs=[{time:180},{counters:1},{health:.5}];
   for(const [i,goal] of runs.entries()){
     const lost=reward(p,chapters[i],{...goal,won:false});
     assert.equal(lost.badges,p.badges);

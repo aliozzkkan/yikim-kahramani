@@ -1,4 +1,4 @@
-import {pressureRange} from './combat.js?v=167';
+import {pressureRange} from './combat.js?v=171';
 import * as T from './vendor/three.module.min.js';
 // Temas noktası ile yumruk arasındaki havayı göster. Tek tampon, derinlik
 // testi açık. Nişangâhın ortasını kapatmadan koni boyunca kırılan halkalar.

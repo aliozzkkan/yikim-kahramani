@@ -1,15 +1,16 @@
 // Yüzeyleri ve donanımı yerel eklem koordinatlarında (mm) tarif ediyoruz.
 // Aynı model, iskeleti dışında bütün oyuncular için aynı GPU tamponunu kullanır.
 import * as THREE from './vendor/three.module.min.js';
-import {contactTime} from './combat.js?v=167';
-import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=167';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=167';
-import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=167';
+import {contactTime} from './combat.js?v=171';
+import {titanScale} from './titan-kit.js?v=171';
+import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=171';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=171';
+import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=171';
 import {createDynamics} from './heroes/dynamics.js?v=169';
 import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=169';
 import {styles} from './heroes/index.js?v=166';
-import {makeMotion} from './heroes/motion.js?v=166';
-import { heroById, HEROES } from './roster.js?v=166';
+import {makeMotion} from './heroes/motion.js?v=171';
+import { heroById, HEROES } from './roster.js?v=171';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -890,6 +891,13 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const {id,root,torso,head,arms,elbows,hands,legs,knees}=h;
   const dynamics=h.dynamics??=createDynamics(h);
   dynamics.restore();
+  if(id==='titan')root.scale.setScalar(1.17*titanScale(state.rageT));
+  if(id==='vega'&&!!state.hidden!==!!h.cloaked){
+    h.cloaked=!!state.hidden;
+    const mat=h.mesh.material;
+    mat.transparent=h.cloaked;mat.opacity=h.cloaked?.18:1;mat.depthWrite=!h.cloaked;
+    mat.needsUpdate=true;
+  }
   h.drop=state.soleDrop||1;
   h.grounded=!!(state.ground||state.planted);
   const heavy=id==='titan', quick=id==='vega', tech=id==='pulse', fin=id==='vortex', royal=id==='volta';
@@ -910,7 +918,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   h.lastPunch=punch;
   const hit=clamp(state.hit||0), launched=state.knock>0, stun=clamp((state.stun||0)*4);
   const cast=clamp(state.cast??((state.powerT||0)*3));
-  const release=clamp(((state.slamCd||0)-.81)*3);
+  const release=clamp((state.seismic||0)*3);
   const dive=state.pound?1:0;
   const phase=1-clamp(punch);
   const contact=contactTime(id,false)*5;
@@ -1075,6 +1083,10 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   fx.glow.value=(h.solarPose?.light||0)*2.4+1.6*shot+.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
   em.setHex(h.beamColor).multiplyScalar(cast*.086+brace*.17+block*.26+riposte*.44);
+  if(state.rageT||state.flight||state.domain){
+    fx.glow.value+=1.4+.35*Math.sin(t*8);
+    if(state.rageT)em.r+=.08;else em.g+=.054;
+  }
   if(tech&&state.powerT>0){
     const strong=state.powerT>2.55;
     em.g+=strong?.21:.034;em.b+=strong?.18:.026;

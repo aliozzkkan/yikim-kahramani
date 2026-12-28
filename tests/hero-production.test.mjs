@@ -37,7 +37,7 @@ for(const {id,name} of HEROES)test(name+' · tam ve sade iskelet, iniş, vuruş,
     pose(0,{kick:.22});
     assert.ok(h.motion.kick>0&&h.motion.kick<.9,'Temastan sonra diz geri çekilir');
     assert.ok(Object.values(h.motion.channels).some(x=>x.some(n=>n!==0)));
-    const power=pose(0,{powerT:id==='pulse'?2.84:.39});
+    const power=pose(0,{powerT:.39});
     assert.notDeepEqual(power,flight);
     assert.ok(h.motion.cast>.95);
     const v=beamOrigin(h,1,new THREE.Vector3());

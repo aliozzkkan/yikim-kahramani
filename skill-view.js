@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {instancedSkill,singularities,powerSurfaces} from './skill-models.js?v=166';
-import {heroById,skillRules} from './roster.js?v=166';
+import {instancedSkill,singularities,powerSurfaces} from './skill-models.js?v=171';
+import {heroById,skillRules} from './roster.js?v=171';
 import {heroLight} from './heroes/light.js?v=166';
 
 // Geçit, çekim alanı, kalkan ve mermi izleri aynı ışık tamponunu paylaşır.
@@ -30,7 +30,7 @@ export function skillView(scene,low){
     for(let i=0;i<4;i++)trim.arc(0,0,0,r*1.17,i*Math.PI/2-k*age*2,1.29,.03,.84);
   }
   function shield(p,t,ratio){
-    const b=light.world(mat.makeRotationY(t*.8).setPosition(p.x,p.y,p.z),0xffac33);
+    const b=light.world(mat.makeRotationY(t*.8).setPosition(p.x,p.y,p.z),0x52efc7);
     for(let i=0;i<6;i++){
       const a=tau*i/6,x=1.13*Math.cos(a),z=1.13*Math.sin(a);
       const u=1.13*Math.cos(a+tau/6),v=1.13*Math.sin(a+tau/6);
@@ -51,14 +51,116 @@ export function skillView(scene,low){
     b.flare(x*u,y*u,z*u,.21,.92);
     b.flare(x,y,z,.48,.96);
   }
+  // Merkezler ve yarıçaplar simülasyondan gelir. Düşük ayarda telegraph ve
+  // hedef sınırını koru, yalnızca ikincil motiflerin yoğunluğunu düşür.
+  function zoneView([kind,x,y,z,age,r,dx,dy,dz],t){
+    if(kind==='portal'){portal(x,y,z,.16*Math.sin(t),1.55,t,false);return;}
+    const color={star:0xffb234,dome:0x53ffae,magnet:0x995aff,storm:0xc1aaff,orbit:0x47ffeb,
+      wire:0x47caff,blades:0x78eeff,void:0x4ef7cd,gravity:0x42ffc3}[kind];
+    const b=light.world(mat.makeTranslation(x,y,z),color);
+    if(kind==='star'){
+      const k=Math.min(1,age*.5),radius=.2+k*1.6;
+      b.flare(0,.38,0,radius,.45);
+      if(age<2){
+        for(let j=0;j<3;j++)b.arc(0,.5,0,radius+j*.5,t+j*2,4,.11,k,'xz');
+      }else{
+        const n=low?3:6;
+        for(let i=0;i<n;i++){
+          const a=i*tau/n+t*3,c=Math.cos(a),s=Math.sin(a);
+          b.line(dx*1.2,.35+dy*1.2,dz*1.2,dx*300+c*2,dy*300+s*2,dz*300,.65,.45);
+        }
+        b.line(dx*1.6,.35+dy*1.6,dz*1.6,dx*300,dy*300,dz*300,2.8,.76);
+        b.line(dx*1.6,.35+dy*1.6,dz*1.6,dx*300,dy*300,dz*300,5,.21);
+      }
+      return;
+    }
+    if(kind==='dome'){
+      const scale=r*Math.min(1,age*5,(8-age)*4);
+      surfaces.dome(coreMatrix.makeScale(scale,scale,scale).setPosition(x,y,z));
+      b.arc(0,-.7,0,scale,t,tau,.38,.95,'xz');
+      for(let j=0;j<8;j++)b.arc(0,1,0,scale*.995,j*tau/8+t*.27,.57,.24,.48,'xz');
+      return;
+    }
+    if(kind==='storm'){
+      b.arc(0,12,0,9,t*1.5,5.8,.52,.24,'xz');
+      b.arc(0,13,0,14,-t,4,.56,.15,'xz');
+      return;
+    }
+    if(kind==='void'){
+      const size=3.1*Math.min(1,age*2,6-age);
+      if(core.count<core.instanceMatrix.count)core.setMatrixAt(core.count++,coreMatrix.makeScale(size,size,size).setPosition(x,y+1.3,z));
+      for(let j=0;j<(low?4:8);j++){
+        const k=(age*.83+j*.173)%1;
+        b.arc(0,1.3+Math.sin(j)*k,0,2+(r-2)*(1-k)**2,t*5+j*3,2.1,.15,.71*k,'xz');
+      }
+    }
+    if(kind==='orbit'){
+      b.line(0,0,0,0,130,0,age<2?.19:.08,.59);
+      b.arc(0,-.7,0,age<2?r*(1-age*.5):3,t,tau,.31,.93,'xz');
+      for(let j=0;j<4;j++){
+        const x=Math.cos(j*tau/4),z=Math.sin(j*tau/4);
+        b.line(x*r,-.7,z*r,x*(r-4),-.7,z*(r-4),.22,.88);
+      }
+    }
+    b.arc(0,-.72,0,r,t,tau,.17,.52,'xz');
+    if(kind==='wire'){
+      for(let j=0;j<12;j++){
+        const a=j*tau/12;
+        b.line(r*Math.cos(a),-1,r*Math.sin(a),r*Math.cos(a+.35),4,r*Math.sin(a+.35),.08,.64);
+      }
+      b.arc(0,4,0,r,-t,tau,.09,.76,'xz');
+    }else if(kind==='blades'||kind==='magnet'||kind==='gravity'){
+      for(let j=0;j<(low?4:7);j++){
+        const blade=kind==='blades',u=t*(blade?11:3)+j*2;
+        const h=blade?.76*Math.sin(u):((j*.58+t*2)%4)-.6;
+        const width=r*(.72+.2*Math.sin(j+t));
+        b.arc(0,h,0,width,u,1.8,blade?.17:.095,.79,'xz');
+        b.line(width*Math.cos(u),h,width*Math.sin(u),r*Math.cos(u-.31),h+.21,r*Math.sin(u-.31),.12,.79);
+      }
+    }
+  }
   function flash(f,age,t){
     const kind=f[0],storm=kind==='storm',tracer=kind==='tracer';
-    const life=storm?.74:kind==='arc'?f[7]:tracer?.085:kind==='shards'?.32:.6;
+    const life=kind==='scar'?9:kind==='gust'?.28:storm?.74:kind==='arc'?f[7]:tracer?.085:kind==='shards'?.32:.6;
     if(age>life)return false;
     const k=age/life,fade=1-k*k;
     const b=light.world(mat.makeTranslation(f[1],f[2],f[3]),storm||kind==='arc'?0xb08aff:
-      tracer?0x56ffce:kind==='blades'?0x66dfff:kind==='nova'?f[5]||0x56ffce:0xff8029);
-    if(kind==='shieldEnd'){
+      tracer||kind==='skyfall'?0x56ffce:kind==='spikes'?0x70ffba:kind==='gust'||kind==='blades'?0x66dfff:kind==='nova'?f[5]||0x56ffce:0xff8029);
+    if(kind==='skyfall'){
+      const h=110*Math.max(0,1-k*7);
+      b.line(0,h,0,0,124,0,2.6*fade,.48*fade);b.line(0,h,0,0,121,0,.72,fade);
+      b.flare(0,h,0,5,fade);
+    }else if(kind==='spikes'){
+      for(let i=0;i<16;i++){
+        const a=i*tau/16,r=f[4]*(i%2?.88:.56);
+        const h=(3+2*Math.sin(i*19))*Math.sin(Math.PI*k)**.52;
+        const dx=Math.cos(a)*r,dz=Math.sin(a)*r;
+        surfaces.spike(coreMatrix.makeScale(1,h,1).setPosition(f[1]+dx,f[2]+h*.5,f[3]+dz));
+        b.line(dx,0,dz,dx,h,dz,.34,.9*fade);
+      }
+    }else if(kind==='scar'){
+      const r=f[4],n=low?6:11;
+      for(let i=0;i<n;i++){
+        const a=tau*i/n,x=r*Math.cos(a),z=r*Math.sin(a);
+        b.line(x*.37,.043,z*.37,x,.04,z,.09,fade*.31);
+        const w=r*(.18+.066*Math.sin(i*23))*Math.min(1,fade*3);
+        basalt.put(coreMatrix.makeRotationY(i*.88).scale(dir.set(w,w*.42,w*.66)).setPosition(f[1]+x,f[2]+.015,f[3]+z));
+      }
+    }else if(kind==='rift'){
+      const scale=Math.sin(Math.PI*k)**.7;
+      for(let i=-1;i<=1;i++){
+        const dx=f[5]*i*1.4,dz=-f[4]*i*1.4;
+        const h=scale*(1.9-.75*Math.abs(i));
+        basalt.put(coreMatrix.makeRotationX(i*.42).scale(dir.set(.78,h,.71)).setPosition(f[1]+dx,f[2]+.15,f[3]+dz));
+        b.line(dx,-.3,dz,dx,h,dz,.34,fade*.64);
+      }
+    }else if(kind==='gust'){
+      const d=1+31*k;
+      for(let j=0;j<6;j++){
+        const a=tau*j/6+t*3,u=d*.28*Math.cos(a),v=d*.28*Math.sin(a);
+        b.line(d*f[4]+u,d*f[5]+v,d*f[6],(d-3)*f[4]+u*.7,(d-3)*f[5]+v*.7,(d-3)*f[6],.27,.4*fade);
+      }
+    }else if(kind==='shieldEnd'){
       if(f[4]){
         for(let j=0;j<14;j++){
           const a=tau*j/14,r=1+2*k;
@@ -129,14 +231,23 @@ export function skillView(scene,low){
     const p=state.player;
     if(cam)muzzle.set(.115,-.076,-.46).applyQuaternion(cam.quaternion).add(cam.position);
     else muzzle.copy(player).y+=.27;
-    if(p.anchor&&p.exit){
-      const [x,y,z]=p.anchor,[u,v,w]=p.exit;
-      const yaw=Math.atan2(u-x,w-z),r=1.29*Math.min(1,p.returnT*4);
-      portal(x,y,z,yaw,r,t,false);
-      portal(u,v,w,yaw,r,t,true);
+    for(const zone of state.zones||[])zoneView(zone,t);
+    if(p.zip)cable(muzzle,p.zip,t);
+    if(p.link){
+      const b=light.world(mat.makeTranslation(muzzle.x,muzzle.y,muzzle.z),heroById(p.hero).color);
+      const x=p.link[0]-muzzle.x,y=p.link[1]-muzzle.y,z=p.link[2]-muzzle.z;
+      b.line(0,0,0,x,y,z,.14,.77);
+      for(let i=0;i<6;i++){
+        const k=(t*1.54+i/6)%1;
+        b.flare(x*k,y*k,z*k,.31,.84);
+      }
     }
     if(p.hook)cable(muzzle,p.hook,t);
-    if(p.ward)shield(player,t,p.ward/skillRules.hukum.shield);
+    if(p.ward){
+      const b=light.world(mat.makeRotationY(p.yaw||0).setPosition(player.x,player.y,player.z),0x67ffda);
+      b.arc(0,.1,-1.32,1.17,t,tau*p.ward/100,.056,.95);
+      b.flare(0,.1,-1.32,1.7,.21);
+    }
     if(cam&&p.shotT>.21&&(p.hero==='volta'||p.hero==='pulse')){
       const b=light.world(mat.makeTranslation(muzzle.x,muzzle.y,muzzle.z),heroById(p.hero).color);
       b.flare(0,0,0,p.hero==='pulse'?.13:.085,.55*(p.shotT-.21)/.09);
@@ -145,13 +256,31 @@ export function skillView(scene,low){
       const a=i<0?p:state.bots[i];
       const loc=a===p?player:bots.get(a.id)?.h.group.position;
       if(!loc)continue;
+      if(a.hero==='esik')shield(loc,t,1);
+      if(a.flight||a.rageT||a.ram||a.hero==='volta'&&a.ult){
+        const b=light.world(mat.makeTranslation(loc.x,loc.y,loc.z),heroById(a.hero).color);
+        const r=a.rageT?1.55:.86;
+        for(let j=0;j<4;j++){
+          const u=t*3+j*tau/4;
+          b.arc(0,-.84+.09*Math.cos(u),0,r,u,1.11,.058,.76,'xz');
+          if(a.flight)b.line(.38*Math.cos(u),-.79,.38*Math.sin(u),.2*Math.cos(u),-1.5-.45*Math.cos(u),.2*Math.sin(u),.084,.59);
+        }
+      }
+      if(a.rock){
+        const r=.25+a.rock*.72;
+        const x=loc.x-Math.sin(a.yaw||0),z=loc.z-Math.cos(a.yaw||0),y=loc.y+(a.hero==='titan'?1.45:.5);
+        const b=light.world(mat.makeTranslation(x,y,z),heroById(a.hero).color);
+        if(a.hero==='titan')basalt.put(coreMatrix.makeRotationX(t).scale(dir.set(r,r,r)).setPosition(x,y,z));
+        else b.flare(0,0,0,r*1.17,.84);
+        b.arc(0,0,0,r,t*4,5,.06,.73,'xz');
+      }
       if(a.hero==='pulse'&&a.powerT>0){
         const b=light.world(mat.makeTranslation(loc.x,loc.y,loc.z),0x55ffda);
         const strong=a.powerT>2.55;
         for(let k=0;k<3;k++)b.arc(0,k*.34-.34,0,.72,k*2-t*4,strong?5.45:2.7,strong?.056:.026,strong?.91:.47,'xz');
       }
       if(a.hook&&a!==p)cable(loc,a.hook,t);
-      if(a.ward&&a!==p)shield(loc,t,a.ward/skillRules.hukum.shield);
+      if(a.ward&&a!==p)shield(loc,t,a.ward/100);
       if(a.burst&&(a.hero==='vega'||a.hero==='vortex')){
         const b=light.world(mat.makeTranslation(loc.x,loc.y,loc.z),heroById(a.hero).color);
         const [x,y,z]=a.vel;
@@ -170,13 +299,9 @@ export function skillView(scene,low){
         const yaw=Math.atan2(f[4]-f[1],f[6]-f[3]),r=1.22*Math.sin(Math.PI*e.age/.76)**.39;
         portal(f[1],f[2],f[3],yaw,r,e.age,false);
         portal(f[4],f[5],f[6],yaw,r,e.age,true);
-      }else if(f[0]!=='ward'){
+      }else{
         if(!flash(f,Math.min(e.age,e.first?.023:Infinity),t))events.splice(i,1);
         e.first=false;
-      }else{
-        if(e.age>skillRules.hukum.guardTime){events.splice(i,1);continue;}
-        const r=remotes.get(f[1]);
-        if(r)shield(r.hero.group.position,t,1);
       }
     }
     for(const [hero,x,y,z,age,index] of state.fields){
@@ -207,42 +332,19 @@ export function skillView(scene,low){
             u=px;v=pz;
           }
         }
-      }else if(hero==='esik'){
-        const size=2.8+1.35*Math.sin(k*Math.PI);
-        core.setMatrixAt(core.count++,coreMatrix.makeScale(size,size,size).setPosition(x,y+.82,z));
-        for(let j=0;j<5;j++){
-          let a=t*6+j*tau/5,u=r*Math.cos(a),v=r*Math.sin(a);
-          for(let n=1;n<=16;n++){
-            const s=n/16,px=r*(1-s)*Math.cos(a+s*3),pz=r*(1-s)*Math.sin(a+s*3);
-            b.line(u,s*2-.8,v,px,s*2-.675,pz,.074,.64);
-            u=px;v=pz;
-          }
-        }
-      }else{
-        for(let j=0;j<8;j++){
-          const a=j*Math.PI/4+age;
-          const w=a+Math.PI/4;
-          const dx=r*Math.cos(a),dz=r*Math.sin(a);
-          const height=7+5*Math.exp(-8*(age%rule.period))+1.1*Math.cos(age*15+j*.7);
-          surfaces.spike(coreMatrix.makeScale(1,height,1).setPosition(x+dx,y+height*.5-.7,z+dz));
-          b.line(dx,-.7,dz,dx,height,dz,.72,.94);
-          b.flare(dx,height-.7,dz,.97,.88);
-          b.line(dx,7,dz,r*Math.cos(w),7,r*Math.sin(w),.22,.86);
-          b.line(r*Math.cos(a),-.66,r*Math.sin(a),0,-.66,0,.041,.67);
-        }
-        b.line(0,0,0,0,90,0,.07+Math.pow((age%rule.period)/rule.period,3)*.34,.64);
       }
     }
-    for(const [n,id,x,y,z,vx,vy,vz,ox,oy,oz,local] of state.shots){
+    for(const [n,id,x,y,z,vx,vy,vz,ox,oy,oz,local,radius,missile] of state.shots){
       if(id==='vega')cable(local?muzzle:endpoint.set(ox,oy,oz),[x,y,z],t);
-      const h=heroById(id),r=h.weapon.radius*(id==='titan'?1:.68);
+      const h=heroById(id),r=(radius??h.weapon.radius)*(id==='titan'||id==='esik'?1:.68);
       const u=t*7+n;
       q.setFromUnitVectors(zAxis,dir.set(vx,vy,vz).normalize());
       const b=light.world(mat.makeRotationFromQuaternion(q).setPosition(x,y,z),h.color);
       b.line(0,0,0,0,0,-Math.min(6,h.weapon.speed*.045),.085,.58);
       if(id!=='titan')b.flare(0,0,.1,r*1.43,.81);
       if(id==='pulse'){
-        b.line(0,0,.5,0,0,-8,.082,.96);
+        b.line(0,0,.5,0,0,-8,missile?.32:.082,.96);
+        if(missile)b.flare(0,0,-.68,.72,.98);
         continue;
       }
       if(id==='vega')b.line(0,0,.55,0,0,-1.24,.062,1);
@@ -259,7 +361,7 @@ export function skillView(scene,low){
         mat.makeRotationX(u).scale(dir.set(r,r*.92,r*.88)).setPosition(x,y,z);
         if(id==='titan'&&basalt.put(mat))continue;
         solid.setMatrixAt(solid.count,mat);
-        solid.setColorAt(solid.count++,hue.setHex(id==='titan'?0x765141:0xff7825));
+        solid.setColorAt(solid.count++,hue.setHex(id==='titan'?0x765141:0x095939));
       }else{
         b.flare(0,0,0,r,.98);
         for(let j=0;j<3;j++){
@@ -279,7 +381,7 @@ export function skillView(scene,low){
     if(core.visible)core.instanceMatrix.needsUpdate=true;
     light.finish();
   }
-  const accepted=new Set(['shieldEnd','gate','ward','arc','storm','fault','nova','blades','tracer','shards']);
+  const accepted=new Set(['gust','skyfall','scar','rift','spikes','shieldEnd','gate','arc','storm','fault','nova','blades','tracer','shards']);
   return {step,basalt,clear(){events.length=0;},add(fx){
     if(!accepted.has(fx[0]))return false;
     if(events.length<48)events.push({fx,age:-(fx[0]==='storm'?fx[4]||0:fx[0]==='arc'?fx[9]||0:0),first:true});

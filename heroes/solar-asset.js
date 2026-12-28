@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {kickPhase} from '../combat.js?v=167';
+import {kickPhase} from '../combat.js?v=171';
 import {rigAsset} from './rig-asset.js?v=166';
 
 const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=167',
@@ -45,7 +45,7 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   p.flight+=(drive-p.flight)*blend;
   p.accel=Math.max(0,p.accel-dt);
   p.brake=Math.max(0,p.brake-dt);
-  const held=state.held||state.caught||state.grip||state.parry||state.pound||state.slamCd>.81;
+  const held=state.held||state.caught||state.grip||state.parry||state.pound||state.seismic>0;
   p.weight=held?0:(1-limp)*(ground&&speed>1&&phase===1&&!firing&&!state.powerT?.33:.96);
   if(phase<p.lastPhase-.12&&!held)p.combo=(p.combo+1)%2;
   p.lastPhase=phase;

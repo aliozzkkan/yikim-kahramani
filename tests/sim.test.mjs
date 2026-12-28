@@ -6,18 +6,22 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import { zones, contains } from '../flight-zone.js';
-import { HEROES, playableHeroes, skillRules } from '../roster.js?v=170';
+import { HEROES, playableHeroes, skillRules } from '../roster.js?v=171';
 import { bridgeApproaches } from '../terrain.js';
 
 if (isMainThread) {
   function scenario(name, mode, options = {}) {
-    test(name, { timeout: 60000 }, () => new Promise((resolve, reject) => {
+    test(name, { timeout: options.fullMatch ? 180000 : 60000 }, () => new Promise((resolve, reject) => {
       const worker = new Worker(new URL(import.meta.url), { workerData: { mode, ...options } });
       worker.once('error', reject);
       worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
     }));
   }
   scenario('Pasif kahraman · eski oyuncu ve düello bağlantısı','arena',{oldLink:true});
+  for(const h of playableHeroes.filter(h=>h.id!=='titan'))
+    scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
+  scenario('Titan · F yükü, hücum, yarık, öfke, sıçrama ve meteor','antrenman',{hero:'titan',titanKit:true});
+  scenario('Titan · rakibi sürükle, bırak, yakala ve havaya kaldır','arena',{hero:'titan',ram:true});
   for(const h of HEROES)scenario('Antrenman · sabit hedefler ve hasar · '+h.name,'antrenman',{hero:h.id});
   for(const reverse of [false,true])
     scenario('Şehirde iki eşzamanlı çöküş · '+(reverse?'B → A':'A → B'),'serbest',{dual:true,reverse,hero:'titan'});
@@ -42,7 +46,7 @@ if (isMainThread) {
   for(const [hero,rival] of [['esik','hukum'],['hukum','esik']])scenario('Tek düello · '+hero+' / '+rival,'arena',{hero,rival});
   for(const h of HEROES)scenario(h.name+' · gerçek atış ve taktik yetenek','arena',{kit:true,hero:h.id});
   scenario('Hedef kilidiyle yaklaşma, hız kesme ve lazer', 'arena', {lock:true});
-  scenario('Havada seri vuruş ve bitirici tekme','arena',{combo:true});
+  scenario('J tekrarı tekmeye dönüşmez, K ayrı çalışır','arena',{combo:true});
   scenario('Havada tutma ve aşağı fırlatma','arena',{grip:true});
   for (const h of HEROES) scenario(h.name + ' özel gücü ve bekleme süresi', 'arena', { hero: h.id });
   for (const timing of ['front','behind','early']) {
@@ -53,7 +57,7 @@ if (isMainThread) {
   scenario('Üç dalga, altı rakip ve zafer', 'arena', { win: true });
   scenario('Düşmanlar, duraklatma ve yenilgi', 'arena', { defeat: true });
   scenario('Çok oyunculu yumruk, yıkım, nakavt ve yeniden doğma', 'cok');
-  scenario('Gecikmiş isabet, zırh, kanca ve sersemleme', 'cok', { hero: 'pulse' });
+  scenario('Gecikmiş isabet, arkadan darbe, tel çember ve uçuş engeli', 'cok', { hero: 'pulse' });
   scenario('İstanbul görev başlangıcı', 'gorev', { map: 'istanbul' });
   scenario('Manhattan yarış başlangıcı', 'yaris', { map: 'manhattan' });
   for (const [map, label, angle] of [['istanbul', 'İstanbul', 210], ['manhattan', 'Manhattan', 300]]) {
@@ -130,6 +134,195 @@ if (isMainThread) {
     assert.equal(state.player.hero,'solar');
     assert.equal(state.game.waves,3);
     assert.ok(state.bots.every(b=>b.hero!=='vortex'));
+  }else if(workerData.signature){
+    const frames=async(n,opts={})=>{for(let i=0;i<n;i++)await step(opts);};
+    const focus=state.bots[0].id;
+    const home=()=>step({},['home']);
+    const probeSim=src=>send({t:'eval',src});
+    if(hero==='hukum'){
+      await step({heat:true,focus});
+      await frames(70,{heat:true,focus});
+      assert.equal(state.player.rock,1);
+      assert.equal(state.training.total,0);
+      await step({focus});await frames(5);
+      assert.ok(state.training.skills.F>=61);
+      await home();
+      await probeSim('S.player.hp=120;S.player.recovery=15;');
+      await step({keys:['KeyG']},['grab']);
+      await frames(59,{keys:['KeyG']});
+      assert.ok(Math.abs(state.training.skills.G-22)<.01);
+      assert.ok(Math.abs(state.player.hp-131)<.02);
+      await step();
+      assert.ok(!state.player.link&&state.player.gCd>8);
+      await home();
+      await step({},['slam']);
+      assert.ok(state.training.skills.E>=36);
+      await home();
+      await step({},['power']);
+      await frames(410);
+      assert.ok(state.player.domain&&state.player.flight&&state.energy.v===100);
+      await frames(76);
+      assert.ok(!state.player.domain&&state.energy.v<100);
+    }else if(hero==='vega'){
+      await frames(270);
+      assert.ok(!state.player.hidden);
+      await frames(32);
+      assert.ok(state.player.hidden);
+      await frames(8,{keys:['KeyD']});
+      assert.ok(state.player.hidden);
+      await step({},['slam']);
+      assert.ok(!state.player.hidden&&state.training.skills.E>0);
+      await home();
+      for(let i=0;i<3;i++){
+        await step({},['dash']);await frames(14);
+        assert.equal(state.player.charges,2-i);
+      }
+      assert.ok(Math.abs(state.player.pos[2]+20)<.01);
+      await step({},['dash']);assert.equal(state.player.burst,0);
+      await frames(140);assert.equal(state.player.charges,1);
+    }else if(hero==='esik'){
+      await step({},['dash']);
+      await probeSim('S.player.pos.z=35;S.bots[0].pos.z=25;');
+      await frames(30);
+      assert.ok(state.training.skills.V>0);
+      await step({},['dash']);assert.ok(Math.abs(state.player.pos[2]-25)<.45);
+      await step({focus},['slam']);await frames(12);
+      assert.equal(state.zones[0][0],'gravity');
+      await step({focus},['slam']);
+      assert.equal(state.zones.length,0);assert.ok(state.training.skills.E>0);
+    }else if(hero==='pulse'){
+      await step({keys:['KeyE'],focus},['slam']);
+      assert.ok(state.player.marks.length>0&&!state.shots.length);
+      await step({focus});
+      await probeSim('return S.shots.length;');assert.equal(probe,12);
+      await frames(105,{focus});
+      assert.ok(state.training.skills.E>0&&state.training.targets[focus]<=63);
+      await frames(120,{focus,heat:true});
+      assert.ok(state.player.shotCd>1);
+      await step({keys:['KeyG']},['grab']);
+      assert.equal(state.player.ward,100);
+      await step();assert.ok(!state.player.ward&&state.player.gCd>=7.9);
+    }else if(hero==='solar'){
+      await step({keys:['KeyE']},['slam']);await frames(30,{keys:['KeyE']});
+      const e=state.training.skills.E;assert.ok(e>9);
+      await frames(15);assert.equal(state.training.skills.E,e);
+      await home();
+      await step({focus},['power']);
+      await frames(110,{focus});assert.equal(state.training.total,0);
+      await frames(15,{focus});assert.ok(state.training.skills.B>0);
+    }else if(hero==='volta'){
+      await step({focus,heat:true});
+      assert.ok(Object.keys(state.training.targets).length>=3);
+      await step({},['slam']);
+      assert.ok(state.zones.some(z=>z[0]==='magnet'&&z[5]===15));
+      await frames(243);assert.ok(!state.zones.length&&state.training.skills.E>0);
+      await home();
+      await step({},['dash']);
+      assert.ok(Math.abs(state.player.pos[2]+15)<.01);
+      await probeSim('S.player.pos.y=72;');
+      await step({},['pound']);assert.ok(state.player.vel[1]<=-449);
+    }
+  }else if(workerData.titanKit){
+    const frames=async(n,opts={})=>{for(let j=0;j<n;j++)await step(opts);};
+    const home=()=>step({},['home']);
+    const start=state.player.pos;
+    const hit=async()=>{
+      await step({},['punch']);await frames(7);
+      return state.training.total;
+    };
+    const base=await hit();
+    await home();
+    await step({},['power']);
+    assert.ok(state.player.rageT>7.96&&state.player.powerCd>29.96);
+    assert.equal(await hit(),2*base);
+    await frames(29);
+    assert.ok(state.player.rageT>7&&state.player.powerT===0);
+    await frames(445);
+    assert.equal(state.player.rageT,0);
+    assert.ok(state.player.powerCd>21&&state.player.powerCd<22.1);
+    await step({},['power']);
+    assert.equal(state.player.rageT,0);
+    await home();
+    const stone=async(n,ult)=>{
+      if(ult)await step({},['power']);
+      await frames(n,{heat:true,focus:state.bots[0].id});
+      assert.ok(state.player.rock>0&&!state.shots.length);
+      await step({focus:state.bots[0].id});
+      for(let i=0;i<12&&state.shots.length;i++)await step();
+      assert.ok(state.training.skills.F>0&&!state.player.rock);
+      const damage=500-state.bots[0].hp;
+      await home();
+      return damage;
+    };
+    const quick=await stone(1),full=await stone(75);
+    assert.ok(full>quick*1.5);
+    assert.ok(Math.abs(await stone(75,true)-2*full)<1e-5);
+    await step({},['slam']);
+    assert.equal(state.training.total,0);
+    await frames(12);
+    assert.equal(state.training.skills.E,32);
+    await frames(35);
+    assert.equal(state.training.skills.E,32);
+    await home();
+    await step({},['power','slam']);
+    await frames(10);
+    assert.equal(state.training.skills.E,64);
+    await home();
+    await step({},['dash']);
+    await frames(28);
+    assert.ok(state.player.ram&&state.player.pos[2]<start[2]-40&&state.energy.v<85);
+    assert.equal(state.training.skills.V,25);
+    await step({},['dash']);
+    assert.ok(!state.player.ram);
+    const pos=state.player.pos;
+    await frames(4);
+    assert.deepEqual(state.player.pos,pos);
+    await step({},['dash']);
+    await frames(300);
+    assert.ok(!state.player.ram&&state.player.pos[2]>=-80);
+    await home();
+    const jump=async n=>{
+      await frames(n,{keys:['Space']});
+      await step();
+      const speed=state.player.vel[1],scar=state.fx.some(f=>f[0]==='scar');
+      await frames(12);
+      assert.ok(state.player.pos[1]>2);
+      await step({},['pound']);
+      let crater=false;
+      for(let i=0;i<35;i++){
+        await step();if(state.fx.some(f=>f[0]==='scar'))crater=true;
+      }
+      assert.ok(crater&&state.training.skills.X);
+      await home();
+      return {speed,scar};
+    };
+    const small=await jump(2),mid=await jump(32),big=await jump(62);
+    assert.ok(small.speed<mid.speed&&mid.speed<big.speed&&big.scar&&!small.scar);
+    await frames(80,{keys:['Space']});
+    assert.ok(state.player.pos[1]>8&&!state.player.leap);
+    await home();
+    assert.ok(!state.player.rageT&&!state.player.rock&&!state.player.ram&&!state.player.leap);
+  }else if(workerData.ram){
+    const reset=()=>send({t:'eval',src:`
+      const p=S.player;p.vel.setScalar(0);p.pos.set(0,1,0);S.energy.v=100;
+      const b=S.bots[0];b.pos.set(4,1,0);b.vel.setScalar(0);
+      b.wait=99;b.hp=b.maxHp=500;b.knock=b.guard=b.stun=b.invuln=0;
+    `});
+    const opts={yaw:-Math.PI/2,pitch:0};
+    await reset();await step(opts,['dash']);
+    for(let i=0;i<13;i++)await step(opts);
+    assert.ok(state.bots[0].pos[0]>20&&state.bots[0].hp<500);
+    const hp=state.bots[0].hp;
+    await step(opts,['dash']);
+    assert.ok(state.bots[0].knock>0&&state.bots[0].hp===hp);
+    await reset();await step(opts,['grab']);
+    assert.ok(state.player.grip>0);
+    await step(opts,['slam']);await step(opts);
+    assert.ok(!state.player.grip&&state.bots[0].hp<500);
+    await reset();
+    await step(opts,['slam']);
+    for(let i=0;i<6;i++)await step(opts);
+    assert.ok(state.bots[0].vel[1]>12);
   }else if(workerData.fair){
     assert.equal(state.bots[0].maxHp,HEROES.find(h=>h.id==='vega').hp);
     assert.equal(state.dr,null);
@@ -232,10 +425,21 @@ if (isMainThread) {
       assert.equal(state.energy.v,100);
       assert.equal(state.player.powerCd+state.player.shotCd+state.player.moveCd+state.player.slamCd,0);
       assert.ok(state.bots.every(b=>b.hp===b.maxHp));
-      assert.equal(state.shots.length+state.fields.length,0);
+      assert.equal(state.shots.length+state.fields.length+state.zones.length,0);
       check();
     };
-    await step({},['grab','punch']);
+    if(hero==='titan'||hero==='solar'){
+      await step({},['grab']);
+      assert.ok(state.player.grip>0);
+      await step({},['grab']);
+      assert.ok(!state.player.grip&&state.training.skills.G>0);
+      check();
+      await reset();
+      await step({},['grab']);
+      await reset();
+      assert.equal(state.player.grip,0);
+    }
+    await step({},['punch']);
     assert.equal(state.bots[0].hp,500);
     assert.ok(state.player.punchAnim>0);
     for(let j=0;j<7;j++)await step();
@@ -260,17 +464,24 @@ if (isMainThread) {
       check();
       if(state.training.total!==(pulses.at(-1)?.[1]||0))pulses.push([i+1,state.training.total]);
     }
-    if(hero==='volta')assert.deepEqual(pulses,[[1,70],[3,140],[6,210],[8,280],[11,350]]);
-    if(hero==='pulse')assert.deepEqual(pulses,[[15,63],[18,126],[22,189]]);
-    assert.ok(state.bots[0].hp<500);
-    assert.ok(Math.abs(500-state.bots[0].hp-skillRules[hero].hits.reduce((a,b)=>a+b,0))<(hero==='titan'?6:1e-5));
-    if(hero==='volta')assert.equal(state.training.total,350);
-    assert.ok(Math.abs(state.training.total-state.bots.reduce((s,b)=>s+500-b.hp,0))<1e-6);
+    if(['solar','pulse','hukum','titan'].includes(hero))assert.equal(pulses.length,0);
+    if(hero==='volta')assert.deepEqual(pulses.map(e=>e[0]),[1,48,96]);
+    if(hero==='titan')assert.ok(state.player.rageT>6&&state.bots[0].hp===500);
+    if(hero==='hukum')assert.ok(state.player.domain&&state.player.flight&&state.bots[0].suppressed);
+    if(hero==='esik'||hero==='vega')assert.ok(state.bots[0].hp<500);
+    for(let i=0;i<390;i++)await step();
+    assert.equal(state.zones.length,0);
     const total=state.training.total;
+    if(['titan','hukum'].includes(hero))assert.equal(total,0);
+    else assert.ok(total>60,hero+' '+total);
+    if(hero==='solar')assert.equal(total,525);
+    if(hero==='esik')assert.ok(total>=124);
+    if(hero==='vega')assert.ok(total>=104);
     for(let i=0;i<260;i++)await step();
     assert.equal(state.training.total,total);
     assert.equal(state.training.second,0);
     assert.ok(state.bots.every(b=>b.hp===b.maxHp));
+    if(hero==='hukum'&&state.player.flight)await step({},['dash']);
     for(let i=0;i<18;i++){
       await step({},['kick']);
       for(let j=0;j<31;j++)await step();
@@ -288,7 +499,7 @@ if (isMainThread) {
     const aim={yaw:-Math.atan2(26,55),pitch:.227,cam:'third'};
     await step(aim);
     await step({...aim,heat:true});
-    for(let i=0;i<42;i++)await step(aim);
+    for(let i=0;i<(hero==='esik'?124:42);i++)await step(aim);
     assert.ok(state.bots[4].hp<500,'Uzaktaki hedefe isabet');
     check();
   }else if(workerData.lens){
@@ -313,7 +524,7 @@ if (isMainThread) {
       if(!p.powerCd)act.push('power');
       if(!p.moveCd && target.incoming!=null)act.push('dash');
       if(tick%25===0 && dist(target)<5)act.push('punch');
-      await step({focus:target.id,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),heat:true},act);
+      await step({focus:target.id,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),heat:!['hukum','titan'].includes(hero)||tick%63<54},act);
       peak=Math.max(peak,state.stats.chunks);broken=Math.max(broken,state.game.destroyed);
       for(const b of state.bots)assert.ok(b.pos.every(Number.isFinite)&&Math.abs(b.pos[0])<=60&&Math.abs(b.pos[2])<=60&&b.pos[1]<=38);
     }
@@ -397,11 +608,12 @@ if (isMainThread) {
     assert.equal(state.bots[0].maxHp,HEROES.find(h=>h.id===workerData.rival).hp);
     assert.equal(state.dr,null);
     const focus=state.bots[0].id;
-    for(let j=0;j<950&&!state.game.end;j++){
+    for(let j=0;j<2100&&!state.game.end;j++){
       const p=state.player;
       const act=p.powerCd?[]:['power'];
+      if(hero==='esik'&&!p.slamCd)act.push('slam');
       if(hero==='hukum' && p.moveCd===0 && state.bots[0]?.incoming<.25 && state.bots[0]?.incoming!=null)act.push('dash');
-      await step({heat:true,focus},act);
+      await step({heat:hero!=='hukum'||(j%64)<56,focus},act);
     }
     assert.ok(state.game.end?.won,JSON.stringify({end:state.game.end,hp:state.player.hp,bot:state.bots[0]?.hp}));
     assert.equal(state.game.kills,1);
@@ -418,6 +630,10 @@ if (isMainThread) {
     const shoot=async()=>{
       const energy=state.energy.v;
       await step({pitch:0,heat:true,focus:state.bots[0].id});
+      if(hero==='titan'||hero==='hukum'){
+        assert.ok(state.player.rock>0&&state.shots.length===0);
+        await step({pitch:0,focus:state.bots[0].id});
+      }
       assert.equal(state.laser.on,hero==='solar');
       if(h.jump||hero==='volta'){
         if(hero==='volta')assert.ok(state.fx.some(f=>f[0]==='arc'));
@@ -429,13 +645,14 @@ if (isMainThread) {
       }
     };
     await shoot();
+    if(hero==='vega')for(let i=0;i<12;i++)await step();
     assert.ok(state.bots[0].hp<500,JSON.stringify([state.bots[0],state.player]));
     if(hero==='esik')assert.ok(state.bots[0].slowed>0);
     if(hero==='vega'){
       assert.ok(Math.abs(500-state.bots[0].hp-h.weapon.damage*skillRules.titan.armor)<1e-6);
-      assert.ok(state.bots[0].vel[0]<0);
+      assert.ok(state.bots[0].vel[0]>0&&state.player.pos[0]>8);
       assert.ok(!state.player.hook);
-      await set("S.player.pos.set(0,18,0);S.player.shotCd=0;");
+      await set("S.player.pos.set(0,18,0);S.player.shotCd=0;S.bots[0].pos.z=32;");
       for(let j=0;j<18&&!state.player.hook;j++)await step({pitch:-.7,heat:true});
       assert.ok(state.player.hook);
       for(let j=0;j<7;j++)await step({pitch:-.7,heat:true});
@@ -444,7 +661,7 @@ if (isMainThread) {
       assert.ok(!state.player.hook);
     }
     if(hero==='pulse'||hero==='volta'){
-      for(let j=0;j<24;j++)await step({pitch:0,heat:true,focus:state.bots[0].id});
+      for(let j=0;j<34;j++)await step({pitch:0,heat:true,focus:state.bots[0].id});
       assert.ok(500-state.bots[0].hp>=h.weapon.damage*4);
     }
     if(hero==='titan'){
@@ -452,50 +669,77 @@ if (isMainThread) {
       await step();
       assert.ok(Math.abs(state.player.hp-(h.hp-50*.82*skillRules.titan.armor))<.01);
     }
-    if(hero==='esik'||hero==='hukum'||hero==='vortex'){
+    if(hero==='esik'||hero==='vortex'){
       await atGround();
-      await step({pitch:0},['power']);
+      await step({pitch:0,focus:state.bots[0].id},['power']);
       const initial=state.bots[0].hp;
       assert.ok(initial<500);
-      assert.equal(state.fields[0][0],hero);
+      if(hero==='esik')assert.equal(state.zones[0][0],'void');
+      else assert.equal(state.fields[0][0],hero);
       await set('S.bots[0].pos.x+=3');
       for(let j=0;j<86;j++)await step();
       assert.equal(state.fields.length,0);
       assert.ok(state.bots[0].hp<initial);
-      if(hero==='esik')assert.ok(state.bots[0].pos[0]<14.2);
+      if(hero==='esik'){
+        assert.ok(state.bots[0].pos[0]<14.2);
+        for(let i=0;i<285;i++)await step();
+      }
     }
     await atGround();
-    await step({pitch:0},['dash']);
+    await step({pitch:0,keys:['KeyV']},['dash']);
     if(hero==='hukum'){
-      assert.equal(state.player.ward,60);
+      assert.ok(state.player.flight&&!state.player.ward);
+      for(let j=0;j<20;j++)await step({keys:['Space']});
+      assert.ok(state.player.pos[1]>8&&state.energy.v<97);
+      await step({},['dash']);
+      assert.ok(!state.player.flight);
+      await set('S.energy.v=.1');
+      await step({},['dash']);
+      assert.ok(!state.player.flight&&state.energy.v===0);
+      await atGround();
+      await set('S.energy.lockout=false;');
+      await step({},['slam']);
+      assert.ok(state.bots[0].hp<500&&state.bots[0].vel[0]>30);
+      await atGround();
+      await step({},['power']);
+      assert.ok(state.player.domain&&state.bots[0].suppressed);
+      const fuel=state.energy.v;
+      await step({keys:['Space']});
+      assert.equal(state.energy.v,fuel);
       await set('S.hurt(S.player,S.bots[0],50);');
       await step();
-      assert.equal(state.player.hp,h.hp);
-      assert.ok(Math.abs(state.player.ward-19)<1e-6);
-      await set('S.hurt(S.player,S.bots[0],30);');
+      assert.ok(Math.abs(h.hp-state.player.hp-50*.82*.8*.6)<.01);
+      await set('S.bots[0].pos.x=38;');
       await step();
-      assert.equal(state.player.ward,0);
-      assert.ok(state.player.hp<h.hp);
+      assert.ok(!state.bots[0].suppressed);
     }else if(hero==='esik'){
-      assert.ok(state.player.pos[0]>10&&state.player.pos[0]<14);
-      assert.ok(state.player.returnT>4);
+      assert.ok(state.player.returnT>14);
+      assert.deepEqual(state.player.pos,[0,1,0]);
       assert.deepEqual(state.player.anchor,[0,1,0]);
-      assert.ok(state.player.exit[0]>10);
+      await set('S.player.pos.x=8');
       await step({pitch:0},['dash']);
       assert.equal(state.player.returnT,0);
       assert.ok(Math.abs(state.player.pos[0])<.05);
       await step({pitch:0},['dash']);
       assert.equal(state.player.returnT,0);
-    }else if(hero==='solar'){
-      await step({},['dash','dash']);
-      assert.equal(state.player.dashLevel,3);
+    }else if(hero==='solar'||hero==='pulse'){
+      await set('S.player.pos.y=290');
+      for(let j=0;j<118;j++)await step({keys:['KeyV'],pitch:0});
+      assert.equal(Math.round(Math.hypot(...state.player.vel)),hero==='solar'?450:250);
+      await step();
+      assert.ok(!state.player.dash&&Math.hypot(...state.player.vel)<.01);
+    }else if(hero==='titan'){
+      for(let j=0;j<24;j++)await step({pitch:0});
+      assert.ok(state.player.ram&&state.bots[0].hp<500);
+      await step({},['dash']);
+      assert.ok(!state.player.ram);
     }else{
       assert.equal(state.player.dash,hero==='pulse');
       assert.ok(state.player.moveCd>0);
       for(let j=0;j<24;j++)await step({pitch:0});
       assert.ok(!state.player.dash&&!state.player.burst);
       assert.ok(Math.hypot(state.player.pos[0],state.player.pos[2])>6);
-      if(hero==='titan'||hero==='vortex')assert.ok(state.bots[0].hp<500);
+      if(hero==='vortex')assert.ok(state.bots[0].hp<500);
     }
   }else if(workerData.edge){
     const zone=zones[map];
@@ -505,10 +749,10 @@ if (isMainThread) {
         assert.ok(contains(zone,x,z)&&y<=zone.ceiling, [map,x,y,z].join(' '));
     };
     await set('S.player.pos.set('+(zone.maxX-54)+',275,0)');
-    const out={yaw:-Math.PI/2,pitch:-.09,keys:['KeyW']};
+    const out={yaw:-Math.PI/2,pitch:-.09,keys:['KeyW','KeyV']};
     for(let i=0;i<100;i++){
-      await step(out,i===0?['dash','dash','dash']:[]);
-      if(!i)assert.equal(state.player.dashLevel,3);
+      await step(out,i===0?['dash']:[]);
+      if(!i)assert.equal(state.player.dashLevel,1);
       check();
     }
     assert.ok(state.player.pos[0]>=zone.maxX-.5);
@@ -569,22 +813,27 @@ if (isMainThread) {
     await step({...input,heat:true});
     assert.ok(state.bots[0].hp<bot.hp);
   } else if(workerData.combo||workerData.grip) {
-    await send({t:'eval',src:'S.bots[0].pos.copy(S.player.pos); S.bots[0].pos.x+=3; S.bots[0].wait=10;'});
+    await send({t:'eval',src:(workerData.grip?'':'S.player.pos.y=1;')+'S.bots[0].pos.copy(S.player.pos); S.bots[0].pos.x+=3; S.bots[0].wait=10;'});
     if(workerData.grip) {
       await step({},['grab']);
       assert.ok(state.bots[0].caught && state.player.grip>0);
       for(let i=0;i<22;i++) await step();
       await step({},['pound']);
+      for(let j=0;j<60&&state.player.pound;j++)await step();
       assert.ok(!state.bots[0].caught && !state.player.grip && state.bots[0].vel[1]<-60);
       assert.equal(state.player.strike,'spike');
     }else{
       for(let i=1;i<=3;i++){
         await step({},['punch']);
-        assert.equal(state.player.chain,i-1);
+        assert.equal(state.player.strike,'jab');
         for(let j=0;j<10;j++)await step();
-        assert.equal(state.player.chain,i);
+        assert.equal(state.player.strike,'jab');
+        assert.ok(!state.bots[0].knock);
         if(i<3)for(let j=0;j<8;j++)await step();
       }
+      for(let j=0;j<9;j++)await step();
+      await step({},['kick']);
+      for(let j=0;j<10;j++)await step();
       assert.equal(state.player.strike,'kick');
       assert.ok(state.bots[0].knock>0);
     }
@@ -729,11 +978,11 @@ if (isMainThread) {
     await step();
     assert.equal(state.ships[0][2], 530);
     // Ortaköy'den suya doğru uç. Kapsül deniz tabanının bir metre üzerinde durur.
-    const dive = { yaw: Math.PI, pitch: -0.55 };
+    const dive = { yaw: Math.PI, pitch: -0.55,keys:['KeyV'] };
     await step(dive, ['dash']);
     for (let i = 0; i < 60; i++) await step(dive);
     assert.equal(state.player.pos[1], -8);
-    await step(dive, ['dash', 'dash', 'dash']);
+    await step();
     for (let i = 0; i < 45; i++) await step({ keys: ['Space'] });
     assert.ok(state.player.pos[1] > 0);
   } else if(workerData.structure){
@@ -791,8 +1040,8 @@ if (isMainThread) {
     assert.equal(state.bots.length, 1);
     const distance = Math.hypot(...bot.pos.map((x, i) => x - p.pos[i]));
     assert.ok(distance > 15 && distance < 23);
-    await step({}, ['power']);
-    assert.ok(state.bots[0].hp < bot.hp && state.bots[0].knock > 0);
+    await step({focus:bot.id,heat:true});
+    assert.ok(state.bots[0].hp<bot.hp&&state.laser.on);
     for (let i = 0; i < 420 && state.player.hp === p.hp; i++) {
       await step();
       assert.ok(state.bots[0].pos.every(Number.isFinite));
@@ -843,20 +1092,20 @@ if (isMainThread) {
     assert.equal(state.bots.length, 1);
     const initial = state.bots[0].hp;
     await step({}, ['power']);
-    if(hero==='pulse'){
-      assert.deepEqual(state.fx.filter(f=>f[0]==='bolt').map(f=>f[8]),[0,1,2]);
-      assert.equal(state.bots[0].hp,initial);
-    }else assert.ok(state.bots[0].hp < initial);
+    if(['pulse','titan','hukum','solar'].includes(hero))assert.equal(state.bots[0].hp,initial);
+    else assert.ok(state.bots[0].hp<initial);
+    if(hero!=='vortex')assert.ok(state.player.powerCd>29.9);
     assert.ok(state.fx.some(f => f[0] === 'power' && f[4] === hero));
     if(hero==='volta')assert.ok(state.fx.some(f=>f[0]==='storm'));
-    if(hero==='titan')assert.ok(state.fx.some(f=>f[0]==='fault'&&f[4]===38));
+    if(hero==='titan')assert.ok(state.player.rageT>7.9&&state.player.powerCd>29.9);
     assert.ok(state.player.powerCd > 7);
     await step({}, ['power']);
     assert.equal(state.fx.some(f => f[0] === 'power'), false);
-    assert.equal(state.energy.v, 88);
-    if(hero==='pulse'){
-      for(let i=0;i<24;i++)await step();
-      assert.ok(Math.abs(initial-state.bots[0].hp-skillRules.pulse.hits[0]*skillRules.titan.armor)<1e-6);
+    assert.ok(Math.abs(state.energy.v-(hero==='pulse'?88-4/30:88))<.001);
+    if(hero==='pulse'||hero==='solar'){
+      assert.equal(state.zones[0][0],hero==='pulse'?'orbit':'star');
+      for(let i=0;i<110;i++)await step();
+      assert.equal(state.bots[0].hp,initial);
     }
   } else if (mode === 'cok' && hero === 'pulse') {
     const remote = (hero, action) => send({ t: 'mp', k: 'acts', hero, from: 'peer1', rtt: 55, list: [action] });
@@ -864,32 +1113,24 @@ if (isMainThread) {
     const oldPos = state.player.pos;
     for (let i = 0; i < 6; i++) await step({ keys: ['KeyW', 'ShiftLeft'] });
     assert.ok(state.player.pos[0] - oldPos[0] > 3.2);
-    await step({}, ['power']);
-    await remote('titan', { k: 'p', c: oldPos, f: [1, 0, 0] });
+    await step({keys:['KeyG']},['grab']);
+    await remote('titan',{k:'p',c:oldPos,f:[1,0,0]});
+    await step({keys:['KeyG']});
+    assert.equal(state.player.hp,state.player.maxHp-42*.85);
+    assert.equal(state.player.ward,0);
     await step();
-    assert.equal(state.player.hp, state.player.maxHp - 42 / 4);
-    assert.equal(state.player.knock, 0);
-    const hp=state.player.hp;
-    const strike={k:'b',h:'vortex',c:state.player.pos,f:[1,0,0],ends:[]};
-    await remote('vortex',strike);
-    await remote('vortex',strike);
+    assert.ok(state.player.gCd>7.9);
+    for(let i=0;i<95;i++)await step();
+    const [x,y,z]=state.player.pos;
+    await remote('vega',{k:'b',h:'vega',c:[x,y+55,z],f:[0,-1,0],ends:[[x,y,z]]});
     await step();
-    assert.equal(state.player.hp,hp-skillRules.vortex.hits[0]/4);
-    for (let i = 0; i < 185; i++) await step();
-    const [x, y, z] = state.player.pos;
-    await remote('vega', { k: 'b', h: 'vega', c: [x, y + 55, z], f: [0, -1, 0], ends: [[x, y, z]] });
+    assert.equal(state.zones[0][0],'wire');
+    for(let i=0;i<55;i++)await step({keys:['KeyW']});
+    assert.ok(Math.hypot(...state.player.pos.map((v,j)=>v-[x,y,z][j]))<=13.1);
+    await remote('hukum',{k:'b',h:'hukum',c:[x,y,z],f:[0,-1,0],ends:[]});
     await step();
-    assert.ok(state.player.stun > 0);
-    for (let i = 0; i < 32; i++) await step();
-    assert.ok(state.player.pos[1] > y + 49);
-    for(let i=0;i<24;i++)await step();
-    await step({},['dash']);
-    assert.ok(state.player.dash);
-    await remote('volta', { k: 'b', h: 'volta', c: [x, y + 55, z], f: [0, -1, 0], ends: [state.player.pos] });
-    await step({}, ['punch']);
-    assert.ok(state.player.stun > 1);
-    assert.equal(state.player.dash,false);
-    assert.equal(state.player.punchAnim, 0);
+    await step({keys:['KeyV']},['dash']);
+    assert.ok(state.player.suppressed&&!state.player.dash);
   } else if (mode === 'cok') {
     const angle = (workerData.angle || 0) * Math.PI / 180;
     const f = [Math.sin(angle), 0, Math.cos(angle)];

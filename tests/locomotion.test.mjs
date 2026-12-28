@@ -39,9 +39,9 @@ for(const h of HEROES.filter(h=>h.jump))test(h.name+' · sıçrama, yere dönü�
   assert.equal(path(h.id,1/60,t=>t<.28||t>.38).launches,h.jumps);
 });
 
-test('28 eşleşmenin ortalaması sabit mesafe modelinde %45–55 aralığında',async()=>{
+test('21 eşleşmenin ortalaması sabit mesafe modelinde %45–55 aralığında',async()=>{
   const {compare}=await import('../tools/denge.mjs');
   const {pairs,stats}=compare();
-  assert.equal(pairs.length,28);
+  assert.equal(pairs.length,21);
   for(const a of stats)assert.ok(a.rate>=45&&a.rate<=55,JSON.stringify(a));
 });

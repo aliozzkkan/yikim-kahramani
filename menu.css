@@ -262,7 +262,7 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
 .heroChoice #selectHero{font-size:clamp(.92rem,1.65vw,1.32rem);padding:.6em .35em}
 #tryHero,.keysEdit button{background:#17354e;border:1px solid #69c3eb91;border-radius:3px;padding:.5rem .65rem}
 #tryHero:hover,.keysEdit button:hover{background:#245276}
-#powerInfo .comboCard{color:#ffbf85;font-weight:600}
+#powerInfo .skillTip{color:#ffbf85;font-weight:600}
 .keysEdit{display:flex;gap:.5rem;flex-wrap:wrap}
 #keyNotice{color:#ffd39b}
 #assignKey{min-width:4.8rem}
@@ -271,3 +271,22 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
 #metrics span{display:block;margin-bottom:.6em;font:600 .88rem/1.6 Inter}
 #metrics button{padding:.6em;background:#193955;border:1px solid #6bb8dd6b;border-radius:3px;margin:2px}
 #metrics button:hover{background:#386081}
+
+/* Yedi beceri satırı ve pasif, kısa ekranlarda da düğmelere yer bırakır. */
+.heroChoice #tryHero{flex:0 0 38%;white-space:nowrap}
+.heroChoice #selectHero{flex:1;width:auto;height:clamp(46px,6.2vh,68px);color:#100f12}
+@media(min-width:761px) and (min-aspect-ratio:4/5){
+  .showcase main{padding:2vh 0 3vh}
+  .showcase #details{width:clamp(322px,36vw,545px)}
+  .showcase #details h2{font-size:min(9vw,11vh);margin-bottom:2vh}
+  .showcase #attributes{grid-template-columns:1fr 1fr;gap:1.4vh 1.5rem}
+  .showcase #powerInfo{margin:2vh 0 1.8vh}
+  .showcase #powerInfo p{max-width:100%}
+}
+@media(max-height:790px) and (min-aspect-ratio:4/5){
+  .showcase #powerInfo div{margin:.22em 0}
+  .showcase #powerInfo p{margin:.32em 0}
+  .showcase #powerInfo kbd{padding:.25em}
+  .showcase #details h2{font-size:9vh;margin-bottom:1.3vh}
+  .showcase #studio{height:49vh}
+}

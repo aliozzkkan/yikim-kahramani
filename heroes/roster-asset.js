@@ -1,6 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {salvo,arcInterval} from '../combat.js?v=167';
-import {skillRules} from '../roster.js?v=166';
+import {salvo,arcInterval} from '../combat.js?v=171';
 import {rigAsset} from './rig-asset.js?v=166';
 const names={vega:'Vega · Kırağı',volta:'Volta · Fırtına',vortex:'Vortex · Girdap',
   pulse:'Pulse · Türbin',esik:'Eşik · Usturlap',hukum:'Hüküm · Kuşatma'};
@@ -29,7 +28,7 @@ export function sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly,dt){
     p.applied=false;
   }
   p.weight=(state.held||state.caught||state.grip||state.pound||
-    state.slamCd>.81||state.parry||state.windup)?0:1-limp;
+    state.seismic>0||state.parry||state.windup)?0:1-limp;
   if(!p.weight){p.action='';return;}
   const ground=state.planted||state.ground;
   const moving=ground?smooth(speed,.5,6):0;
@@ -42,7 +41,7 @@ export function sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly,dt){
   if(speed<3&&p.brake>4&&!state.preview){p.stop=.32;p.brake=0;}
   const signature=state.hook||id==='volta'&&m.age<.45||id==='pulse'&&m.age<.38||
     id==='vortex'&&ground&&speed>25&&Math.abs(m.bank)>.21||
-    id==='esik'&&state.collapse>0||id==='hukum'&&state.ward>0;
+    id==='esik'&&state.collapse>0||id==='hukum'&&state.link;
   if(state.kick>0){
     name='Kick';u=1-state.kick/.46;
   }else if(state.hit>.05&&!state.knock){
@@ -59,9 +58,9 @@ export function sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly,dt){
     // erişiminin en yüksek olduğu kareyi aynı fizik anına yerleştir.
     const peak=peaks[id];
     u=(phase<contact?phase/contact*peak:peak+(18-peak)*(phase-contact)/(1-contact))/18;
-  }else if(state.hook||state.shotT>0){
+  }else if(state.hook||state.shotT>0||state.link||state.rock){
     name='Fire';
-    const elapsed=.3-state.shotT;
+    const elapsed=state.link?.13:state.rock?.08*state.rock:.3-state.shotT;
     u=state.hook?2/14:elapsed<.1?(1+elapsed*30)/14:(4+50*(elapsed-.1))/14;
   }else if(rush){
     name='Rush';
@@ -192,19 +191,13 @@ export function followSkill(h,s,dt){
       h.kit[i].rotation.z+=side*seal*1.5;
     }
     h.head.rotation.x-=.22*seal;
-  }else if(id==='hukum'&&(s.ward||s.cage||m.shieldLoad>.001)){
+  }else if(id==='hukum'&&(s.rock||s.link||s.flight)){
     savePose(h);
-    const load=s.ward?1-s.ward/skillRules.hukum.shield:0;
-    const guard=h.motion.shieldLoad||0;
-    m.shieldLoad=guard+(load-guard)*(1-Math.exp(-dt*21));
-    h.elbows[0].rotation.x+=.58*m.shieldLoad;
-    h.body.waist.rotation.z-=.17*m.shieldLoad;
-    const t=skillRules.hukum.period*(skillRules.hukum.hits.length-1);
-    if(s.cage>0){
-      const lock=Math.max(0,t+.16-s.cage)%skillRules.hukum.period;
-      const recoil=Math.exp(-10*lock);
-      h.hands[1].rotation.y+=.47*recoil;h.head.rotation.x-=.14*recoil;
-      h.torso.rotation.x-=.17*recoil;
-    }
+    const load=s.rock||0,hover=s.flight?.08*Math.sin(3*m.time):0;
+    h.elbows[0].rotation.x+=.63*load+hover;
+    h.body.waist.rotation.z-=.17*load;
+    h.hands[1].rotation.y+=s.link?.6:.32*load;
+    h.torso.rotation.x+=.24*load-.12*Number(!!s.link);
+    h.head.rotation.x-=.14*load;
   }
 }

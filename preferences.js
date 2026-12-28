@@ -1,4 +1,4 @@
-const names={W:'İleri',A:'Sol',S:'Geri',D:'Sağ',J:'Yumruk',K:'Tekme',F:'Silah',B:'Özel güç',V:'Hareket',E:'Şok',X:'Çakılma',Z:'Kontra',G:'Tut',T:'Kamera',L:'Kilit',Q:'Röntgen',C:'Alçal',R:'Sıfırla',M:'Harita / başa dön'};
+const names={W:'İleri',A:'Sol',S:'Geri',D:'Sağ',J:'Yumruk',K:'Tekme',F:'Silah',B:'Özel güç',V:'Hareket',E:'Alan yeteneği',X:'Dalış',Z:'Kontra',G:'Destek yeteneği',T:'Kamera',L:'Kilit',Q:'Röntgen',C:'Alçal',R:'Sıfırla',M:'Harita / başa dön'};
 export function mappedKey(code,bindings){
   if(!/^Key[A-Z]$/.test(code))return code;
   const key=Object.keys(names).find(k=>(bindings[k]||k)===code[3]);

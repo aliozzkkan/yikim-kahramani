@@ -64,7 +64,11 @@ export function validAction(a) {
     case 'q': return pos(a.c);
     case 'v': return pos(a.c) && pos(a.p) && Math.hypot(...a.p.map((x,i)=>x-a.c[i]))<=400;
     case 'p': return pos(a.c) && dir(a.f);
-    case 's': return pos(a.c);
+    case 's':
+      if(!pos(a.c)||(a.f!==undefined&&!dir(a.f))||(a.p!==undefined&&!pos(a.p)))return false;
+      if(a.op==='link')return id(a.target)&&dir(a.f)&&typeof a.release==='boolean';
+      if(a.op==='leech')return id(a.target)&&bounded(a.gain,2)&&a.gain>0;
+      return a.op===undefined;
     case 'l': return pos(a.o) && dir(a.d0) && dir(a.d1) && delta(a.dt) && bounded(a.e, 500);
     case 'd': case 'k':
       return (a.k === 'k' || delta(a.dt)) && pos(a.a) && pos(a.b) &&

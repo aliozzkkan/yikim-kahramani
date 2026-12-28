@@ -5,7 +5,7 @@ export function resource(path) {
 }
 
 export function createGameWorker(options) {
-  const url = resource('sim.js?v=170');
+  const url = resource('sim.js?v=171');
   for (const [name, value] of Object.entries(options)) url.searchParams.set(name, value);
   return new Worker(url, { type: 'module' });
 }

@@ -26,6 +26,12 @@ test('Test sahası, normal ve kilitli enerji eşikleri',()=>{
   for(const v of [0,6,11.9,12,44])assert.equal(missingEnergy(spec,{}, {v},'power'),v<12);
   assert.ok(missingEnergy(spec,{}, {v:14,lock:true},'power'));
   assert.equal(missingEnergy(heroById('esik'),{returnT:2},{v:0},'move'),false);
+  const mage=heroById('hukum');
+  assert.equal(missingEnergy(mage,{}, {v:1},'move'),false);
+  assert.equal(missingEnergy(mage,{}, {v:0,lock:true},'move'),true);
+  assert.equal(missingEnergy(mage,{domain:true}, {v:0,lock:true},'move'),false);
+  assert.equal(missingEnergy(mage,{}, {v:19.9},'dive'),true);
+  assert.equal(missingEnergy(mage,{}, {v:20},'dive'),false);
   assert.ok(contactTime('titan')>contactTime('solar'));
   assert.ok(lockScore(.72,22,false)<lockScore(.82,5,true));
   assert.equal(lockScore(-1,3,false),Infinity);

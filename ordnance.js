@@ -1,9 +1,9 @@
 // Birbiriyle kesişen enerji ışınları için tek, sabit kapasiteli çizim tamponu.
 // En fazla 12 ana iz ve her birinde iki kısa yıldırım dalı bulunabilir.
 import * as THREE from './vendor/three.module.min.js';
-import { heroById } from './roster.js?v=166';
+import { heroById } from './roster.js?v=171';
 
-import {salvo} from './combat.js?v=167';
+import {salvo} from './combat.js?v=171';
 const COUNT = 12, STEPS = 24, FORK = 7, WIDTH = 5;
 const MAX_POINTS = COUNT * (STEPS + 1 + 2 * (FORK + 1)) * WIDTH;
 const ARC = heroById('volta').color, CABLE = heroById('vega').color;

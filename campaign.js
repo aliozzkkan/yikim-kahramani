@@ -2,7 +2,7 @@
 export const chapters = [
   {
     map:'hollywood', city:'Hollywood', title:'Kayıp Frekans', boss:'Fay', body:'titan',
-    startTime:0, challenge:'Üçlü vuruş serisi yap', earned:r=>r.maxChain>=3,
+    startTime:0, challenge:'Bölümü 3 dakikada tamamla', earned:r=>r.time<=180,
     brief:'Bulvardaki üç kesintinin kaynağı aynı. Rölelerden geç, sinyalin izini sür.',
     goal:'Üç halkadan sırayla geç', reveal:'Sinyali Fay kesti. Darbe alanından yükselerek kaç.',
     ending:'Fay sustu. Gelen son iletide Boğaz’daki acil durum frekansı var.',

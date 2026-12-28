@@ -1,5 +1,6 @@
 // Simülasyon ve görüntü tahmini aynı metre cinsinden gövdeyi kullanır.
 // makeCapsule() bir kez çağrılır. Sorgular yeni nesne veya vektör oluşturmaz.
+import {titanScale} from './titan-kit.js?v=171';
 import { Vector3 } from './vendor/three.module.min.js';
 
 function size(radius, heel, crown) {
@@ -36,7 +37,10 @@ export function makeCapsule() {
 // pos gecikme telafisi için geçmiş bir konum da olabilir. Çizimdeki YXZ
 // sırası kullanılır. Kameraya bağlı yatış ve kumaş hareketi fiziğe yansımaz.
 export function setHeroCapsule(out, actor, pos = actor.pos) {
-  const { radius, halfLength, offset } = heroDimensions(actor.hero);
+  const dims=heroDimensions(actor.hero);
+  const scale=actor.hero==='titan'?titanScale(actor.rageT):1;
+  const radius=dims.radius*scale,halfLength=dims.halfLength*scale;
+  const offset=dims.offset*scale+(scale-1)*.97;
   const yaw = actor.yaw || 0, tilt = actor.tilt || 0;
   const s = Math.sin(tilt);
   const x = s * Math.sin(yaw), y = Math.cos(tilt), z = s * Math.cos(yaw);

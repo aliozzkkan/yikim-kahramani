@@ -126,7 +126,18 @@ export function powerSurfaces(scene){
   `),24);
   const spike=batch(new T.CylinderGeometry(.17,.49,1,6),
     new T.MeshStandardMaterial({color:0x713e1d,metalness:.67,roughness:.38,emissive:0x481602}),192);
-  return {ring,cyclone,spike,
+  const dome=batch(new T.SphereGeometry(1,56,28),flow(`
+    float a=v.x*6.283185;
+    float latitude=abs(v.y-.5);
+    float ripple=sin(18.*a+time*1.8+3.*sin(51.*latitude-time*2.));
+    float edge=exp(-latitude*34.);
+    float rune=pow(max(0.,cos(12.*a+time*.8+sin(34.*latitude))),24.);
+    float band=pow(max(0.,cos(91.*latitude+time*1.5+ripple*.36)),14.);
+    float halo=(.54*rune+.35*band)*(.3+.7*edge);
+    vec3 body=vec3(.002,.009,.021)+vec3(.045,.83,.45)*(halo+edge*.45);
+    gl_FragColor=vec4(body,.21+.48*halo+.18*edge);
+  `),16);
+  return {ring,cyclone,spike,dome,
     begin(t){time.value=t;for(const m of layers)m.count=0;},
     finish(){for(const m of layers){
       m.visible=m.count>0;

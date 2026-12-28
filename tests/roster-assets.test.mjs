@@ -36,7 +36,7 @@ for(const {id,name} of HEROES)test(name+' · iki Blender yüzeyi, silah ve harek
     for(const [action,params,hit] of [
       ['Breath',{}],['Air',{ground:false,vel:[0,11,0]}],['Rush',{burst:.15}],
       ['Strike',{strikePoint:[.18,.05,-1.14]},1-5*contactTime(id,false)],['Fire',{shotT:.24,shotCd:.053}],
-      ['Power',{powerT:id==='pulse'?2.79:.34}],['Guard',{wardT:2}]
+      ['Power',{powerT:.34}],['Guard',{wardT:2}]
     ]){
       const state={preview:true,ground:true,hp:100,maxHp:100,heldCar:-1,...params};
       poseHero(.016,0,0,.26,h,hit,state);

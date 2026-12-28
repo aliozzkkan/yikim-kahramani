@@ -1,3 +1,4 @@
+import {titan} from './titan-kit.js?v=171';
 // Sıra ağ protokolüne dahildir. Hızlar m/sn, beklemeler saniye.
 // F silahlarında hız, menzil, yerçekimi, hasar, atış aralığı, enerji,
 // isabet payı, etki yarıçapı ve yapısal darbe aynı kaynaktan gelir.
@@ -5,36 +6,36 @@ const shot=(name,speed,range,gravity,damage,period,cost,radius,blast,stress)=>
   ({name,speed,range,gravity,damage,period,cost,radius,blast,stress});
 export const HEROES = [
   {
-    id:'solar', name:'Solar', role:'Nişancı', color:0xffca54, power:'Güneş huzmesi',
-    hp:174,speed:27,damage:24,force:96,beam:52,cooldown:8,
-    move:'Uçuş', boost:89, jump:0, jumps:0, dash:'Süper hız', mobilityCd:0,
-    weapon:shot('Isı lazeri',0,300,0,52,0,12,.5,0,0),
-    passive:'Kesintisiz uçuş. V ile üç hız kademesi.',
-    description:'Tek hat üzerinde rakipleri ve yapıları del.',
+    id:'solar', name:'Solar', role:'Nişancı', color:0xffca54, power:'Yıldız Hüzmesi',
+    hp:190,speed:27,damage:30,force:96,beam:52,cooldown:30,
+    move:'Uçuş',boost:89,jump:0,jumps:0,dash:'Süper Hız',mobilityCd:0,
+    weapon:shot('Isı Görüşü',0,300,0,52,0,12,.5,0,0),
+    passive:'Açık havada enerji daha çabuk dolar. Hızlandıkça yumrukların güçlenir.',
+    description:'2 sn odaklan, ardından 5 sn boyunca dev ışını nişangâhla yönlendir.',
   },
   {
-    id:'titan',name:'Titan',role:'Ağır sıklet',color:0xff773c,power:'Fay kırığı',
-    hp:200,speed:17,damage:42,force:180,beam:0,cooldown:10,
-    move:'Dev sıçrayış',boost:27,jump:66,jumps:1,dash:'Omuz darbesi',mobilityCd:3.6,
-    weapon:shot('Kaya fırlat',142,238,17,41,1.07,9,1.65,6.6,420),
-    passive:'Zırh %11 hasar keser. Sert inişin yeri sarsar.',
-    description:'38 m içindeki rakipleri savur, taşıyıcıları kır.',
+    id:'titan',name:'Titan',role:'Ağır sıklet',color:0xff773c,power:'Mutlak Öfke',
+    hp:200,speed:17,damage:42,force:180,beam:0,cooldown:titan.cooldown,
+    move:'Dev sıçrayış',boost:27,jump:titan.jumpMax,jumps:1,dash:'Durdurulamaz Hücum',mobilityCd:0,
+    weapon:shot('Enkaz Fırlatma',142,238,17,29,1.28,9,1.65,6.6,420),
+    passive:'Zırh %11 hasar keser. Boşluk ile sıçramayı yükle. Güçlü kalkış zemini kırar.',
+    description:'8 sn boyunca iki kat büyü. Hasarın, savurma ve yıkım gücün ikiye katlanır.',
   },
   {
-    id:'vega',name:'Vega',role:'Avcı',color:0x65ceff,power:'Çapraz infaz',
-    hp:144,speed:24,damage:26,force:88,beam:0,cooldown:9,
-    move:'Çift sıçrayış',boost:37,jump:41,jumps:2,dash:'Hayalet adım',mobilityCd:2.4,
-    weapon:shot('Salınım kancası',210,122,0,37,.71,5,.63,1.2,50),
-    passive:'Yüzeye tutunmak için ateşi basılı tut. Bırakınca savrul.',
-    description:'Çapraz bıçaklarla grubu kes ve kendine çek.',
+    id:'vega',name:'Vega',role:'Avcı',color:0x65ceff,power:'Ölüm Çemberi',
+    hp:162,speed:24,damage:29,force:88,beam:0,cooldown:30,
+    move:'Çift sıçrayış',boost:37,jump:41,jumps:2,dash:'Hayalet Adım',mobilityCd:3,
+    weapon:shot('Salınım Kancası',210,120,0,42,.67,5,.63,1.2,50),
+    passive:'5 sn durarak gizlen. Hareket serbest, saldırı gizliliği bozar. Arkadan %25 fazla hasar.',
+    description:'Hedefleri tel çemberde tut ve dört yönden kes. L ile 80 m içinde kilitlen.',
   },
   {
-    id:'volta',name:'Volta',role:'Alan kontrolü',color:0xbf93ff,power:'Zincir yıldırım',
-    hp:147,speed:19,damage:29,force:116,beam:0,cooldown:8,
-    move:'Süzülme',boost:34,jump:0,jumps:0,dash:'Fırtına adımı',mobilityCd:3.4,
-    weapon:shot('Ark akımı',420,185,0,4.7,.083,1,.79,1.6,41),
-    passive:'Akım ikinci rakibe sıçrar. Sürekli ateş için basılı tut.',
-    description:'Beş hedefi zincirle. Gökten yıldırım indir.',
+    id:'volta',name:'Volta',role:'Alan kontrolü',color:0xbf93ff,power:'Fırtına Tanrısı',
+    hp:155,speed:19,damage:29,force:116,beam:0,cooldown:30,
+    move:'Süzülme',boost:45,jump:0,jumps:0,dash:'Yıldırım Adımı',mobilityCd:5,
+    weapon:shot('Zincir Yıldırım',420,220,0,4.9,.11,1.2,.79,3.6,220),
+    passive:'Beş elektrik yükü rakibi 1 sn sersemletir. Akım üç ek hedefe sıçrar.',
+    description:'8 sn hızlan, elektrik hasarını artır ve yakındaki hedeflere yıldırımlar indir.',
   },
   {
     id:'vortex',inactive:true,name:'Vortex',role:'Öncü',color:0xff545d,power:'Kızıl kasırga',
@@ -45,28 +46,28 @@ export const HEROES = [
     description:'Rüzgâr koridoru aç. Kasırgaya yakalananları havaya savur.',
   },
   {
-    id:'pulse',name:'Pulse',role:'Zırhlı',color:0x44f0c8,power:'Füze salvosu',
-    hp:142,speed:22,damage:23,force:82,beam:0,cooldown:11,
-    move:'Jet itişi',boost:34,jump:24,jumps:1,dash:'Art yakıcı',mobilityCd:4.2,
-    weapon:shot('Döner makineli',345,188,0,4.7,.075,.82,.42,.86,48),
-    passive:'Jeti yerde doldur. Salvo zırhı ilk 0,45 sn %75, sonra %22 hasar azaltır.',
-    description:'Üç güdümlü füze gönder, gelen hasarı azalt.',
+    id:'pulse',name:'Pulse',role:'Zırhlı',color:0x44f0c8,power:'Yörünge Bombardımanı',
+    hp:180,speed:22,damage:23,force:82,beam:0,cooldown:30,
+    move:'Jet uçuşu',boost:65,jump:24,jumps:1,dash:'Art Yakıcı',mobilityCd:0,
+    weapon:shot('Çift Plazma',345,250,0,3.35,.075,.82,.45,2.2,66),
+    passive:'Zırh hasarı %15 azaltır. 5 sn hasar almayınca onarım başlar. Radar yaklaşan atışları gösterir.',
+    description:'İşaretlediğin bölgeye 2 sn sonra başlayan 6 sn sürelik bombardıman çağır.',
   },
   {
-    id:'esik',name:'Eşik',role:'Geçit ustası',color:0x5effcd,power:'Tekillik',
-    hp:172,speed:21,damage:30,force:84,beam:0,cooldown:10,
-    move:'Yavaş düşüş',boost:29,jump:46,jumps:1,dash:'Çift geçit',mobilityCd:5.5,
-    weapon:shot('Yıldız mührü',124,160,0,36,.59,6,.93,3.3,190),
-    passive:'Boşlukla düşüşü yavaşlat. V ile 5 sn içinde geri dön.',
-    description:'Bir çekim alanı aç. İçeride kalanları merkeze çekip sıkıştır.',
+    id:'esik',name:'Eşik',role:'Geçit ustası',color:0x5effcd,power:'Kara Delik',
+    hp:172,speed:21,damage:30,force:84,beam:0,cooldown:30,
+    move:'Büyülü süzülüş',boost:35,jump:46,jumps:1,dash:'Dönüş Geçidi',mobilityCd:6,
+    weapon:shot('Büyü Çemberi',32,200,0,20,.69,6,.5,3,180),
+    passive:'Sürekli büyü kalkanı gelen hasarı %25 azaltır. Çember 200 m boyunca büyüyerek güçlenir.',
+    description:'Rakipleri ve enkazı 6 sn merkeze çek. Sonunda alanı patlat.',
   },
   {
-    id:'hukum',name:'Hüküm',role:'Kuşatma mühendisi',color:0xffac33,power:'Demir kafes',
-    hp:145,speed:18,damage:29,force:124,beam:0,cooldown:11,
-    move:'Piston sıçrayışı',boost:26,jump:49,jumps:1,dash:'İtki kalkanı',mobilityCd:6.8,
-    weapon:shot('Parça topu',151,178,5,30,.81,7,.9,7,305),
-    passive:'Kalkan yakınları iter ve 2,8 sn boyunca 60 hasar emer.',
-    description:'Dört daralan çelik çemberle hedefleri ez.',
+    id:'hukum',name:'Hüküm',role:'Kuşatma mühendisi',color:0x53ef9b,power:'Mutlak Hâkimiyet',
+    hp:200,speed:18,damage:29,force:124,beam:0,cooldown:30,
+    move:'Zırhlı yürüyüş',boost:26,jump:16,jumps:1,dash:'Büyülü Uçuş',mobilityCd:0,
+    weapon:shot('Karanlık Küre',115,250,0,22.5,.79,7,.82,4,235),
+    passive:'Zırh hasarı %20, savrulmayı %50 azaltır. Emilen enerji dolunca otomatik patlar.',
+    description:'35 m kubbede 8 sn uçuş bedava, saldırı ve savunma +%40. Rakipler yarı hızda, uçamaz.',
   },
 ];
 export const heroById=id=>HEROES.find(h=>h.id===id)||HEROES[0];
@@ -79,20 +80,22 @@ export const playableHeroes=HEROES.filter(h=>!h.inactive);
 
 // Zamanlı darbeler ve savunma katsayıları denge deneyi ile ortaktır.
 export const skillRules={
-  solar:{hits:[71],reach:125},
-  titan:{hits:[80],reach:38,armor:.89},
-  vega:{hits:[66],reach:115},
-  volta:{hits:[70],reach:145},
+  solar:{},titan:{reach:48,armor:.89},vega:{},volta:{},
   vortex:{hits:[42,17,31],radii:[17,14,12],period:.48,reach:72,bonus:.35},
-  pulse:{hits:[63],reach:125,armor:.25,guardTime:3},
-  esik:{hits:[24,18,51],radii:[21,16,11],reach:130,period:.65},
-  hukum:{hits:[23,19,21,34],radii:[19,15,11,8],reach:125,period:.41,shield:60,guardTime:2.8},
+  pulse:{armor:.85},esik:{armor:.75},hukum:{armor:.8},
 };
-export function armorFactor(left){
-  if(left<=0)return 1;
-  return left>skillRules.pulse.guardTime-.45?skillRules.pulse.armor:.78;
-}
 export function projectileDamage(spec,speed){
   const rule=skillRules[spec.id];
   return spec.weapon.damage*(1+(rule.bonus||0)*speed);
 }
+
+// Seçim ekranında ve maç içinde aynı tuş isimlerini göster.
+export const kits={
+  solar:{e:'Süper Nefes',x:'Meteor Dalışı',g:'Hava Kavrayışı',v:'Basılı tut · 450 m/sn',hold:'E ile koniye üfle'},
+  titan:{e:'Sismik Yumruk',x:'Meteor Darbesi',g:'Ezici Kavrayış',v:'Aç / kapat · 96 m/sn',hold:'F ve Boşluk ile yükle'},
+  vega:{e:'Bıçak Fırtınası',x:'Kartal Pençesi',g:'Zincirli Yakalama',v:'15 m · 3 hak',hold:'F ile yüzeye tutun'},
+  volta:{e:'Manyetik Alan',x:'Yıldırım İnişi',g:'Metal Fırlatma',v:'40 m sıçra',hold:'G ile metal topla, bırak'},
+  pulse:{e:'Füze Salvosu',x:'Roket Dalışı',g:'Enerji Kalkanı',v:'Basılı tut · 250 m/sn',hold:'E ile işaretle, bırak · G ile korun'},
+  esik:{e:'Yerçekimi',x:'Anlık İniş',g:'Telekinezi',v:'Geçit aç / geri dön',hold:'E tekrar yere çarpar · G tut, bırak'},
+  hukum:{e:'Büyü Patlaması',x:'Demir Kazıklar',g:'Can Sömürüsü',v:'Aç / kapat · enerji harcar',hold:'F ile yükle · G tut · 30 m'},
+};

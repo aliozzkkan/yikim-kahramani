@@ -1,7 +1,7 @@
-import {missingEnergy} from './combat.js';
+import {missingEnergy} from './combat.js?v=171';
 import * as THREE from 'three';
-import {chapterFor} from './campaign.js?v=166';
-import {heroById,skillRules} from './roster.js?v=166';
+import {chapterFor} from './campaign.js?v=171';
+import {kits,heroById,skillRules} from './roster.js?v=171';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -68,11 +68,17 @@ export function battleView(scene,camera,heroId,mode,map){
   const duel=mode==='mahalle'||mode==='arena'||mode==='hikaye',chapter=chapterFor(map);
   const bots=new Map(), active=duel||mode==='antrenman'||mode==='cok';
   const roster=heroById(heroId), hp=el('hpValue'), life=el('health'), damage=el('damage'), msg=el('roundMsg');
-  const [weapon,dash,slam,power,parry]=el('readout').children;
+  const [weapon,dash,slam,power,dive,grab,parry]=el('readout').children;
   parry.hidden=!duel;
   const touchParry=document.querySelector('[data-k=parry]');
   const touchPower=document.querySelector('[data-k="power"]'), touchSlam=document.querySelector('[data-k="slam"]');
   el('callsign').textContent=roster.name;
+  const kit=kits[heroId];
+  const touchGrab=document.querySelector('[data-k=grab]'),touchDive=document.querySelector('[data-k=pound]');
+  const grabName=kit.g.toLocaleUpperCase('tr-TR');
+  dive.children[1].textContent=kit.x;
+  grab.children[1].textContent=kit.g;
+  slam.children[1].textContent=kit.e;
   power.children[1].textContent=roster.power;
   weapon.children[1].textContent=roster.weapon.name;
   dash.children[1].textContent=roster.dash;
@@ -87,6 +93,18 @@ export function battleView(scene,camera,heroId,mode,map){
   let markUntil=0;
   const statusBox=el('signatureStatus'),reticle=el('cross');
   function signature(P,online){
+    if(P.suppressed)return 'Mutlak Hâkimiyet · Uçuş kapalı';
+    if(P.rock||P.leap)return (P.leap?'Sıçrayış':roster.weapon.name)+'  %'+Math.round((P.leap||P.rock)*100);
+    if(P.marks)return 'İşaretli hedef  '+P.marks.length+' / 6  ·  E bırak';
+    if(P.ward)return 'Ön kalkan  '+Math.ceil(P.ward)+' / 100';
+    if(P.hidden)return 'Gizlisin · Hareket edebilirsin';
+    if(P.ram)return 'Hücum · Durdurmak için V';
+    if(P.rageT)return 'Mutlak Öfke ×2  ·  '+P.rageT.toFixed(1)+' sn';
+    if(P.ult){
+      if(heroId==='solar'&&P.ult>5)return 'Yıldız Hüzmesi · '+(P.ult-5).toFixed(1)+' sn sonra';
+      if(heroId==='pulse'&&P.ult>6)return 'İşaretlendi · '+(P.ult-6).toFixed(1)+' sn sonra';
+      return roster.power+'  ·  '+P.ult.toFixed(1)+' sn';
+    }
     if(P.anchor||P.release){
       if(P.anchor)cameraVector.fromArray(P.anchor).sub(camera.position);
       else cameraVector.fromArray(P.vel);
@@ -102,27 +120,43 @@ export function battleView(scene,camera,heroId,mode,map){
       }
       return 'Burgu  +%'+bonus;
     }
-    if(heroId==='pulse'&&P.powerT>0)return (P.powerT>skillRules.pulse.guardTime-.45?'Ağır zırh':'Zırh')+'  ·  '+P.powerT.toFixed(1)+' sn';
-    if(heroId==='hukum'&&P.ward)return Math.ceil(P.ward)+' kalkan  ·  '+P.wardT.toFixed(1)+' sn';
+    if(P.link)return kit.g+'  ·  '+P.linkT.toFixed(1)+' sn';
+    if(heroId==='pulse'&&P.shotCd>.15)return 'Plazma soğuyor';
+    if(heroId==='pulse'&&P.heat)return 'Isı  %'+Math.ceil(P.heat*100);
+    if(heroId==='hukum')return (P.flight?'Uçuş açık':'Zırh')+'  ·  Yük %'+Math.round(P.capacitor);
+    if(heroId==='vega'&&P.still>.25)return 'Gizlenme  '+(5-P.still).toFixed(1)+' sn';
     return online?'Çevrimiçi prova':'';
   }
   function step(st,dt,now,motionGuard){
     if(!st)return;
     const P=st.player, G=st.game;
-    const note=signature(P,st.training?.online);
+    const warning=heroId==='pulse'&&st.shots.some(s=>!s[11]&&s[13]&&Math.hypot(s[2]-P.pos[0],s[3]-P.pos[1],s[4]-P.pos[2])<75);
+    const note=warning?'Füze yaklaşıyor · G kalkan':signature(P,st.training?.online);
     statusBox.hidden=!note;if(note)write(statusBox,note);
-    cooldown(slam,P.slamCd);cooldown(power,P.powerCd);
+    const collapse=P.gravity;
+    const held=P.held||P.grip;
+    const useGrab=held?'Fırlat':P.link?'Bağlı':P.liftObjects?'Bırak':P.ward?'Koru':'';
+    const gCd=useGrab?0:P.gCd;
+    cooldown(slam,collapse?0:P.slamCd);cooldown(power,P.powerCd);
+    cooldown(dive,0);cooldown(grab,gCd);
+    if(collapse)write(slam.lastElementChild,'Yere çarp');
+    if(P.pound)write(dive.lastElementChild,'İnişte');
+    if(useGrab)write(grab.lastElementChild,useGrab);
+    if(touchGrab){
+      write(touchGrab,useGrab||(gCd>.01?Math.ceil(gCd)+' sn':grabName));
+      touchGrab.classList.toggle('cool',gCd>.01);
+    }
     const rapid=roster.weapon.period>0&&roster.weapon.period<.1;
     const shooting=rapid&&P.shotT>.19&&P.shotCd<.1;
     cooldown(weapon,P.hook||shooting?0:P.shotCd);
-    cooldown(dash,P.returnT||P.ward?0:P.moveCd);
-    const status=P.returnT?'Geri dön '+P.returnT.toFixed(1):P.ward?'Kalkan '+Math.ceil(P.ward):'';
+    cooldown(dash,P.returnT||heroId==='vega'&&P.charges?0:P.moveCd);
+    const status=P.returnT?'Geri dön '+P.returnT.toFixed(1):P.flight||P.ram?'Durdur':heroId==='vega'&&P.charges?P.charges+' / 3':'';
     if(status)write(dash.lastElementChild,status);
     if(P.hook)write(weapon.lastElementChild,'Bağlı');
     if(shooting||st.laser?.on)write(weapon.lastElementChild,'Ateş');
     const blocked=Math.max(P.knock,P.stun,P.respawn);
     if(blocked){
-      for(const row of [weapon,dash,power,slam]){
+      for(const row of [weapon,dash,power,slam,grab,dive]){
         row.classList.add('cool');
         write(row.lastElementChild,'Bekle');
       }
@@ -130,18 +164,20 @@ export function battleView(scene,camera,heroId,mode,map){
     if(touchWeapon)touchWeapon.classList.toggle('cool',!!blocked||(!P.hook&&!shooting&&P.shotCd>0));
     if(touchDash){
       write(touchDash,status||(P.moveCd?P.moveCd.toFixed(1)+' sn':dashText));
-      touchDash.classList.toggle('cool',!!blocked||!!P.moveCd&&!P.returnT);
+      touchDash.classList.toggle('cool',!!blocked||!!P.moveCd&&!status);
     }
     if(touchPower) {
       write(touchPower,P.powerCd>.01?Math.ceil(P.powerCd)+' sn':roster.power.toLocaleUpperCase('tr-TR'));
-      write(touchSlam,P.slamCd>.01?Math.ceil(P.slamCd)+' sn':'ŞOK');
+      write(touchSlam,collapse?'YERE ÇARP':P.slamCd>.01?Math.ceil(P.slamCd)+' sn':kit.e.toLocaleUpperCase('tr-TR'));
       touchPower.classList.toggle('cool',!!blocked||P.powerCd>.01);
-      touchSlam.classList.toggle('cool',!!blocked||P.slamCd>.01);
+      touchSlam.classList.toggle('cool',!!blocked||!collapse&&P.slamCd>.01);
+      touchDive.classList.toggle('cool',!!blocked);
     }
     {
       for(const [row,button,key,cd] of [
         [weapon,touchWeapon,'weapon',P.shotCd],[dash,touchDash,'move',P.moveCd],
-        [slam,touchSlam,'slam',P.slamCd],[power,touchPower,'power',P.powerCd]]){
+        [slam,touchSlam,'slam',P.slamCd],[power,touchPower,'power',P.powerCd],
+        [dive,touchDive,'dive',P.pound?1:0]]){
         const low=!blocked&&cd<=.01&&missingEnergy(roster,P,st.energy,key);
         if(button&&!!button.dataset.low!==!!low){
           if(low)button.dataset.low='1';else delete button.dataset.low;
@@ -159,7 +195,7 @@ export function battleView(scene,camera,heroId,mode,map){
     const hint= G.outside?'Çemberin dışındasın · Meydana dön':G.phase===3 && mode==='mahalle'?'Son düello · Can azalıyor':P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
       G.waveT>0 ? `Sonraki dalga · ${Math.ceil(G.waveT)}` :
       P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : mode==='mahalle'&&G.elapsed<3.5 ? 'Rakibe dön · '+(touchParry?'KONTRA':parry.firstElementChild.textContent+' ile kontra yap') : '';
-    write(msg,hint || (P.counter>0?'Kontra · Şok dalgası hazır':P.parry>0?'Savunma':''));
+    write(msg,hint || (P.counter>0?'Kontra · E hazır':P.parry>0?'Savunma':''));
     msg.classList.toggle('counter',P.counter>0);
     if(!duel)return;
     cooldown(parry,P.parryCd);
@@ -209,19 +245,21 @@ export function battleView(scene,camera,heroId,mode,map){
         h.seal.scale.setScalar((st.story.rage?1.28:1)+.09*Math.sin(now*6));
         h.mesh.material.emissive.lerp(h.seal.children[0].material.color,st.story.rage ? .42:.17);
       }
-      tag.hidden=b.hp<=0;
+      g.visible=!b.hidden;
+      const radar=heroId==='pulse'||heroId==='vega'&&b.hp<b.maxHp*.3;
+      tag.hidden=b.hp<=0||b.hidden;
       if(tag.hidden)continue;
-      if(mode==='mahalle' && b.incoming===null && distance>31 && !tag.classList.contains('locked')){
+      if(!radar&&mode==='mahalle' && b.incoming===null && distance>31 && !tag.classList.contains('locked')){
         tag.hidden=true;continue;
       }
       locate(tag,g.position,camera,distance);
       const soon=b.incoming!==null && b.incoming<=.36;
       alert ||= soon;
-      tag.classList.toggle('obstructed',!!b.covered);
+      tag.classList.toggle('obstructed',!!b.covered&&!radar);
       tag.classList.toggle('threat',b.incoming!==null);
       tag.classList.toggle('imminent',soon);
       tag.style.setProperty('--windup',b.windup);
-      write(tag.lastChild,b.attackType||(b.covered?'Siper':''));
+      write(tag.lastChild,P.marks?.includes(b.id)?'İşaretli':b.static?b.static+' / 5 yük':b.attackType||(b.covered?'Siper':''));
       write(tag.firstChild,`${b.incoming!==null&&b.windup>.15?'! ':''}${b.boss?chapter.boss:heroById(b.hero).name} · ${Math.round(distance)} m`);
       tag.children[1].value=b.hp/b.maxHp;
     }

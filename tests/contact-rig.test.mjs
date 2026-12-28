@@ -114,9 +114,9 @@ test('Kopma cephesi ters yükte yön değiştirir, aralık ve toplam korunur',()
 for(const [id,params,angle] of [
   ['esik',{collapse:.04},h=>h.hands[0].rotation.y],
   ['volta',{chainAim:[5,2,-4],powerT:.4},h=>h.head.rotation.y],
-  ['hukum',{ward:8,cage:.4},h=>h.elbows[0].rotation.x],
+  ['hukum',{rock:.8,flight:true},h=>h.elbows[0].rotation.x],
   ['vega',{hook:[2,3,-8],tension:.9},h=>h.torso.rotation.z],
-  ['pulse',{powerT:2.84},h=>h.kit[0].rotation.x],
+  ['pulse',{powerT:.39},h=>h.kit[0].rotation.x],
   ['vortex',{vel:[33,0,6]},h=>h.body.waist.rotation.z]
 ])test(id+' · sabit güç pozu 30, 60 ve 120 Hz’de aynı açıyı korur',async()=>{
   const results=[];

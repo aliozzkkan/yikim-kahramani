@@ -1,6 +1,6 @@
-import {lockScore} from './combat.js';
+import {lockScore} from './combat.js?v=171';
 import * as THREE from './vendor/three.module.min.js';
-import {chapters, chapterFor, focusPoint} from './campaign.js?v=166';
+import {chapters, chapterFor, focusPoint} from './campaign.js?v=171';
 
 const $=id=>document.getElementById(id);
 const write=(node,s)=>{ if(node.textContent!==s)node.textContent=s; };
@@ -124,12 +124,11 @@ function storyView(scene,camera,map) {
 }
 export function encounters(scene,camera,map,mode,player,settings) {
   const story=mode==='hikaye'?storyView(scene,camera,map):null;
-  const streak=$('streak'),hint=$('combatHint');
-  const names={jab:'Direkt',uppercut:'Aparkat',kick:'Bitirici tekme',spike:'Yere çakma',throw:'Fırlatma'};
+  const hint=$('combatHint');
   let lock=0;
   function findTarget(st){
     if(lock===-1)return st.story?.target;
-    return st.bots.find(b=>b.id===lock && b.hp>0)?.pos;
+    return st.bots.find(b=>b.id===lock && b.hp>0&&!b.hidden&&(st.player.hero!=='vega'||target.fromArray(b.pos).distanceTo(player.pos)<=80))?.pos;
   }
   return {
     get lock(){return lock;},
@@ -149,7 +148,7 @@ export function encounters(scene,camera,map,mode,player,settings) {
         const ray=target.fromArray(b.pos).sub(training?camera.position:player.pos);
         const d=ray.length(), angle=1-ray.normalize().dot(camera.getWorldDirection(axis));
         const score=lockScore(1-angle,d,b.covered,training);
-        if(b.hp>0 && score<best){ lock=b.id;best=score; }
+        if(b.hp>0&&!b.hidden&&(st.player.hero!=='vega'||target.fromArray(b.pos).distanceTo(player.pos)<=80)&&score<best){ lock=b.id;best=score; }
       }
 
     },
@@ -175,20 +174,14 @@ export function encounters(scene,camera,map,mode,player,settings) {
       if(story)story(st,t);
       const p=st.player;
       for(const [id,actor] of battle.bots)actor.tag.classList.toggle('locked',id===lock);
-      streak.hidden=!p.chain;
-      if(p.chain){
-        write(streak.firstChild,p.chain+'×');
-        write(streak.children[1],names[p.strike]+'  ·  '+(mode==='antrenman'?p.damage.toLocaleString('tr-TR'):p.damage));
-        streak.lastElementChild.style.transform='scaleX('+p.chainTime/1.65+')';
-      }
       const touch=document.body.classList.contains('touch');
       const txt=p.grip ? (touch?'TUT  Fırlat   /   ÇAKIL  Yere indir':'G  Fırlat    ·    X  Yere çak') :
         st.story?.inZone && lock<=0 ? (touch?'Çubuğu bırak   ·   KİLİT ile rakibe dön':'W’yi bırak   ·   L ile kilidi değiştir') :
-        mode==='antrenman' ? (touch||st.training?.online?'':lock?'L   Kilidi bırak    ·    T   Kamera':st.game.elapsed<14?'L   Kilitlen    ·    J J K   Seri vuruş    ·    T   Kamera':'') :
+        mode==='antrenman' ? (touch||st.training?.online?'':lock?'L   Kilidi bırak    ·    T   Kamera':st.game.elapsed<14?'L   Kilitlen    ·    J   Yumruk    ·    K   Tekme    ·    T   Kamera':'') :
         lock ? (touch?'Kilit etkin':'L   ·   Kilidi bırak') :
         st.story?.target?(touch?'KİLİT  /  Çubukla ilerle':'L   Hedefe kilitlen    ·    W   İlerle') :
         mode==='mahalle' && st.game.elapsed<10 ? (touch?'KİLİT ile rakip seç':'L   Hedefe kilitlen    ·    T   Kamera') :
-        st.bots.length && st.game.elapsed<17 && mode!=='mahalle' ? (touch?'Yaklaş ve üç kez vur':'L   Kilitlen    ·    J J K   Seri vuruş    ·    G   Yakala'):'';
+        st.bots.length && st.game.elapsed<17 && mode!=='mahalle' ? (touch?'Hedefe kilitlen':'L   Kilitlen    ·    J   Yumruk    ·    K   Tekme    ·    G   Yetenek'):'';
       hint.hidden=!txt || !!st.story?.warning;
       if(txt)write(hint,touch?txt:txt.replace(/\b[A-Z]\b/g,k=>settings.bind[k]||k));
     }

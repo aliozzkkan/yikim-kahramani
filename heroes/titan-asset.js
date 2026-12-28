@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {kickPhase} from '../combat.js?v=167';
+import {kickPhase} from '../combat.js?v=171';
 import {rigAsset} from './rig-asset.js?v=166';
 
 const asset=rigAsset('Titan · Ocak','assets/titan.glb?v=167',
@@ -16,10 +16,18 @@ export function sampleTitan(h,state,t,phase,limp,kick,dt){
   const vy=state.vel?.[1]||0;
   const speed=Math.hypot(state.vel?.[0]||0,state.vel?.[2]||0);
   let name='Breath',u=t/asset.clips.Breath.duration%1,w=.85,mirror=false;
-  if(state.held||state.caught||state.grip||state.parry||state.pound||state.slamCd>.81||limp>.55){
+  if(state.held||state.caught||state.grip||state.parry||state.pound||limp>.55){
     pose.weight=0;pose.name='';return;
   }
-  if(state.kick>0){
+  if(state.ram){
+    name='Ram';u=.47+.08*Math.sin(t*22);w=1;
+  }else if(state.rock){
+    name='Cast';u=.08+.29*state.rock;w=1;
+  }else if(state.leap){
+    name='Brace';u=.61-.49*state.leap;w=1;
+  }else if(state.seismic){
+    name='Fault';u=1-state.seismic/.55;
+  }else if(state.kick>0){
     name='Kick';u=kickPhase(state.kick);w=1;
   }else if(state.powerT>0){
     name='Fault';u=1-state.powerT/.55;
