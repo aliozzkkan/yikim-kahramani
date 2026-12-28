@@ -56,6 +56,31 @@ export function graphicsPolicy(mode,{secure,gpu,software,compact,hdr,alpha}){
   return '';
 }
 
+// Otomatik modda önce pahalı ışık geçişini bırak. Art arda ölçülen
+// yük sürerse WebGL2'ye dön. Eski zaman damgası yeniden denemeyi kilitlemesin.
+export function graphicsBudget(){
+  let level=0,slow=0,good=0,high=0,last=0,wait=0;
+  return function decide(tier,ms,sample,gpuMs){
+    const dt=ms>0&&ms<500?Math.min(100,ms):0;
+    if(tier>1){level=2;good=slow=high=0;wait=1600;last=sample;return level;}
+    if(sample!==last){
+      last=sample;
+      high=gpuMs>7?high+1:Math.max(0,high-1);
+    }
+    slow=ms>36?slow+dt:Math.max(0,slow-2*dt);
+    good=ms<24&&dt>0?good+dt:0;
+    if(level===2){
+      wait=Math.max(0,wait-dt);
+      if(!wait&&good>=1400){level=1;slow=high=good=0;}
+    }else if(slow>950||high>=3){
+      level++;slow=high=good=0;wait=12000;
+    }else if(level===1&&good>4200&&(!gpuMs||gpuMs<4.8)){
+      level=0;good=0;
+    }
+    return level;
+  };
+}
+
 export function hybridRenderer(renderer,cinema,settings,software,compact){
   const source=renderer.domElement;
   const mode=settings.graphics;
@@ -64,7 +89,8 @@ export function hybridRenderer(renderer,cinema,settings,software,compact){
   let reason=graphicsPolicy(mode,{secure:window.isSecureContext,gpu:!!navigator.gpu,software,compact,
     hdr:renderer.extensions.has('EXT_color_buffer_float'),alpha:gl.getContextAttributes()?.alpha});
   const hint=document.getElementById('graphicsHint');
-  let device,canvas,fx,capture,active=false,closed=false,slow=0,paused=false;
+  let device,canvas,fx,capture,active=false,closed=false,protection=0;
+  const decide=graphicsBudget();
   let pending=false,fallback=false;
   const status=()=>active?'WebGL2 + WebGPU':'WebGL2';
   function describe(){
@@ -95,7 +121,7 @@ export function hybridRenderer(renderer,cinema,settings,software,compact){
     const timer=setTimeout(()=>stop('WebGPU zaman aşımı'),manual?90000:18000);
     try{
       const [adapter,{createEffects}]=await Promise.all([
-        navigator.gpu.requestAdapter({powerPreference:'high-performance'}),import('./gpu-effects.js?v=168')]);
+        navigator.gpu.requestAdapter({powerPreference:'high-performance'}),import('./gpu-effects.js?v=169')]);
       if(closed)return;
       if(!adapter)return stop('WebGPU aygıtı bulunamadı');
       fallback=!!(adapter.info?.isFallbackAdapter||adapter.isFallbackAdapter);
@@ -121,23 +147,23 @@ export function hybridRenderer(renderer,cinema,settings,software,compact){
   }
   if(!reason)start();else describe();
   window.addEventListener('pagehide',e=>{if(!e.persisted)stop('');});
-  function render(scene,camera,tier,dt,ms){
-    // Otomatik seçimde iki düşük kalite kademesi ek aktarım yapmaz.
+  function render(scene,camera,tier,dt,ms,climate,sun,hero){
     if(fx&&!manual){
-      slow=ms>36&&ms<2000?slow+Math.min(ms,100):Math.max(0,slow-30);
-      if(!paused&&(tier>1||slow>1700||fx.overBudget)){
-        paused=true;reason='Performans koruması';describe();
+      const level=decide(tier,ms,fx.samples,fx.cost);
+      if(level!==protection){
+        protection=level;
+        reason=level===2?'Performans koruması':level===1?'Hafif efektler':'';
+        describe();
       }
-      if(paused&&tier===0&&slow===0&&!fx.overBudget){paused=false;reason='';}
     }
-    if(fx&&!paused){
+    if(fx&&protection<2){
       try{
         if(!capture){
           cinema.release?.();
           capture=sceneCapture(renderer);
         }
         capture.draw(scene,camera);
-        fx.present(source,camera,tier,dt,settings.softFX);
+        fx.present(source,camera,protection===1?2:tier,dt,settings.softFX,climate,sun,hero);
         enable(true);
         return;
       }catch(err){stop('WebGPU aktarım hatası',err);}
@@ -150,5 +176,5 @@ export function hybridRenderer(renderer,cinema,settings,software,compact){
     shock(x,y,z,power){if(active)fx.shock(x,y,z,power);},
     reset(){fx?.reset();},
     get active(){return active;},get name(){return status();},
-    get stats(){return {mode,backend:status(),pending,reason,fallback,...fx?.stats};}};
+    get stats(){return {mode,backend:status(),protection,pending,reason,fallback,...fx?.stats};}};
 }

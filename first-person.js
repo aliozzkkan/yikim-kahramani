@@ -40,9 +40,11 @@ export function viewArms(scene,hero){
   const goal=new T.Vector3();
   let guard=0,phase=0,drop=0,turn=0,move=0;
   const curl=[.55,.55];
+  let breathPitch=0,oldPitch=null;
+  const direction=new T.Vector3();
   return (visible,cam,dt,p,speed)=>{
     h.group.visible=visible;
-    if(!visible){holding=false;carry=release=0;return;}
+    if(!visible){holding=false;carry=release=breathPitch=0;oldPitch=null;return;}
     const car=p.heldCar>=0;
     if(holding&&!car)release=1;
     holding=car;
@@ -58,6 +60,11 @@ export function viewArms(scene,hero){
     drop+=(Math.min(1,(p.hit||0)*.62+(p.knock||0)+(p.stun||0)) -drop)*k;
     turn+=(m.turn-turn)*k;
     move+=((p.ground?Math.min(1,speed/12):0)-move)*k;
+    const dynamics=hero.dynamics;
+    const pitch=cam.getWorldDirection(direction).y;
+    const tilt=oldPitch==null?0:T.MathUtils.clamp((pitch-oldPitch)/Math.max(.008,dt),-2,2);
+    oldPitch=pitch;
+    breathPitch+=(tilt-breathPitch)*(1-Math.exp(-dt*(heavy?9:16)));
     phase+=dt*(6+Math.min(10,speed*.74));
     h.group.position.copy(cam.position);h.group.quaternion.copy(cam.quaternion);
     const ratio=Math.min(1,cam.aspect/1.4),zoom=Math.tan(cam.fov*Math.PI/360)/.84;
@@ -78,7 +85,7 @@ export function viewArms(scene,hero){
       const cast=Math.max(p.hook&&i?1:0,m.cast*(i||mage||heavy?1:.55),m.shot*(i?1:.2),p.grip?.87:0);
       const straight=Math.max(punch,cast,p.pound?1:0,sun?soar*(i?.86:p.dash?.74:.16):m.fly*(i?.84:.25));
       const sweep=(p.strike==='uppercut'?punch:0);
-      const pump=side*move*Math.cos(phase);
+      const pump=side*move*Math.cos(hero.body.stride-.26);
       // Blender'daki omuz ve dirsek hareketini nişangâhı açık bırakacak
       // şekilde kamera uzayına yansıt. Araç taşıma ve karşı hamle öncelikli.
       const pose=hero.titanPose||hero.suitPose;
@@ -138,6 +145,16 @@ export function viewArms(scene,hero){
         point.y+=zoom*(.092*lift-.04*roll-.026*weight);
         point.z+=.047*roll-.064*extend;
       }
+      // Omuz, gövdenin hız değişimini önce karşılar. Bilekler ağırlık
+      // aktarımını daha geç tamamlar. Etki vuruşun temasında sıfırlanır.
+      if(dynamics){
+        const loose=dynamics.free*(1-guard)*(1-drop)*(1-carry);
+        const landing=dynamics.settle,pre=dynamics.brace;
+        const step=move*Math.sin(hero.body.stride*2-.48);
+        point.x+=ratio*zoom*loose*(-.032*dynamics.side+.032*side*pre+.011*side*step);
+        point.y+=zoom*loose*(.047*pre-.089*landing-.016*breathPitch-.012*step);
+        point.z+=loose*(.038*dynamics.forward+.017*side*dynamics.lag+.045*landing);
+      }
       point.x+=side*.074*push*ratio;
       point.y+=.055*push;
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
@@ -170,6 +187,10 @@ export function viewArms(scene,hero){
       }
       if(staff && i)hand.rotation.x+=.4;
       if(i)hand.rotation.x+=fire*.18;
+      if(dynamics){
+        hand.rotation.x+=dynamics.free*(.146*breathPitch+.21*dynamics.settle);
+        hand.rotation.z+=dynamics.free*(.19*dynamics.side+.17*dynamics.lag);
+      }
       hand.rotation.x+=(.53-hand.rotation.x)*carry;
       hand.rotation.z+=side*.37*carry;
       hand.rotation.y-=side*.67*carry;

@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import * as wgsl from './gpu-shaders.js?v=168';
+import {jointStream} from './hero-stream.js?v=169';
+import * as wgsl from './gpu-shaders.js?v=169';
 
 // Kuyruk yalnızca olayları taşır. Bir grup 64 ayrı parçacık üretir.
 // Başlangıç ve son daima grup sınırında, bir kare kendini ezemez.
@@ -73,7 +74,7 @@ function gpuTimer(device){
         }
       }).catch(()=>{}).finally(()=>{busy=false;});
     },
-    get pressure(){return samples>=3&&average>7;},
+    get samples(){return samples;},
     get ms(){return average==null?null:Math.round(average*100)/100;},
     dispose(){alive=false;querySet.destroy();result.destroy();resolve.destroy();}
   };
@@ -91,31 +92,35 @@ export async function createEffects(device,canvas){
     const source=module(name);
     return device.createRenderPipelineAsync({layout:'auto',label:name,
       vertex:{module:source,entryPoint:'vs'},
+      primitive:{cullMode:name==='solids'?'back':'none'},
       fragment:{module:source,entryPoint:'fs',targets:[{format,blend}]}});
   };
-  const [spawn,step,light,finish,draw]=await Promise.all([
-    compute(dynamics,'launch'),compute(dynamics,'integrate'),compute(module('lighting'),'diffuse'),
-    render('compose'),render('particles',{
-      color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
-      alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}})
+  const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
+    alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
+  const [spawn,step,light,trace,finish,draw,solids,trails]=await Promise.all([
+    compute(dynamics,'launch'),compute(dynamics,'integrate'),compute(module('lighting'),'diffuse'),compute(module('transport'),'trace'),
+    render('compose'),render('particles',blend),render('solids',blend),render('trails',blend)
   ]);
   ctx.configure({device,format,alphaMode:'opaque'});
   const usage=GPUBufferUsage,storage=usage.STORAGE|usage.COPY_DST;
   const buffer=(label,size,flags=storage)=>device.createBuffer({label,size,usage:flags});
-  const uniform=buffer('Kamera',128,usage.UNIFORM|usage.COPY_DST);
+  const uniform=buffer('Kamera',320,usage.UNIFORM|usage.COPY_DST);
+  const poseBuffer=buffer('Eklem izleri',1024),stream=jointStream();
   const pool=buffer('Yıkım',capacity*64),events=buffer('Olaylar',groups*64);
-  const visible=buffer('Görünür parçalar',capacity*4),args=buffer('Çizim',16,storage|usage.INDIRECT);
+  const visible=buffer('Görünür parçalar',capacity*8),args=buffer('Çizim',32,storage|usage.INDIRECT);
   const batch=burstQueue(),timer=gpuTimer(device);
   const group=(pipeline,...resources)=>device.createBindGroup({
     layout:pipeline.getBindGroupLayout(0),
     entries:resources.flatMap((item,binding)=>item?[{binding,resource:item instanceof GPUBuffer?{buffer:item}:item}]:[])
   });
   const init=group(spawn,null,pool,events);
-  const movement=group(step,uniform,pool,null,visible,args);
+  let movement,history=[],tracing,slot=0,valid=false;
+  const lastView=new T.Matrix4(),sunUV=new T.Vector4();
+  const cameraPos=new T.Vector3(),look=new T.Vector3(),lastPos=new T.Vector3(),lastLook=new T.Vector3();
   const sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
   const matrix=new T.Matrix4(),screen=new T.Vector4(),wave=new T.Vector3();
-  const values=new Float32Array(32),counts=new Uint32Array([6,0,0,0]);
-  let source,reduced,illumination,composite,billboards,seconds=0,frames=0;
+  const values=new Float32Array(80),counts=new Uint32Array([6,0,0,0,12,0,0,0]);
+  let source,reduced,illumination,composite,billboards,shards,ribbons,seconds=0,frames=0;
   let waveAge=10,wavePower=0,clear=false;
   function resize(w,h,tier){
     const div=tier<1?2:tier===1?3:4;
@@ -129,7 +134,18 @@ export async function createEffects(device,canvas){
       usage:u.STORAGE_BINDING|u.TEXTURE_BINDING});
     const original=source.createView(),low=reduced.createView();
     illumination=group(light,uniform,original,low);
-    composite=group(finish,uniform,original,low,sampler);
+    movement=group(step,uniform,pool,null,visible,args,original);
+    for(const map of history)map.destroy();
+    const scale=tier===0?3:4;
+    const size=tier<2?[Math.ceil(w/scale),Math.ceil(h/scale)]:[1,1];
+    history=[0,1].map(()=>device.createTexture({label:'Zamansal ışık',size,format:'rgba16float',
+      usage:u.STORAGE_BINDING|u.TEXTURE_BINDING}));
+    const pair=history.map(map=>map.createView());
+    tracing=pair.map((dest,i)=>group(trace,uniform,original,pair[1-i],dest));
+    composite=pair.map(view=>group(finish,uniform,original,low,sampler,view));
+    valid=false;
+    ribbons=group(trails,uniform,poseBuffer,original);
+    shards=group(solids,uniform,pool,visible,original);
     billboards=group(draw,uniform,pool,visible,original);
     // Ölçeği sınırlayarak dinamik çözünürlüğün kazancını koru.
     const ratio=Math.max(1,Math.min(1.26,innerWidth*devicePixelRatio/w,Math.sqrt(4200000/(w*h))));
@@ -139,7 +155,7 @@ export async function createEffects(device,canvas){
     if(waveAge<.17&&power<wavePower*.9)return;
     wave.set(x,y,z);wavePower=Math.min(3,power);waveAge=0;
   }
-  function present(input,camera,tier,dt,soft){
+  function present(input,camera,tier,dt,soft,climate={},sun,hero){
     const {width:w,height:h}=input;
     resize(w,h,tier);
     const queue=device.queue;
@@ -150,6 +166,18 @@ export async function createEffects(device,canvas){
     values[16]=w;values[17]=h;values[18]=dt;values[19]=seconds;
     values[20]=tier;values[21]=soft?.42:1;values[22]=tier===0?.29:.4;
     const focal=values[23]=camera.projectionMatrix.elements[5];
+    camera.matrixWorld.toArray(values,32);
+    lastView.toArray(values,48);
+    values[64]=camera.projectionMatrix.elements[0];values[65]=focal;
+    sunUV.set(sun?.x??0,sun?.y??1,sun?.z??0,0).applyMatrix4(matrix);
+    values[66]=.5+.5*sunUV.x/Math.max(.1,sunUV.w);values[67]=.5-.5*sunUV.y/Math.max(.1,sunUV.w);
+    values[68]=climate.wet||0;
+    values[69]=sunUV.w>.12?(1-(climate.night||0))*(1-.86*(climate.rain||0)):0;
+    values[70]=climate.dusk||0;
+    cameraPos.setFromMatrixPosition(camera.matrixWorld);camera.getWorldDirection(look);
+    values[71]=valid&&look.dot(lastLook)>.89&&cameraPos.distanceToSquared(lastPos)<36?1:0;
+    lastPos.copy(cameraPos);lastLook.copy(look);lastView.copy(matrix);
+    values[72]=sun?.x??0;values[73]=sun?.y??1;values[74]=sun?.z??0;values[75]=(frames*.618034)%1;
     values[27]=0;
     if(!soft&&waveAge<.39){
       screen.set(wave.x,wave.y,wave.z,1).applyMatrix4(matrix);
@@ -163,6 +191,9 @@ export async function createEffects(device,canvas){
     }
     waveAge+=dt;
     values[29]=batch.extent;values[30]=canvas.width;values[31]=canvas.height;
+    if(tier>=2)stream.reset();
+    else if(stream.take(hero,seconds,soft))queue.writeBuffer(poseBuffer,64*stream.slot,stream.data);
+    values[76]=stream.slot;values[77]=stream.length;
     queue.writeBuffer(uniform,0,values);
     const encoder=device.createCommandEncoder();
     if(clear){encoder.clearBuffer(pool);clear=false;}
@@ -180,27 +211,35 @@ export async function createEffects(device,canvas){
       run(step,movement,batch.extent/block);
     }
     run(light,illumination,Math.ceil(reduced.width/8),Math.ceil(reduced.height/8));
+    if(tier<2)run(trace,tracing[slot],Math.ceil(history[slot].width/8),Math.ceil(history[slot].height/8));
     pass.end();
     const display=encoder.beginRenderPass({timestampWrites:measure?timer.end:undefined,colorAttachments:[{
       view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
-    display.setPipeline(finish);display.setBindGroup(0,composite);display.draw(3);
+    display.setPipeline(finish);display.setBindGroup(0,composite[slot]);display.draw(3);
     if(batch.extent){
+      if(tier<2){display.setPipeline(solids);display.setBindGroup(0,shards);display.drawIndirect(args,16);}
       display.setPipeline(draw);display.setBindGroup(0,billboards);display.drawIndirect(args,0);
+    }
+    if(stream.length>1){
+      display.setPipeline(trails);display.setBindGroup(0,ribbons);
+      display.draw((stream.length-1)*18,3);
     }
     display.end();
     if(measure)timer.encode(encoder);
     queue.submit([encoder.finish()]);
     if(measure)timer.read();
-    batch.advance(dt,tier);frames++;
+    valid=tier<2;slot=1-slot;batch.advance(dt,tier);frames++;
   }
   return {present,shock,emit:batch.add,
-    reset(){batch.reset();waveAge=10;clear=true;},
-    get overBudget(){return timer?.pressure;},
-    get stats(){return {frames,postMs:timer?.ms??null,submitted:batch.submitted,capacity,scan:batch.extent,
+    reset(){stream.reset();valid=false;batch.reset();waveAge=10;clear=true;},
+    get samples(){return timer?.samples||0;},
+    get cost(){return timer?.ms??null;},
+    get stats(){return {frames,joints:stream.length,history:!!values[71],indirect:valid?[history[0].width,history[0].height]:null,postMs:timer?.ms??null,submitted:batch.submitted,capacity,scan:batch.extent,
       output:[canvas.width,canvas.height],light:reduced?[reduced.width,reduced.height]:null};},
     dispose(){
+      for(const map of history)map.destroy();
       timer?.dispose();source?.destroy();reduced?.destroy();
-      for(const b of [uniform,pool,events,visible,args])b.destroy();
+      for(const b of [poseBuffer,uniform,pool,events,visible,args])b.destroy();
       ctx.unconfigure();
     }};
 }

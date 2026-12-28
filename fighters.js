@@ -5,7 +5,8 @@ import {contactTime} from './combat.js?v=167';
 import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=167';
 import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=167';
 import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=167';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=167';
+import {createDynamics} from './heroes/dynamics.js?v=169';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=169';
 import {styles} from './heroes/index.js?v=166';
 import {makeMotion} from './heroes/motion.js?v=166';
 import { heroById, HEROES } from './roster.js?v=166';
@@ -887,6 +888,8 @@ function alignPunch(h,point,amount){
 }
 export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   const {id,root,torso,head,arms,elbows,hands,legs,knees}=h;
+  const dynamics=h.dynamics??=createDynamics(h);
+  dynamics.restore();
   h.drop=state.soleDrop||1;
   h.grounded=!!(state.ground||state.planted);
   const heavy=id==='titan', quick=id==='vega', tech=id==='pulse', fin=id==='vortex', royal=id==='volta';
@@ -963,6 +966,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   }
   const limp=launched||state.caught?1:Math.max(hit*.68,stun*.61);
   h.motion.update(h,dt,t,state,fly,attack,limp,h.hand,phase,contact,kick);
+  dynamics.sample(dt,state,fly,limp);
   if(heavy)sampleTitan(h,state,t,phase,limp,kick,dt);
   if(id==='solar')sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed);
   if(!heavy&&id!=='solar')sampleSuit(h,state,t,phase,limp,kick,contact,speed,fly,dt);
@@ -1064,6 +1068,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   }
   bodyPose(h,state,dt,k,fly,limp,kick);
   if(h.suitPose)followSkill(h,state,dt);
+  dynamics.apply(state,t);
   if(state.strikePoint&&!kick&&!limp)alignPunch(h,state.strikePoint,attack);
   const fx=h.mesh.material.userData;
   fx.wear.value=state.maxHp?clamp(1-state.hp/state.maxHp):0;

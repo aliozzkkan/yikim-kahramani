@@ -1,3 +1,4 @@
+import {parallax,masonryFinish,relief,roadSkin} from './city-surface.js?v=169';
 import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=166';
 // Şehir ışığı, cepheler ve Manhattan'ın uzak silueti. Yalnızca çizim verileri üretir.
 import { resource } from './resources.js';
@@ -430,10 +431,14 @@ export function asphalt(material,sun) {
     sh.uniforms.dusk=dusk;
     sh.uniforms.skylineEnv={value:reflections.texture};
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      ${relief}
       uniform vec3 asphaltSun;
       uniform float wet,night,clock;
       uniform float dusk;
       uniform samplerCube skylineEnv;`)
+      .replace('#include <map_fragment>','#include <map_fragment>\n'+roadSkin)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.16,dampRoad);')
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=grainNormal(normal,-vViewPosition,roadDepth);')
       .replace('#include <opaque_fragment>',`
         vec3 viewRay=normalize(cityPt-cameraPosition);
         vec3 mirrorRay=reflect(viewRay,vec3(0.,1.,0.));
@@ -454,7 +459,7 @@ export function asphalt(material,sun) {
           float ring=sin(113.*(rr-age*.32))*exp(-32.*abs(rr-age*.32))*(1.-age);
           mirrorRay.xz+=center*ring*.82*wet*(1.-smoothstep(9.,24.,distance(cameraPosition,cityPt)));
           mirrorRay=normalize(mirrorRay);
-          wetArea=mix(wetArea,1.,wet*.6);
+          wetArea=mix(wetArea,puddles,.76);
         }
         float glint=pow(max(dot(mirrorRay,asphaltSun),0.),125.);
         vec3 reflected=mix(vec3(.13,.21,.32),vec3(.37,.15,.13),dusk);
@@ -463,7 +468,7 @@ export function asphalt(material,sun) {
           reflected=mix(reflected,city.rgb,city.a*clamp(dusk+wet,0.,1.));
         }
         reflected=mix(reflected,reflected*vec3(.25,.48,.88),night);
-        outgoingLight*=1.-wet*.33;
+        outgoingLight*=1.-wet*.21;
         outgoingLight+=angle*(.075+.18*wetArea+.2*dusk+wet*wetArea*.68)*reflected;
         outgoingLight+=mix(vec3(1.,.53,.21),vec3(.34,.62,1.),night)*glint*(.03+wetArea*.42)*dusk;
         #include <opaque_fragment>`);
@@ -640,8 +645,8 @@ export function skyline(scene, buildings, pitch, floor, baked) {
 
 // Çöken panellerin üzerinde desen kaymaması için özgün konum ve yerel UV kullanılır.
 // Çatı ekipmanı ve ekranları mevcut parça ölçülerinden ayırt ediyoruz.
-export function finishPanels(materials, region) {
-  const signs=shopAtlas(region);
+export function finishPanels(materials, region,city=region) {
+  const signs=shopAtlas(city==='mahalle'?'istanbul':region);
   const glass = new THREE.MeshBasicMaterial({transparent:true, opacity:.94});
   glass.onBeforeCompile = sh => {
     Object.assign(sh.uniforms,{night,wet,clock});
@@ -658,7 +663,7 @@ export function finishPanels(materials, region) {
         vec3 ax=instanceMatrix[0].xyz,ay=instanceMatrix[1].xyz,az=instanceMatrix[2].xyz;
         roomRay=vec3(dot(sight,ax)/max(.0001,dot(ax,ax)),
           dot(sight,ay)/max(.0001,dot(ay,ay)),dot(sight,az)/max(.0001,length(az)*2.9));`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;'+facadeGLSL+roomShader)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 pane, sight;'+facadeGLSL+roomShader.replace('  if(depth>.39){',parallax+'  if(depth>.39){'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 uv = pane.xy;
         vec2 p = (vec2(floor(pane.z*4.)*2.,floor(pane.z*5.)) + uv) * vec2(4.,3.2);
@@ -703,10 +708,13 @@ export function finishPanels(materials, region) {
     m.customProgramCacheKey=()=>key+'|weather-'+kind;
     m.onBeforeCompile=(sh,renderer)=>{
       before.call(m,sh,renderer);
+      sh.uniforms.wallWet=wet;
       const varying='varying vec3 masonry;';
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+varying)
         .replace('#include <begin_vertex>','#include <begin_vertex>\n masonry=(chunkRestM()*vec4(position,1.)).xyz;');
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+varying)
+        .replace('#include <common>', '#include <common>\nuniform float wallWet;'+relief)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=grainNormal(normal,-vViewPosition,wallDepth);')
         .replace('diffuseColor *= texture2D(map, buv);',`
           float u = masonry.x + masonry.z;
           vec2 uvw = vec2(u,masonry.y);
@@ -716,6 +724,7 @@ export function finishPanels(materials, region) {
           float recess = smoothstep(.0,.14,min(height,abs(height-.86)));
           float ambient = mix(.68,1.,recess)*mix(.59,1.,smoothstep(.0,6.,masonry.y));
           diffuseColor.rgb *= grain*ambient*(.82+grime*.31);
+          ${masonryFinish(kind,city)}
           ${kind==='beam' || kind==='col' ? 'diffuseColor.rgb *= 1.17;' : ''}
         `);
     };

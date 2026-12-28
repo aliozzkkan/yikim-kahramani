@@ -1,5 +1,6 @@
 // Ölçüler mm. Dış zırh yerine eklem merkezleri ve elin dinlenme açısı.
 // Kürek kemiği, avuç, başparmak ve ayak bileği karaktere göre ayarlanır.
+import {soleSlope} from './dynamics.js?v=169';
 const builds={
   esik:   [219, 91,.91,.97,.18,1.19],
   hukum:  [307,125,1.34,1.19,.62,.66],
@@ -116,7 +117,10 @@ function strideLeg(h,limb,i,a,speed,rate,dy,ground){
       p=limb.plant={x:px+scale*(cs*side-sn*front),z:pz-scale*(sn*side+cs*front),y:ground};
       if(h.floorAt){
         const change=h.floorAt(p.x,p.z)-ground;
-        if(Math.abs(change)<.13)p.y+=change;
+        if(Math.abs(change)<.13){
+          p.y+=change;
+          soleSlope(h.floorAt,p.x,p.z,p.y,yaw,p);
+        }
       }
     }
     const dx=p.x-px,dz=p.z-pz;
@@ -129,7 +133,8 @@ function strideLeg(h,limb,i,a,speed,rate,dy,ground){
   const calf=Math.acos(clamp((reach*reach+.399**2-.426**2)/(.798*reach)));
   h.legs[i].rotation.set(thigh+swing,0,roll,'ZXY');
   h.knees[i].rotation.set(-thigh-calf,0,0);
-  limb.ankle.rotation.set(calf-swing-.32*lift,0,-roll,'XZY');
+  limb.ankle.rotation.set(calf-swing-.32*lift+(limb.plant?.pitch||0),0,
+    -roll+(limb.plant?.roll||0),'XZY');
   limb.toe.rotation.set(.24*lift,0,0);
 }
 
@@ -189,8 +194,8 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
   // İki parçalı bacağın hedefe ulaşması için kosinüs teoremi.
   const running=planted>.94&&speed>1&&travel>.6&&!state.preview&&!m.attack&&!state.burst;
   const ground=h.group.position.y-h.drop;
-  const dy=running?.742+.024*Math.cos(a.stride*2)-bend*.055:
-    .825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2));
+  const dy=(running?.742+.024*Math.cos(a.stride*2)-bend*.055:
+    .825-bend*.15-travel*(.036+.014*Math.cos(a.stride*2)))-(h.dynamics?.lower||0);
   h.root.position.y+=planted*(standingY-(.825-dy)*h.root.scale.y-h.root.position.y);
   for(let i=0;i<2;i++){
     const limb=a.limbs[i],s=limb.s;
@@ -227,6 +232,11 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
     let footPitch=0,footRoll=-s*.07;
     if(planted){
       const step=s*Math.cos(a.stride);
+      if(h.floorAt&&planted>.8&&!state.kick){
+        const offset=h.legs[i].position.x*h.root.scale.y;
+        soleSlope(h.floorAt,h.group.position.x+Math.cos(yaw)*offset,
+          h.group.position.z-Math.sin(yaw)*offset,ground,yaw,limb);
+      }else limb.pitch=limb.roll=0;
       const height=dy-.044*pushOff-(.12+.078*clamp(speed/20))*travel*Math.max(0,s*Math.sin(a.stride));
       const front=-step*(.18+.128*clamp(speed/23))*a.forward-advance;
       const side=-step*.148*a.side+s*.04*(load+press);
@@ -234,7 +244,7 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
       const swingAngle=Math.atan2(front,height);
       const hip=Math.acos(clamp((reach*reach+.426**2-.399**2)/(2*reach*.426)));
       const shin=Math.acos(clamp((reach*reach+.399**2-.426**2)/(2*reach*.399)));
-      footPitch=shin-swingAngle-.31*pushOff;footRoll-=Math.atan2(side,height);
+      footPitch=shin-swingAngle-.31*pushOff+limb.pitch;footRoll+=limb.roll-Math.atan2(side,height);
       limb.shoulder.rotation.x+=step*.127*a.forward*planted*response*(1-swing);
       thigh.x+=(hip+swingAngle-thigh.x)*planted;
       knee.x+=(-hip-shin-knee.x)*planted;

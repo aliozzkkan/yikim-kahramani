@@ -6,7 +6,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
 import {cinemaPass} from './cinema.js?v=168';
-import {hybridRenderer} from './hybrid.js?v=168';
+import {hybridRenderer} from './hybrid.js?v=169';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -26,7 +26,7 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=166';
 import { encounters } from './encounter-view.js?v=166';
 import {mappedKey,practiceHints} from './preferences.js';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=168';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=169';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -47,7 +47,7 @@ const skySettings=TRAINING?Object.assign(Object.create(settings),{
   weather:settings.weather==='auto'?'clear':settings.weather
 }):settings;
 const DUSK = !TOON && skySettings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=166') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=169') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -450,7 +450,7 @@ const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: f
 import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=166';
 const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
-if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP);
+if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP,BLOCK?'mahalle':MAP);
 const bridgeView=MAP==='istanbul'?await import('./bridge-view.js'):null;
 bridgeView?.detailBridge(STATIC_MAT);
 for (const k in STATIC_MAT) chunkPatch(STATIC_MAT[k]);
@@ -1172,7 +1172,8 @@ function buildSea() {
     scene.add(wm);
   }
 }
-let distantTraffic;
+import {streetProfile} from './street-profile.js?v=169';
+let distantTraffic,curbs;
 import { detailStreets } from "./streets.js";
 let drawTraining;
 function buildGround() {
@@ -1252,6 +1253,7 @@ function buildGround() {
   }
   if (urban) {
     detailStreets(scene,streets,MAP,initialTier);
+    curbs=streetProfile(scene,streets,BLOCK?'mahalle':MAP,TERR);
     urban.shade(wm.material);
     urban.crossings(scene, streets);
     if(!BLOCK)distantTraffic = urban.distantCars(scene, streets);
@@ -2411,13 +2413,13 @@ function makeCivMeshes(n) {
 // =====================================================================
 
 const flashEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,rgba(255,255,255,.85),rgba(200,230,255,.35) 45%,rgba(255,255,255,0) 75%);opacity:0;transition:opacity .45s ease-out;z-index:5'; document.body.appendChild(d); return d; })();
-const vaporMat = () => new THREE.MeshBasicMaterial({ color: 0xf4f9ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+import {vaporMat} from './vapor.js?v=169';
 // Paylaşılan geometri, sabit sayıda malzeme. Hız modunu art arda açarken
 // geometri derleme ve serbest bırakma işlemleri çizimi bekletmesin.
 const coneGeo = new THREE.ConeGeometry(1, 2.4, 32, 1, true).translate(0, -1.2, 0);
 const ringGeo = new THREE.TorusGeometry(1, 0.12, 6, 40);
 const sonicFx = Array.from({length:software?4:8},()=>{
-  const cone=new THREE.Mesh(coneGeo,vaporMat()), ring=new THREE.Mesh(ringGeo,vaporMat());
+  const cone=new THREE.Mesh(coneGeo,vaporMat()), ring=new THREE.Mesh(ringGeo,vaporMat(true));
   cone.visible=ring.visible=false;
   scene.add(cone,ring);
   return {cone,ring,t:0};
@@ -2446,9 +2448,10 @@ function updateSonic(dt) {
     s.t += dt;
     const k = s.t / 0.7;
     s.cone.scale.set(1 + k * 9, 1 + k * 5, 1 + k * 9);
-    s.cone.material.opacity = Math.max(0, 0.7 * (1 - k));
+    const opacity=settings.softFX?.42:1;
+    s.cone.material.opacity = opacity*Math.max(0, 0.7 * (1 - k));
     s.ring.scale.setScalar(1 + k * 22);
-    s.ring.material.opacity = Math.max(0, 0.8 * (1 - k));
+    s.ring.material.opacity = opacity*Math.max(0, 0.8 * (1 - k));
     if (k >= 1) s.cone.visible=s.ring.visible=false;
   }
   // mod sürerken kahramanın etrafında hız (Mach) konisi
@@ -2458,7 +2461,7 @@ function updateSonic(dt) {
     const v = new THREE.Vector3().fromArray(st.player.vel).normalize();
     machCone.position.copy(pRender).addScaledVector(v, 0.6);
     machCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().negate());
-    machCone.material.opacity = 0.12 + 0.06 * Math.sin(nowS() * 30);
+    machCone.material.opacity = (settings.softFX?.4:1)*(.25+.052*Math.sin(nowS()*14));
   }
 }
 // İki omuzdan ayrılan hava izleri. Geçmiş konumlar dairesel tamponda,
@@ -3847,7 +3850,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:168,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:169,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
   const a=document.createElement('a');
@@ -3880,7 +3883,7 @@ function updateHud(dt) {
     (MODE==='yaris'?'YIKIM YARIŞI':'SERBEST YIKIM')+`\n${G.destroyed} bina · ${G.drones} dron`;
   const progress=MODE==='arena'&&!RIVAL ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
   hud.textContent=title+progress+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
-    (hudDebug?`\n${graphics.name}${timing.graphics.postMs!=null&&graphics.active?' · GPU '+timing.graphics.postMs+' ms':''} · ${Math.round(timing.fps)} FPS · en uzun kare ${Math.round(timing.worst)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nP50 / 95 / 99 · ${timing.p50} / ${timing.p95} / ${timing.p99} ms · ${timing.buffer.join('×')} ${timing.heapMiB?timing.heapMiB+' MiB':''}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
+    (hudDebug?`\n${graphics.name}${timing.graphics.indirect&&graphics.active?' · Işık '+timing.graphics.indirect.join('×'):''}${timing.graphics.postMs!=null&&graphics.active?' · GPU '+timing.graphics.postMs+' ms':''} · ${Math.round(timing.fps)} FPS · en uzun kare ${Math.round(timing.worst)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nP50 / 95 / 99 · ${timing.p50} / ${timing.p95} / ${timing.p99} ms · ${timing.buffer.join('×')} ${timing.heapMiB?timing.heapMiB+' MiB':''}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
   hudT = 0;
 }
 const beamEnd=new THREE.Vector3(),firstHit=new THREE.Vector3(),beamDir=new THREE.Vector3();
@@ -3954,7 +3957,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=167';
+import {viewArms} from './first-person.js?v=169';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -4080,6 +4083,7 @@ function frame(now) {
     rays.begin(nowS());
     if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
+    curbs?.(camera,qual.level);
     if(camMode==='pov' && !arms)arms=viewArms(scene,hero);
     arms?.(camMode==='pov',camera,dt,pose,speed);
     if(skyUpdate)climate=skyUpdate(Math.min(.25,rawMs*.001),qual.level,camera.position.y<WATER_Y && CITY.water,playing(),Sfx);
@@ -4166,7 +4170,7 @@ function frame(now) {
     qual.shadowReady=true;
   }
   const tR = performance.now();
-  graphics.render(scene,camera,qual.level,Math.min(.095,rawMs*.001),rawMs);
+  graphics.render(scene,camera,qual.level,Math.min(.095,rawMs*.001),rawMs,climate,SUN_DIR,hero);
   if(firstBattleDraw&&st?.game.state==='play'){
     firstBattleDraw=false;skipSample=true;
     requestAnimationFrame(()=>worker.postMessage({t:'set',drawn:true}));

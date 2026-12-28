@@ -7,10 +7,24 @@ struct Frame {
   style: vec4f,  // ayrıntı, ışık şiddeti, keskinlik, izdüşüm ölçeği
   ring: vec4f,   // ekran konumu, yarıçap ve sapma
   range: vec4f,  // dalga uzaklığı, taranan parçacık sayısı
+  camera: mat4x4f,
+  previousVP: mat4x4f,
+  projection: vec4f, // odak, güneş UV
+  weather: vec4f, // ıslaklık, ışık, alacakaranlık, geçmiş
+  sun: vec4f,
+  motion: vec4f,
 }
 @group(0) @binding(0) var<uniform> f: Frame;
 fn meters(a:f32)->f32 {
   return .1 * exp2(clamp((a-.32)*17.647059,0.,12.));
+}
+`;
+const reconstruct=`
+fn projectUV(c:vec4f)->vec2f{
+  return .5+vec2f(.5,-.5)*c.xy/max(.001,c.w);
+}
+fn worldAt(uv:vec2f,z:f32)->vec3f{
+  return (f.camera*vec4f((uv-.5)*vec2f(2.,-2.)*z/f.projection.xy,-z,1.)).xyz;
 }
 `;
 const debris=`
@@ -24,7 +38,7 @@ struct Particle {
 
 // Bir iş grubu bir fırlatma paketini açar. Dinamik veriyi işlemciye geri
 // okumadan, görünen parçaların indekslerini dolaylı çizim için sıkıştır.
-export const simulate=frame+debris+`
+export const simulate=frame+reconstruct+debris+`
 struct Burst {
   origin:vec3f, power:f32,
   drift:vec2f, spread:f32, floorY:f32,
@@ -35,8 +49,40 @@ struct Args {vertices:u32, instances:atomic<u32>, first:u32, start:u32}
 @group(0) @binding(1) var<storage,read_write> pool:array<Particle>;
 @group(0) @binding(2) var<storage,read> bursts:array<Burst>;
 @group(0) @binding(3) var<storage,read_write> visible:array<u32>;
-@group(0) @binding(4) var<storage,read_write> args:Args;
+@group(0) @binding(4) var<storage,read_write> args:array<Args,2>;
 
+@group(0) @binding(5) var depthSource:texture_2d<f32>;
+// Bir ekrandaki duvarı iki adım arasında delip geçen döküntüleri sına.
+// Nesne kenarlarında kopuk derinlikten sahte yüzey normali üretme.
+fn wallBounce(p:Particle,before:vec3f)->Particle{
+  let c=f.vp*vec4f(p.pos,1.);
+  if(c.w<.6||c.w>87.||any(abs(c.xy)>vec2f(c.w*.985))){return p;}
+  let coord=vec2i(projectUV(c)*f.screen.xy);
+  let z=meters(textureLoad(depthSource,coord,0).a);
+  let delta=c.w-z;
+  if(delta<0.||delta>length(p.vel)*f.screen.z+.015*z||z<.5){return p;}
+  let past=f.vp*vec4f(before,1.);
+  if(past.w>z+.012*z){return p;}
+  let step=max(2,i32(f.screen.y*.012));
+  let u=coord+vec2i(select(step,-step,coord.x>i32(f.screen.x*.5)),0);
+  let v=coord+vec2i(0,select(step,-step,coord.y>i32(f.screen.y*.5)));
+  let east=meters(textureLoad(depthSource,u,0).a);
+  let down=meters(textureLoad(depthSource,v,0).a);
+  if(max(abs(east-z),abs(down-z))>.096*z){return p;}
+  let center=worldAt(projectUV(c),z);
+  let tx=worldAt((vec2f(u)+.5)/f.screen.xy,east)-center;
+  let ty=worldAt((vec2f(v)+.5)/f.screen.xy,down)-center;
+  let normal=cross(tx,ty);
+  if(dot(normal,normal)<1.e-12){return p;}
+  var n=normalize(normal);
+  if(dot(n,f.camera[3].xyz-center)<0.){n=-n;}
+  let impact=dot(n,p.vel);
+  if(impact>-.38||abs(n.y)>.89){return p;}
+  var out=p;
+  out.pos=before+n*.012;
+  out.vel=(p.vel-impact*n)*.73-impact*n*select(.32,.56,p.kind==2.);
+  return out;
+}
 fn rand(n:u32)->f32 {
   var v=n*747796405u+2891336453u;
   v=((v>>((v>>28u)+4u))^v)*277803737u;
@@ -110,7 +156,9 @@ fn integrate(@builtin(global_invocation_id) index:vec3u){
     p.vel.z*=1./(1.+dt*drag);
     p.vel.y-=p.gravity*dt;
   }
+  let before=p.pos;
   p.pos+=p.vel*dt;
+  if(p.kind<3.&&f.style.x<2.){p=wallBounce(p,before);}
   let floorY=p.floorY+p.radius*.55;
   if(p.pos.y<floorY && p.vel.y<0.){
     let glass=p.kind==2.;
@@ -121,8 +169,10 @@ fn integrate(@builtin(global_invocation_id) index:vec3u){
   pool[i]=p;
   let c=f.vp*vec4f(p.pos,1.);
   if(c.w<.36 || c.w>220. || any(abs(c.xy)>vec2f(c.w*1.09)) || p.life<=0.){return;}
-  let slot=atomicAdd(&args.instances,1u);
-  visible[slot]=i;
+  let solid=(p.kind==1.||p.kind==2.)&&c.w<52.&&f.style.x<2.&&f.screen.y*p.radius*f.style.w>c.w*1.1;
+  let list=select(0u,1u,solid);
+  let slot=atomicAdd(&args[list].instances,1u);
+  visible[list*(arrayLength(&visible)/2u)+slot]=i;
 }`;
 
 export const particles=frame+debris+`
@@ -228,10 +278,105 @@ fn diffuse(@builtin(global_invocation_id) tid:vec3u){
   textureStore(reduced,vec2i(tid.xy),vec4f(glow/f32(2*taps+2),occ));
 }`;
 
+// Komşu derinlikler ile ışını karşılaştır. Sabit adım sayısı ve azaltılmış
+// çözünürlük, ıslak bir meydanın bütün ekranı kapladığı durumu sınırlar.
+export const transport=frame+reconstruct+`
+@group(0) @binding(1) var color:texture_2d<f32>;
+@group(0) @binding(2) var previous:texture_2d<f32>;
+@group(0) @binding(3) var outputMap:texture_storage_2d<rgba16float,write>;
+fn sampleScene(uv:vec2f)->vec4f{
+  let xy=vec2i(clamp(uv*f.screen.xy,vec2f(0.),f.screen.xy-1.));
+  return textureLoad(color,xy,0);
+}
+fn inside(uv:vec2f)->bool{return all(uv>vec2f(.001))&&all(uv<vec2f(.999));}
+@compute @workgroup_size(8,8)
+fn trace(@builtin(global_invocation_id) id:vec3u){
+  let size=textureDimensions(outputMap);
+  if(any(id.xy>=size)){return;}
+  let uv=(vec2f(id.xy)+.5)/vec2f(size);
+  let base=sampleScene(uv);
+  let z=meters(base.a);
+  let origin=worldAt(uv,z);
+  let view=normalize(origin-f.camera[3].xyz);
+  let noise=fract(52.982*fract(dot(vec2f(id.xy),vec2f(.06711,.00584)))+f.sun.w);
+  let px=1./f.screen.xy;
+  var extra=vec3f(0.);
+  // Yüzeyin yakınındaki parlak renk, yalnızca aynı derinlik
+  // aralığındaki komşu yüzeylere yansısın.
+  if(z>.6 && z<68.){
+    let theta=noise*6.283185;
+    var dir=vec2f(cos(theta),sin(theta))*px*clamp(f.screen.y*.6/z,3.,27.);
+    for(var i=0;i<4;i++){
+      let nearby=sampleScene(uv+dir);
+      let dz=abs(z-meters(nearby.a));
+      let gate=1.-smoothstep(.17,1.+.085*z,dz);
+      extra+=max(vec3f(0.),nearby.rgb-base.rgb-.08)*gate*.033;
+      dir=vec2f(-dir.y,dir.x);
+    }
+    // Dünya uzayında yukarı bakan zemin ile yağmurda gerçek çevre
+    // nesnelerinin kesişimini ara. Ekrandan çıkan ışın ortam küpüne kalır.
+    if(f.weather.x>.04 && view.y<-.016 && origin.y<1.2 && origin.y>-.6){
+      let footprint=vec2f(4.,4.)*px;
+      let x=uv+vec2f(footprint.x,0.);
+      let y=uv+vec2f(0.,footprint.y);
+      let east=worldAt(x,meters(sampleScene(x).a));
+      let south=worldAt(y,meters(sampleScene(y).a));
+      let flat=1.-smoothstep(.07,.26,max(abs(east.y-origin.y),abs(south.y-origin.y)));
+      let reflection=reflect(view,vec3f(0.,1.,0.));
+      let fresnel=pow(max(.0,1.+view.y),3.);
+      var stepLength=.18+.21*noise;
+      let steps=select(6,11,f.style.x<.5);
+      for(var i=0;i<steps;i++){
+        let q=f.vp*vec4f(origin+reflection*stepLength,1.);
+        let pos=projectUV(q);
+        if(q.w<.1||!inside(pos)){break;}
+        let hit=sampleScene(pos);
+        let gap=q.w-meters(hit.a);
+        if(gap>.014&&gap<.25+stepLength*.32){
+          let edge=min(pos,1.-pos);
+          let fade=smoothstep(.0,.12,min(edge.x,edge.y))*(1.-smoothstep(33.,68.,z));
+          extra+=(hit.rgb-base.rgb)*(.06+.31*fresnel)*flat*f.weather.x*fade;
+          break;
+        }
+        stepLength=stepLength*1.49+.18;
+      }
+    }
+  }
+  // Hacimsel ışık için güneş doğrultusunda derinlikle maskelenmiş
+  // örnekler. Yakın silah ve ellerin üzerine ışık sızdırma.
+  let toSun=f.projection.zw-uv;
+  let angle=dot(view,f.sun.xyz);
+  if(angle>.52 && z>2. && f.weather.y>0.){
+    var visible=0.;
+    let count=select(5,9,f.style.x<.5);
+    for(var i=0;i<count;i++){
+      let u=(f32(i)+noise)/f32(count);
+      let p=uv+toSun*u*.78;
+      if(!inside(p)){break;}
+      visible+=smoothstep(.968,.997,sampleScene(p).a)*(1.-.56*u);
+    }
+    let strength=visible/f32(count)*pow(max(0.,angle),8.)*smoothstep(2.,43.,z);
+    extra+=mix(vec3f(1.,.9,.7),vec3f(1.,.5,.24),f.weather.z)*strength*f.weather.y*.23;
+  }
+  // Önceki ışığın geldiği dünya noktasını tekrar izdüşür. Derinlik
+  // değişiminde, kadraj dışına çıkıldığında veya kesmede geçmişi reddet.
+  let old=f.previousVP*vec4f(origin,1.);
+  let back=projectUV(old);
+  if(f.weather.w>.5 && old.w>.2 && inside(back) && z<390.){
+    let last=textureLoad(previous,vec2i(back*vec2f(size)),0);
+    let conf=1.-smoothstep(.013,.05,abs(last.a-old.w)/old.w);
+    let motion=1.-smoothstep(.01,.1,length(uv-back));
+    let limited=clamp(last.rgb,extra-.045,extra+.045);
+    extra=mix(extra,limited,.73*conf*motion);
+  }
+  textureStore(outputMap,vec2i(id.xy),vec4f(extra,z));
+}`;
+
 export const compose=frame+`
 @group(0) @binding(1) var surface:texture_2d<f32>;
 @group(0) @binding(2) var light:texture_2d<f32>;
 @group(0) @binding(3) var linearClamp:sampler;
+@group(0) @binding(4) var indirectMap:texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) n:u32)->@builtin(position) vec4f{
   return vec4f(array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.))[n],0.,1.);
 }
@@ -280,5 +425,111 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   let cover=1.-halo.a*select(.68,1.,f.style.x<.5);
   color*=mix(vec3f(1.),vec3f(cover),vec3f(1.,.96,.89));
   color+=glow*(1.-color*.76)*(.49*f.style.y);
+  if(f.style.x<2.){
+    let bounce=textureSampleLevel(indirectMap,linearClamp,uv,0.);
+    let matchZ=1.-smoothstep(.035,.18,abs(bounce.a-depth)/max(.2,depth));
+    color+=bounce.rgb*matchZ*f.style.y;
+  }
   return vec4f(color,1.);
+}`;
+
+// Kırılan cam ve beton gerçek kalınlığa sahip dört yüzlü parçalar.
+// Ek bir model tamponu kullanmadan dönmeyi, yüz normalini ve kenar
+// parlamasını parçacığın doğum anı ile tohumundan türet.
+export const solids=frame+debris+`
+@group(0) @binding(1) var<storage,read> pool:array<Particle>;
+@group(0) @binding(2) var<storage,read> indices:array<u32>;
+@group(0) @binding(3) var surface:texture_2d<f32>;
+struct Solid {
+  @builtin(position) pos:vec4f,
+  @location(0) tint:vec4f,
+  @location(1) eye:f32
+}
+fn rotate(p:vec3f,axis:vec3f,angle:f32)->vec3f{
+  let c=cos(angle);
+  return p*c+cross(axis,p)*sin(angle)+axis*dot(axis,p)*(1.-c);
+}
+@vertex fn vs(@builtin(vertex_index) j:u32,@builtin(instance_index) i:u32)->Solid{
+  let p=pool[indices[arrayLength(&indices)/2u+i]];
+  let corners=array<vec3f,4>(vec3f(-1.,-.45,-.82),vec3f(1.29,-.22,-.45),
+    vec3f(-.12,-.39,.94),vec3f(-.46,1.,.13));
+  let list=array<u32,12>(0,1,2,0,3,1,0,2,3,1,3,2);
+  let a=j/3u*3u;
+  let glass=p.kind==2.;
+  let size=vec3f(1.,select(.68,.07,glass),.53+.59*p.seed)*p.radius;
+  let x=corners[list[a]]*size;
+  let y=corners[list[a+1u]]*size;
+  let z=corners[list[a+2u]]*size;
+  let axis=normalize(vec3f(.31,p.seed-.4,.63-.4*p.seed));
+  let angle=p.seed*16.+(p.duration-p.life)*(6.+15.*p.seed);
+  let n=rotate(normalize(cross(y-x,z-x)),axis,angle);
+  let v=normalize(f.camera[3].xyz-p.pos);
+  let vertex=p.pos+rotate(corners[list[j]]*size,axis,angle);
+  let clip=f.vp*vec4f(vertex,1.);
+  let daylight=mix(.3,1.,f.weather.y);
+  let ndl=max(.0,dot(n,f.sun.xyz));
+  let rim=pow(1.-abs(clamp(dot(n,v),-1.,1.)),3.);
+  let shine=pow(max(0.,dot(reflect(-v,n),f.sun.xyz)),32.);
+  var tint=p.tint*(.52+(.34+.49*ndl)*daylight);
+  if(glass){tint=p.tint*(.48+.59*rim)+vec3f(shine*daylight);}
+  let alpha=smoothstep(.0,.19,p.life)*smoothstep(.32,1.6,clip.w)*select(1.,.52+.45*rim,glass);
+  return Solid(vec4f(clip.xy,(clip.z+clip.w)*.5,clip.w),vec4f(tint,alpha),clip.w);
+}
+@fragment fn fs(v:Solid)->@location(0) vec4f{
+  let xy=vec2i(v.pos.xy*f.screen.xy/f.range.zw);
+  let depth=meters(textureLoad(surface,xy,0).a);
+  let mask=smoothstep(-.018,.02,(depth-v.eye)/max(.6,depth));
+  return vec4f(v.tint.rgb,v.tint.a*mask);
+}`;
+
+// Yumruk ve tekme yayını iki eklem örneği arasında eğriyle tamamla.
+// Ekran düzlemindeki teğet, farklı kamera açılarında izi okunur tutar.
+export const trails=frame+`
+struct Pose { color:vec4f, joint:array<vec4f,3> }
+@group(0) @binding(1) var<storage,read> poses:array<Pose>;
+@group(0) @binding(2) var surface:texture_2d<f32>;
+struct Arc {
+  @builtin(position) pos:vec4f,
+  @location(0) color:vec4f,
+  @location(1) coords:vec2f
+}
+fn sampleID(offset:i32)->u32{
+  return u32((i32(f.motion.x)+16-clamp(offset,0,i32(f.motion.y)-1))%16);
+}
+@vertex fn vs(@builtin(vertex_index) id:u32,@builtin(instance_index) limb:u32)->Arc{
+  let i=i32(id/18u);
+  let uv=array<vec2f,6>(vec2f(0.,-1.),vec2f(1.,-1.),vec2f(0.,1.),vec2f(0.,1.),vec2f(1.,-1.),vec2f(1.,1.))[id%6u];
+  let t=(f32((id/6u)%3u)+uv.x)/3.;
+  let a=poses[sampleID(i-1)].joint[limb];
+  let b=poses[sampleID(i)].joint[limb];
+  let c=poses[sampleID(i+1)].joint[limb];
+  let d=poses[sampleID(i+2)].joint[limb];
+  let start=poses[sampleID(i)].color;
+  let end=poses[sampleID(i+1)].color;
+  let age=f.screen.w-mix(start.a,end.a,t);
+  let speed=length(b.xyz-c.xyz)/max(.003,start.a-end.a);
+  if(speed>166.||age>.21||max(b.w,c.w)<.002){
+    return Arc(vec4f(-2.,-2.,0.,1.),vec4f(0.),vec2f(0.));
+  }
+  let u=(c.xyz-a.xyz)*.5;
+  let v=(d.xyz-b.xyz)*.5;
+  let p=2.*(b.xyz-c.xyz)+u+v;
+  let q=3.*(c.xyz-b.xyz)-2.*u-v;
+  let point=b.xyz+t*(u+t*(q+t*p));
+  let tangent=u+t*(2.*q+t*3.*p);
+  let clip=f.vp*vec4f(point,1.);
+  let delta=f.vp*vec4f(tangent,0.);
+  let dir=(delta.xy*clip.w-clip.xy*delta.w)*f.screen.xy;
+  let across=vec2f(-dir.y,dir.x)/max(.0001,length(dir));
+  let radius=mix(b.w,c.w,t)*(1.-smoothstep(.0,.14,age));
+  let offset=uv.y*across*radius*f.style.w*f.screen.y/f.screen.xy;
+  let alpha=.62*smoothstep(2.,11.,speed)*smoothstep(.0,.053,radius)*smoothstep(.63,1.8,clip.w);
+  return Arc(vec4f(clip.xy+offset,(clip.z+clip.w)*.5,clip.w),vec4f(start.rgb,alpha),vec2f(uv.y,clip.w));
+}
+@fragment fn fs(a:Arc)->@location(0) vec4f{
+  let pos=vec2i(a.pos.xy*f.screen.xy/f.range.zw);
+  let z=meters(textureLoad(surface,pos,0).a);
+  let strength=1.-smoothstep(.0,1.,abs(a.coords.x));
+  let mask=smoothstep(-.012,.016,(z-a.coords.y)/max(1.,z));
+  return vec4f(mix(a.color.rgb,vec3f(1.),.51*strength*strength),a.color.a*mask*strength);
 }`;

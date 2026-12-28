@@ -13,6 +13,7 @@ import { chapterFor, chapters, heroRank, focusPoint } from './campaign.js?v=166'
 import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
+import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
 import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=167';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=8';
@@ -2222,7 +2223,7 @@ function breakChunk(c, dv) {
     }
   }
   let _t = performance.now();
-  if (dv > 7 && crushLeft > 0) crushBelow(c,dv,p);
+  if (dv > 7 && crushLeft > 0) crushBelow(c,dv,p,contact.floor,W,energy);
   sect('bkCrush', _t); _t = performance.now();
   let peel=(BLOCK||c.staged)?1:c.B.poundT&&nowS()-c.B.poundT<90?5:1+(dv>12&&energy>9000?1:0)+(dv>21&&energy>45000?1:0);
   let next=contact;
@@ -2233,7 +2234,7 @@ function breakChunk(c, dv) {
     sect('bkCol', _t); _t = performance.now();
     const bottom=g.list.filter(e=>e.chunk===c);
     if(bottom.length){
-      makeGhost(c,bottom,next.point,center,omega,lv);
+      makeGhost(c,bottom,next.point,center,omega,lv,dv);
       if(--peel<=0)break;
     }
     if(c.st.size)next=firstContact(c.st,W);
@@ -2245,20 +2246,27 @@ function breakChunk(c, dv) {
   c.age = 0; c.still=0; c.prevV.set(v.x, v.y, v.z);
   c.body.wakeUp();
 }
-function makeGhost(from,elems,point,center,omega,lv){
+function makeGhost(from,elems,point,center,omega,lv,dv){
   const r=from.body.rotation(), W=chunkMatrix(from);
   const g={body:null,B:from.B,O:from.O,elems:new Set(),age:0,renderDirty:false,slot:0,
     frozen:{W,q:new THREE.Quaternion(r.x,r.y,r.z,r.w),center,omega,v:new THREE.Vector3(lv.x,lv.y*.3,lv.z)}};
   chunks.add(g);
-  // Temasa en yakın parçalar önce kopar. Mesafe bantlarıyla doğrusal maliyet.
-  const rings=Array.from({length:12},()=>[]);
+  g.staged=!!from.staged;
+  g.impactSpeed=dv;
+  const rings=Array.from({length:32},()=>[]);
   for(const e of elems){
     from.elems.delete(e);e.chunk=g;g.elems.add(e);bakeElem(e,W);
-    const distance=_v.copy(e.pos).applyMatrix4(W).distanceTo(point);
-    rings[Math.min(11,Math.floor(distance/2.6))].push(e);
+    const delta=_v.copy(e.pos).applyMatrix4(W).sub(point);
+    const release=fractureTime(delta.x,delta.y,delta.z,e.type,dv,lv);
+    const band=Math.floor(release*32);
+    rings[band].push(e);
   }
   g.queue=[];
-  for(let i=rings.length-1;i>=0;i--)for(const e of rings[i])g.queue.push(e);
+  g.release=new Uint8Array(elems.length);
+  for(let i=rings.length-1;i>=0;i--)for(const e of rings[i]){
+    g.release[g.queue.length]=i;
+    g.queue.push(e);
+  }
   return g;
 }
 function hitChunk(c, dir, dv) {
@@ -2267,22 +2275,58 @@ function hitChunk(c, dir, dv) {
   c.body.applyImpulse({ x: dir.x * dv * m, y: dir.y * dv * m, z: dir.z * dv * m }, true);
   if (c.age > 0.1) breakChunk(c, 0);
 }
-function crushBelow(c,dv,low) {
+function crushBelow(c,dv,low,floor,W,energy) {
   if(!c.B.active && dv<9)return;
-  // bloğun altında kalan sağlam elemanlar ve eşyalar doğrudan yapı verisinden bulunur (fizik sorgusu
-  // yoğun yıkımda çağrı başına ~1 ms sürüyordu)
-  const R=3.2;
-  for(const B of nearbyBounds(low.x-R,low.z-R,low.x+R,low.z+R)){
-  if(!B.built||B.maxY<low.y-R)continue;
-  const bs=B.byStory,hi=B.stHi,lo=B.stLo,rad=B.stRad;
-  for (let st = 0; st < bs.length && crushLeft > 0; st++) {
-    if (!B.nStatic[st] || hi[st] + rad[st] < low.y - R || lo[st] - rad[st] > low.y + R) continue;
-    for (const e of bs[st]) {
-      if (e.state !== 'static' || elemDist(e, low) > R) continue;
-      if (e.type === 'panel') { B.touched = true; shatterElem(e, false); crushLeft--; }
-      else { damageMember(e,18*dv*(1-.64*elemDist(e,low)/R)); if (e.hp <= 0) { B.touched = true; B.supportDirty = true; shatterElem(e, false); crushLeft--; } }
+  const samples=contactPatch(floor,W,low,dv);
+  const R=3.2,candidates=[];
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+  for(const {point:p,radius:r} of samples){
+    x0=Math.min(x0,p.x-r);z0=Math.min(z0,p.z-r);
+    x1=Math.max(x1,p.x+r);z1=Math.max(z1,p.z+r);
+  }
+  // Yakın kutuları bir defa bul. Yüksek kulelerde yalnızca temas
+  // katlarını incele, harita çapında aday listesi oluşturma.
+  collect:for(const B of nearbyBounds(x0,z0,x1,z1)){
+    if(!B.built||B.maxY<low.y-4.2)continue;
+    const bs=B.byStory;
+    for(let j=0;j<bs.length;j++){
+      if(!B.nStatic[j]||B.stHi[j]+B.stRad[j]<low.y-4.2||B.stLo[j]-B.stRad[j]>low.y+5.1)continue;
+      for(const e of bs[j]){
+        if(e.state!=='static')continue;
+        const pad=e.half.x+e.half.z;
+        if(e.pos.x+pad<x0||e.pos.x-pad>x1||e.pos.z+pad<z0||e.pos.z-pad>z1)continue;
+        candidates.push(e);
+        if(candidates.length>=512)break collect;
+      }
     }
   }
+  const loads=resolveLoad(samples,candidates,elemDist,energy*.64);
+  const push=new THREE.Vector3();
+  for(const [e,work] of loads){
+    if(!crushLeft)break;
+    if(work<1.4||e.state!=='static')continue;
+    const mass=Math.max(.12,massOf(e));
+    const impulse=Math.sqrt(2*work/mass);
+    const B=e.B;
+    B.touched=true;
+    if(e.type==='panel'){
+      if(impulse<3.2)continue;
+    }else{
+      damageMember(e,Math.min(28*dv,impulse*14));
+      if(e.hp>0)continue;
+    }
+    B.supportDirty=true;
+    push.subVectors(e.pos,low);push.y=.28;
+    push.normalize().multiplyScalar(Math.min(12,impulse*.43));
+    shatterElem(e,crushLeft>123,push);crushLeft--;
+  }
+  if(samples.length>1&&dustLeft>0&&dv>10){
+    const edge=samples.reduce((a,b)=>a.point.distanceToSquared(low)>b.point.distanceToSquared(low)?a:b);
+    const at=edge.point;
+    if(at.distanceToSquared(low)>16){
+      dustLeft--;
+      out.fx.push(['shear',at.x,at.y,at.z,Math.min(2.5,dv*.1)]);
+    }
   }
   const down = new THREE.Vector3(0, -1, 0);
   for (const pr of props) {
@@ -2374,10 +2418,16 @@ function updateChunks(dt) {
       const _t = performance.now();
       // Temas cephesi düşen kat boyunca ilerler. Hız çizim hızından bağımsız.
       const phased=BLOCK||c.staged;
-      if(phased)c.credit=(c.credit||0)+dt*(BLOCK?108:180);
+      if(phased)c.credit=Math.min(24,(c.credit||0)+dt*(BLOCK?104:166)*(1+Math.min(.55,c.impactSpeed*.024)));
       let wave=phased?Math.floor(c.credit):44;
-      if(phased)c.credit-=wave;
-      while (c.queue.length && spawnBudget > 0 && wave>0 && fragments>0) { wave--;fragments--;const e = c.queue.pop(); if (e.chunk === c) shatterElem(e); }
+      const band=c.age*32;
+      while(c.queue.length&&spawnBudget>0&&wave>0&&fragments>0){
+        if(c.release[c.queue.length-1]>band)break;
+        if(phased)c.credit--;
+        wave--;fragments--;
+        const e=c.queue.pop();
+        if(e.chunk===c)shatterElem(e);
+      }
       if(phased&&c.queue.length&&c.age>.035&&(c.nextDust||0)<=c.age&&dustLeft>0){
         const e=c.queue.at(-1);
         if(e.chunk===c){
