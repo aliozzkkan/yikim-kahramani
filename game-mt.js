@@ -26,7 +26,7 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=166';
 import { encounters } from './encounter-view.js?v=166';
 import {mappedKey,practiceHints} from './preferences.js';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=169';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=170';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -136,7 +136,7 @@ const adapter = gl.getExtension('WEBGL_debug_renderer_info');
 const software = !!adapter && /SwiftShader|llvmpipe|Software Rasterizer/i.test(gl.getParameter(adapter.UNMASKED_RENDERER_WEBGL));
 const cinema=cinemaPass(renderer,!software && !TOON && !compactScreen);
 const initialTier = settings.autoQuality ? (software ? 3 : compactScreen ? 2 : 1) : settings.quality;
-const rivals=(!TRAINING && DUEL || MODE==='cok')?mpRoster.filter(h=>h.id!==HERO_ID&&(!RIVAL||RIVAL===h.id)):[];
+const rivals=(!TRAINING && DUEL || MODE==='cok')?playableHeroes.filter(h=>h.id!==HERO_ID&&(!RIVAL||RIVAL===h.id)):[];
 const rigsReady=Promise.all([prepareHero(HERO_ID,initialTier===3),...rivals.map(h=>prepareHero(h.id,true))]);
 renderer.setPixelRatio(initialTier === 3 ? .7 : Math.min(devicePixelRatio, 1.2));
 renderer.setSize(innerWidth, innerHeight);
@@ -3343,7 +3343,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { HEROES as mpRoster, heroById } from './roster.js?v=166';
+import { HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=170';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3409,7 +3409,7 @@ function updatePeerLabel(r, name) {
 function receiveMotion(id, s) {
   const p = net.peers.get(id);
   if (!p) return;
-  const type = mpRoster[s[12]] || mpRoster.find((h) => h.id === p.hero) || mpRoster[0];
+  const type = playableHero(mpRoster[s[12]]?.id ?? p.hero);
   const r = remotes.get(id) || createPeer(id, type);
   if (!r.motion.push(s, performance.now())) return;
   r.hp = s[13] ?? type.hp;
@@ -3850,7 +3850,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:169,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:170,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
   const a=document.createElement('a');

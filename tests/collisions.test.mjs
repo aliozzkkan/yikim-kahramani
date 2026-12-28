@@ -63,6 +63,8 @@ if (isMainThread) {
     assert.ok(state.player.pos.every(Number.isFinite));
   };
   const query = new URLSearchParams({ mod: mode, harita: map, hero, z: '2', dr: '0' });
+  // Yalnızca bu yalıtılmış fizik deneyinde arşivdeki Vortex'i etkinleştir.
+  if(hero==='vortex')(await import('../roster.js?v=170')).heroById(hero).inactive=false;
   await import('../sim.js?' + query);
   const send = data => self.onmessage({ data });
   // Yalnızca başlangıç koşullarını kurmak ve elemanları okumak için hata ayıklama

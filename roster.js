@@ -37,7 +37,7 @@ export const HEROES = [
     description:'Beş hedefi zincirle. Gökten yıldırım indir.',
   },
   {
-    id:'vortex',name:'Vortex',role:'Öncü',color:0xff545d,power:'Kızıl kasırga',
+    id:'vortex',inactive:true,name:'Vortex',role:'Öncü',color:0xff545d,power:'Kızıl kasırga',
     hp:170,speed:36,damage:30,force:140,beam:0,cooldown:11,
     move:'Hız koşusu',boost:58,jump:43,jumps:1,dash:'Siklon dalışı',mobilityCd:3,
     weapon:shot('Vakum burgusu',152,154,0,30,.59,5,1.15,8,180),
@@ -70,6 +70,12 @@ export const HEROES = [
   },
 ];
 export const heroById=id=>HEROES.find(h=>h.id===id)||HEROES[0];
+
+// HEROES sırası kayıt ve ağ kimlikleri için sabit kalır. Yeni seçimler
+// ve botlar yalnızca etkin kadroyu kullanır. Eski bağlantılar Solar'a döner.
+export const isPlayable=id=>HEROES.some(h=>h.id===id&&!h.inactive);
+export const playableHero=id=>isPlayable(id)?heroById(id):HEROES.find(h=>!h.inactive);
+export const playableHeroes=HEROES.filter(h=>!h.inactive);
 
 // Zamanlı darbeler ve savunma katsayıları denge deneyi ile ortaktır.
 export const skillRules={

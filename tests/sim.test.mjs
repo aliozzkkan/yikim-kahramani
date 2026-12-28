@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import { zones, contains } from '../flight-zone.js';
-import { HEROES, skillRules } from '../roster.js';
+import { HEROES, playableHeroes, skillRules } from '../roster.js?v=170';
 import { bridgeApproaches } from '../terrain.js';
 
 if (isMainThread) {
@@ -17,16 +17,17 @@ if (isMainThread) {
       worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
     }));
   }
+  scenario('Pasif kahraman · eski oyuncu ve düello bağlantısı','arena',{oldLink:true});
   for(const h of HEROES)scenario('Antrenman · sabit hedefler ve hasar · '+h.name,'antrenman',{hero:h.id});
   for(const reverse of [false,true])
     scenario('Şehirde iki eşzamanlı çöküş · '+(reverse?'B → A':'A → B'),'serbest',{dual:true,reverse,hero:'titan'});
   scenario('Şehirde yakın binanın katları ayrı zamanlarda kopar','serbest',{cityStages:true,hero:'titan'});
   scenario('Fizik saati 50 ms ve kesirli adımları korur','antrenman',{clock:true});
   scenario('Çevrimiçi prova · gerçek yumruk bedeli ve kilit sınırı','antrenman',{online:true,hero:'titan'});
-  scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vortex'});
+  scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vega'});
   scenario('Meydan ilk çizime kadar bekler','mahalle',{draw:true});
   scenario('Eşit düelloda zorluk can ve hasar çarpanı eklemez','arena',{rival:'vega',fair:true,hero:'solar'});
-  const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?HEROES.map(h=>h.id):['hukum'];
+  const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?playableHeroes.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
     scenario('Kül Meydanı · normal zorlukta tam maç · '+id,'mahalle',{fullMatch:true,hero:id});
   scenario('Şehir · kamera merkezi yanındaki dar sütun','serbest',{lens:true});
@@ -77,6 +78,7 @@ if (isMainThread) {
     if (m.t === 'evalr') { assert.ifError(m.err); probe = m.r; }
     if (m.t !== 'state') return;
     state = m;
+    if(mode==='hikaye'||mode==='mahalle'||workerData.win)assert.ok(m.bots.every(b=>b.hero!=='vortex'));
     for (const id of m.touched) touched.add(id);
     for (const effect of m.fx) if (effect[0] === 'bolt') boltColors.add(effect[7]);
     assert.ok(m.stats.pieces <= 120);
@@ -91,6 +93,9 @@ if (isMainThread) {
   if(workerData.fullMatch)q.set('z','1');
   if(workerData.rival){q.set('rakip',workerData.rival);q.set('dr','1');q.set('z','1');}
   if(workerData.fair){q.set('fair',1);q.set('z',0);}
+  // Arşivdeki karakterin hareket testleri kendi işçisinde çalışmaya devam eder.
+  if(hero==='vortex')HEROES.find(h=>h.id===hero).inactive=false;
+  if(workerData.oldLink){q.set('hero','vortex');q.set('rakip','vortex');}
   await import('../sim.js?' + q);
   assert.equal(init.mode, mode);
   const send = data => self.onmessage({ data });
@@ -121,7 +126,11 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.fair){
+  if(workerData.oldLink){
+    assert.equal(state.player.hero,'solar');
+    assert.equal(state.game.waves,3);
+    assert.ok(state.bots.every(b=>b.hero!=='vortex'));
+  }else if(workerData.fair){
     assert.equal(state.bots[0].maxHp,HEROES.find(h=>h.id==='vega').hp);
     assert.equal(state.dr,null);
     await send({t:'eval',src:`
@@ -311,7 +320,7 @@ if (isMainThread) {
     assert.ok(state.game.end);
     assert.equal(state.game.end.place,state.game.leftBots+1);
     assert.equal(state.game.end.won,state.game.leftBots===0);
-    assert.ok(state.game.kills<=7-state.game.leftBots);
+    assert.ok(state.game.kills<=playableHeroes.length-1-state.game.leftBots);
     console.log('Tam maç',hero,Math.round(state.game.elapsed),'sn, sıra',state.game.end.place,'nakavt',state.game.kills,'en çok blok',peak,'yıkılan',broken);
   }else if(workerData.partial){
     await send({t:'eval',src:`
@@ -352,7 +361,8 @@ if (isMainThread) {
     assert.equal(probe[3],true);
   }else if(mode==='mahalle'){
     const run=src=>send({t:'eval',src});
-    assert.equal(new Set([hero,...state.bots.map(b=>b.hero)]).size,8);
+    assert.equal(state.bots.length,playableHeroes.length-1);
+    assert.deepEqual(new Set([hero,...state.bots.map(b=>b.hero)]),new Set(playableHeroes.map(h=>h.id)));
     assert.equal(state.dr,null);
     assert.equal(state.game.waves,1);
     await run('return [S.buildings.length,S.residents.length,S.bots.filter(b=>b.target&&b.target!==S.player).length]');

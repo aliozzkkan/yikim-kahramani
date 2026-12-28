@@ -1,16 +1,20 @@
 # Yıkım Kahramanı
 
-Hollywood, İstanbul ve Manhattan’ı keşfet, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Sekiz kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
+Hollywood, İstanbul ve Manhattan’ı keşfet, binaların taşıyıcılarını parçala ve rakiplerini duvarların içinden savur. Yedi kahramandan birini seçip tek başına botlara karşı savaşabilir ya da aynı şehirde en fazla dokuz oyuncuyla karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=169) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=170) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
-[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=169) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=169) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=170) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=170) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
 
-**Mahalle arenası** birinci şahıs kamerasıyla başlar. Sekiz kahramandan birini seç. Diğer yedi kahraman hem sana hem birbirlerine karşı savaşır. **L** ile kilitlen, **T** ile kamerayı değiştir, **M** ile kalan rakipleri ve çemberi kontrol et.
+**Mahalle arenası** birinci şahıs kamerasıyla başlar. Yedi kahramandan birini seç. Diğer altı kahraman hem sana hem birbirlerine karşı savaşır. **L** ile kilitlen, **T** ile kamerayı değiştir, **M** ile kalan rakipleri ve çemberi kontrol et.
 
 ![Kahraman, harita ve oyun modu seçimi](docs/menu.jpg)
 
 [Eşik ve Hüküm · Geliştirme raporu (PDF)](docs/gelistirme-v159.pdf) · [Önceki denge sonuçları](docs/kahramanlar.md) · [Anatomi, şehir ve yıkım için 10 faz ve puanlar](docs/gercekcilik.md) · [Kahramanlar ve efektler](docs/on-faz.md) · [Yeni mahalleler ve uçuş sınırları](docs/ucus-alani.md) · [Kırılma Hattı](docs/kirilma-hatti.md) · [Performans ölçümleri](docs/gelistirme-raporu.md) · [Klavye ve oyun kolu](#kontroller)
+
+## Sürüm 170
+
+Vortex geçici olarak kadro dışında. İlerlemen saklanır. Önceden Vortex seçiliyse veya eski bir Vortex bağlantısını açarsan oyun Solar ile başlar. Kül Meydanı’nda altı rakip var. Eski Vortex düelloları üç dalgalı Arena modunda açılır.
 
 ## Sürüm 169
 
@@ -42,7 +46,7 @@ Düşen katların ağırlığı ilk temas eden yüzeylere yayılıyor. Sekiz kah
 
 ## Hızlı başlangıç
 
-Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=169), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
+Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/yikim-kahramani/?v=170), bir harita ve kahraman seçip **Oyna** düğmesine bas. Kurulum gerekmez. Tarayıcının WebGL 2 desteği açık olmalı.
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
@@ -95,7 +99,7 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 
 [Titan’ın animasyonlarını izle](https://aliozzkkan.github.io/yikim-kahramani/docs/titan162.mp4) · [Blender sahnesi ve yıkım sistemi](docs/titan.md)
 
-**Kahramanlar** ekranından sekiz kahramanın duruşunu, hareketini, vuruşunu, silahını, taktik hamlesini ve özel gücünü incele. Modeli sürükleyerek döndür. Miğferi ve eklemleri görmek için **Yakın plan** düğmesini kullan.
+**Kahramanlar** ekranından yedi kahramanın duruşunu, hareketini, vuruşunu, silahını, taktik hamlesini ve özel gücünü incele. Modeli sürükleyerek döndür. Miğferi ve eklemleri görmek için **Yakın plan** düğmesini kullan.
 
 | Kahraman | Can | Hareket | F veya sağ tık | V | B | B bekleme |
 |---|---:|---|---|---|---|---:|
@@ -103,7 +107,6 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 | Titan | 200 | Dev sıçrayış | Kaya fırlat | Omuz darbesi | Fay kırığı | 10 sn |
 | Vega | 144 | Çift sıçrayış | Salınım kancası | Hayalet adım | Çapraz infaz | 9 sn |
 | Volta | 147 | Süzülme | Ark akımı | Fırtına adımı | Zincir yıldırım | 8 sn |
-| Vortex | 170 | Hız koşusu | Vakum burgusu | Siklon dalışı | Kızıl kasırga | 11 sn |
 | Pulse | 142 | Jet itişi | Döner makineli | Art yakıcı | Füze salvosu | 11 sn |
 | Eşik | 172 | Yavaş düşüş | Yıldız mührü | Çift geçit | Tekillik | 10 sn |
 | Hüküm | 145 | Piston sıçrayışı | Parça topu | İtki kalkanı | Demir kafes | 11 sn |
@@ -115,8 +118,6 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 **Vega** ile yüksek bir cepheye nişan alıp sağ tık veya **F** tuşunu basılı tut. Yön tuşlarıyla salınımı yönet, **Shift** ile halatı hızla kısalt. Bırakınca halat çözülür. Doğrudan isabet rakibi sana doğru çeker. **V** kısa süre saldırı atlatır, **B** yakındaki hedefleri çapraz kesip toplar.
 
 **Volta** havada kalabilir. Sağ tıkı basılı tutarak elektrik akımını sürdür. Akım yakındaki ikinci bir rakibe sıçrar. **B** en fazla beş hedef arasında zincir kurar ve her birine gökten yıldırım indirir.
-
-**Vortex** hızlandıkça burgusu %35 daha çok hasar verir. İsabet çevredeki rakipleri içine çeker. **V** ile zeminde ilerler, havada aşağı bakarak dalış yaparsın. **B** bir rüzgâr koridoru açar, kasırga rakipleri döndürüp son darbede yukarı savurur.
 
 **Pulse** sağ tıkı basılı tutunca bileğindeki makineli silahla seri atış yapar. Jeti üç saniye kullanabilir. Yerde Boşluk tuşunu bırakarak yakıtı doldur. Salvo başlangıcında gelen hasar 0,45 saniye boyunca %75, kalan 2,55 saniyede %22 azalır.
 
@@ -133,7 +134,7 @@ Antrenman Test Sahası’nda, mahalle arenası Kül Meydanı’nda oynanır. Di�
 | Mod | Adres | Hedef |
 |---|---|---|
 | **Kırılma Hattı** | `?mod=hikaye` | Üç şehirdeki görevleri tamamla, muhafızları ve bölüm sonu rakiplerini yen. |
-| **Mahalle arenası** | `?mod=mahalle` | Kül Meydanı’nda yedi botla mücadele et. Tek canın var. Çember daralırken hayatta kal. |
+| **Mahalle arenası** | `?mod=mahalle` | Kül Meydanı’nda altı botla mücadele et. Tek canın var. Çember daralırken hayatta kal. |
 | **Antrenman** | `?mod=antrenman` | Sabit hedeflerde silahları, özel güçleri ve yakın dövüş serilerini dene. |
 | **Arena** | `?mod=arena` | Tek bir rakip seçerek düello yap veya üç dalgada sırasıyla bir, iki ve üç botu yen. |
 | **Kurtarma görevi** | `?mod=gorev` | Lois'in yardım çağrısını takip et. Bulunduğu kat çökmeden ona yavaşça yaklaş. |
@@ -271,7 +272,7 @@ npm start
 
 ### Çarpışmalar
 
-Sağlam bir cepheye çarptığında durursun. Çapraz yaklaşırsan duvar boyunca kayabilirsin. Yumruk veya atışla açtığın boşluktan geçmek için gövdenin sığacağı kadar yer gerekir. Solar yüksek hızda, Titan omuz darbesiyle ve Vortex hücumuyla duvarları parçalayabilir. Eşik'in geçidi sağlam cepheyi delmez.
+Sağlam bir cepheye çarptığında durursun. Çapraz yaklaşırsan duvar boyunca kayabilirsin. Yumruk veya atışla açtığın boşluktan geçmek için gövdenin sığacağı kadar yer gerekir. Solar yüksek hızda, Titan omuz darbesiyle duvarları parçalayabilir. Eşik'in geçidi sağlam cepheyi delmez.
 
 Her kahramanın boyuna ve omuz genişliğine göre bir çarpışma kapsülü vardır. Kapsül uçuşta gövdeyle birlikte döner. Pelerin, silah ve uzatılan yumruk hasar alan gövdeye dahil değildir. Simülasyon hareketin başından sonuna kadar yolu tarar. Henüz kurulmamış bir katta bina sınırı geçici olarak geçişi durdurur. Kurulum bitince kalan duvar parçaları, cam, kolon, kiriş ve döşemeler tek tek denetlenir.
 

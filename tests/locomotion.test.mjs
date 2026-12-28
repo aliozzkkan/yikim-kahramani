@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HEROES,heroById} from '../roster.js';
+import {HEROES,heroById,playableHeroes,playableHero,isPlayable} from '../roster.js';
 import {legs} from '../locomotion.js';
 
 function path(id,dt,control){
@@ -16,6 +16,13 @@ function path(id,dt,control){
   }
   assert.fail('Yere dönüş eksik');
 }
+test('Pasif karakter listede çıkmaz, diğer kahramanların ağ sırası korunur',()=>{
+  assert.deepEqual(HEROES.map(h=>h.id),['solar','titan','vega','volta','vortex','pulse','esik','hukum']);
+  assert.deepEqual(playableHeroes.map(h=>h.id),['solar','titan','vega','volta','pulse','esik','hukum']);
+  for(const h of playableHeroes)assert.equal(playableHero(h.id),h);
+  assert.equal(isPlayable('vortex'),false);
+  assert.equal(playableHero('vortex').id,'solar');
+});
 test('Sadece Solar lazer, Solar ve Volta sınırsız uçuş kullanır',()=>{
   assert.deepEqual(HEROES.filter(h=>h.beam>0).map(h=>h.id),['solar']);
   assert.deepEqual(HEROES.filter(h=>!h.jump).map(h=>h.id),['solar','volta']);

@@ -18,7 +18,7 @@ import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHal
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=8';
 import { contactTime,price,arcInterval,salvo,pressureRange } from './combat.js?v=167';
-import { heroById,skillRules,projectileDamage,armorFactor } from './roster.js?v=166';
+import { heroById,skillRules,projectileDamage,armorFactor,isPlayable,playableHero } from './roster.js?v=170';
 import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=166';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=166';
 
@@ -89,7 +89,7 @@ const rank=heroRank(STORY?_prm.get('xp'):0);
 const campaign={stage:'intro',index:0,charge:0,burst:0,warning:null,route:[]};
 const DIFF = Math.round(Math.max(0, Math.min(2, +(_prm.get('z') ?? 1) || 0)));
 const rivalId=_prm.get('rakip');
-const RIVAL=MODE==='arena' && heroById(rivalId).id===rivalId?rivalId:null;
+const RIVAL=MODE==='arena' && isPlayable(rivalId)?rivalId:null;
 const FAIR=!!RIVAL&&_prm.get('fair')==='1';
 const DRONES_ON = !TRAINING && !BLOCK && _prm.get('dr') !== '0' && !MP && !RIVAL;
 const RACE_T = 120;
@@ -2880,7 +2880,7 @@ function initFighter(a, id, hpScale = 1) {
   });
   return a;
 }
-initFighter(player, _prm.get('hero'));
+initFighter(player, playableHero(_prm.get('hero')).id);
 if(STORY)player.hp=player.maxHp+=rank.hp;
 // Tuş basılı tutulduğunda dahi aynı hedefin tek bir geçişte tekrar tekrar hasar almasını önle.
 function fighterTimers(a, dt) {
@@ -3603,7 +3603,7 @@ function spawnTargets(){
 }
 function spawnWave() {
   const wave = ++arena.wave;
-  const order = ['titan','solar','esik','hukum','vega','volta','vortex','pulse'];
+  const order = ['titan','solar','esik','hukum','vega','volta','vortex','pulse'].filter(isPlayable);
   if(BLOCK){
     order.filter(id=>id!==player.hero).forEach((id,i)=>{
       const [x,z]=spawns[i+1];
@@ -3677,7 +3677,7 @@ function stepObjective(dt) {
       campaign.charge=Math.min(12,campaign.charge+dt);
       if (campaign.charge>=6 && !campaign.second) {
         campaign.second=true;
-        opponent('vortex',p.clone().add(new THREE.Vector3(32,6,-12)),.63,1);
+        opponent(isPlayable('vortex')?'vortex':'pulse',p.clone().add(new THREE.Vector3(32,6,-12)),.63,1);
       }
     }
     if(campaign.charge<12)return;
@@ -3703,7 +3703,7 @@ function stepObjective(dt) {
     if(chapterIndex!==1) {
       const f=lookDir();
       for(let i=0;i<(chapterIndex===0?1:2);i++){
-        opponent(i?'solar':chapterIndex===0?'vortex':'vega',
+        opponent(i?'solar':chapterIndex===0&&isPlayable('vortex')?'vortex':'vega',
           player.pos.clone().addScaledVector(f,23+i*7).add(new THREE.Vector3(0,i*4,0)),.64,i);
       }
     }

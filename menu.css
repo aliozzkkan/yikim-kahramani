@@ -68,7 +68,7 @@ kbd{display:inline-block;letter-spacing:.05em;text-align:center;font:700 .73rem 
 #who svg{width:1.2rem;opacity:.8}
 #signature {gap:.42rem;margin:.53rem 0 clamp(16px,2.6vh,32px);color:#e2e5ec;font-weight:500;font-size:.96rem}
 #signature svg{height:1.15rem;width:1.15rem;color:var(--acc);fill:currentColor}
-#portraits {display:grid;grid-template-columns:repeat(8,1fr);gap:clamp(6px,.65vw,12px);transform:skewX(-8deg)}
+#portraits {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(6px,.65vw,12px);transform:skewX(-8deg)}
 .face {position:relative;aspect-ratio:.87;border:1px solid #dddce280;border-radius:3px;background:var(--face) var(--focus) / 470% auto;box-shadow:0 6px 10px #0005}
 .face:not(.on){filter:brightness(.78) saturate(.77)}
 .face:hover,.face:focus-visible {filter:brightness(1.1);border-color:white;transform:translateY(-4px)}
