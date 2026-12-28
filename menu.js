@@ -43,12 +43,13 @@ const icon = id => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 const read = key => { try {return JSON.parse(localStorage.getItem(key)) || {};} catch {return {};} };
 import {preferences} from './preferences.js';
-export const settings = {bind:{},hudSize:100,softFX:false,touchFull:false,fairDuel:false,leftHand:false,holdReset:true,guide:true,onlineRules:false,vstyle:'real',light:'cycle',weather:'auto',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
+export const settings = {graphics:'auto',bind:{},hudSize:100,softFX:false,touchFull:false,fairDuel:false,leftHand:false,holdReset:true,guide:true,onlineRules:false,vstyle:'real',light:'cycle',weather:'auto',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
   practice:'plain',anchor:false,volume:70,ambience:85,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
 function save() { try {localStorage.setItem('yikim.settings',JSON.stringify(settings));} catch {} }
 const localFile = location.protocol === 'file:';
 const query = new URLSearchParams(localFile && location.hash.startsWith('#mod=') ? location.hash.slice(1) : location.search);
 const mode = query.get('mod');
+if(!['auto','hybrid','webgl'].includes(settings.graphics))settings.graphics='auto';
 if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather=query.get('hava');
 if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'hikaye',map:mapFromUrl(location.href),
@@ -91,7 +92,7 @@ export function finishChapter(result){
 }
 let game, loading = false, applied, previousVolume = 70;
 const paintKeys=preferences(settings,()=>{save();refreshMenu();});
-const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,sel.mode==='arena'?sel.rival:'',sel.mode==='arena'&&sel.rival&&settings.fairDuel,settings.vstyle,settings.light,settings.weather,settings.drones].join('/');
+const volatile = () => [sel.hero,sel.map,sel.mode,sel.diff,sel.mode==='arena'?sel.rival:'',sel.mode==='arena'&&sel.rival&&settings.fairDuel,settings.vstyle,settings.light,settings.weather,settings.drones,settings.graphics].join('/');
 const art = id => `url("${resource('assets/art/' + id + '.webp')}")`;
 const city = id => `url("${resource('docs/' + maps[id][2] + '.jpg')}")`;
 const focus = ['69.5% 7%','69.3% 7%','69% 10%','76% 6%','80% 5%','78% 6%','78.6% 5%','74% 4%'];
@@ -262,7 +263,7 @@ panel.onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
 };
 panel.onclose=()=>clearTimeout(lobbyTimer);
-const controls={Fair:'fairDuel',Guide:'guide',Soft:'softFX',Hud:'hudSize',Hold:'holdReset',Full:'touchFull',Left:'leftHand',Online:'onlineRules',Practice:'practice',Anchor:'anchor',Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
+const controls={Graphics:'graphics',Fair:'fairDuel',Guide:'guide',Soft:'softFX',Hud:'hudSize',Hold:'holdReset',Full:'touchFull',Left:'leftHand',Online:'onlineRules',Practice:'practice',Anchor:'anchor',Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
 function syncSettings(){
   document.body.style.setProperty('--hudScale',settings.hudSize/100);
   document.body.classList.toggle('fullPad',settings.touchFull);
@@ -389,7 +390,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=167');
+    game=await import('./game-mt.js?v=168');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

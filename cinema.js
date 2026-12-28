@@ -90,7 +90,13 @@ void main(){
   float contrast=length(tangent);
   vec2 offset=tangent*pixel*.79/max(.001,contrast);
   vec3 joined=.5*(texture2D(image,uv0-offset).rgb+texture2D(image,uv0+offset).rgb);
-  c=mix(c,joined,.48*smoothstep(.09,.36,contrast/(.13+luma(c))));
+  float edge=smoothstep(.09,.36,contrast/(.13+luma(c)));
+  c=mix(c,joined,.48*edge);
+  // Düşük kontrastlı doku ayrıntılarını koru. Parlak kenarlarda
+  // negatif halka üretmemek için düzeltmeyi komşu aralığıyla sınırla.
+  float mean=(nw+ne+sw+se)*.25;
+  float detail=clamp(luma(c)-mean,-.032,.032);
+  c*=1.+.24*(1.-edge)*detail/max(.12,luma(c));
   vec2 center=texture2D(aoTex,uv0).rg;
   if(center.g<90.){
     vec2 side=vec2(1.7,-1.7)*pixel;
@@ -159,6 +165,7 @@ export function cinemaPass(renderer,allow){
   }
   return {
     get active(){return !!pipeline;},
+    release(){pipeline?.dispose();pipeline=null;},
     render(scene,camera,tier){
       if(supported && tier===0){
         pipeline??=prepare();

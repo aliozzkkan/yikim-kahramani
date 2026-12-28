@@ -1,3 +1,4 @@
+import {uploadSpan} from './instance-range.js?v=168';
 import * as THREE from './vendor/three.module.min.js';
 
 // Kırık asfalt için çatallanan çatlakları bir defa çiz. Zemin kopyaları aynı
@@ -69,7 +70,7 @@ export function fractures(scene,camera,terrain,software) {
       tmp.position.set(x,height+.103,z);tmp.rotation.set(0,Math.random()*6.28,0);
       tmp.scale.set(size,1,size*(.68+Math.random()*.45)); tmp.updateMatrix();
       marks.setMatrixAt(slot,tmp.matrix);marks.count=Math.max(marks.count,slot+1);
-      marks.visible=true;marks.instanceMatrix.needsUpdate=true;slot=(slot+1)%count;
+      marks.visible=true;uploadSpan(marks.instanceMatrix,slot,slot);slot=(slot+1)%count;
     }
     const near=camera.position.distanceToSquared(tmp.position.set(x,y,z))<75*75;
     const n=Math.min(quota,Math.ceil((glass?6:software?8:12)*weight*(near?1:.32)));
@@ -84,16 +85,19 @@ export function fractures(scene,camera,terrain,software) {
       r.spin=6+Math.random()*10;r.age=0;r.angle=0;r.aspect=.44+Math.random()*.6;
       r.size=glass ? .045+k*.085:(.045+Math.random()*.17)*weight;
       mesh.setColorAt(i,color.setHex(glass?0xe7faff:j%3?0x8b8177:0x534940).multiplyScalar(.55+Math.random()*.85));
+      uploadSpan(mesh.instanceColor,i,i);
       active.add(i);mesh.count=Math.max(i+1,mesh.count);
     }
-    if(n) {mesh.instanceColor.needsUpdate=true;mesh.visible=true;}
+    if(n)mesh.visible=true;
   }
   function step(dt,tier){
     quota=[86,61,40,26][tier];scarBudget=2;
     for(const batch of batches){
       const {active,mesh,items}=batch,glass=batch===glassPool;
       if(!active.size)continue;
+      let first=items.length,last=-1;
       for(const i of active){
+        first=Math.min(first,i);last=Math.max(last,i);
         const r=items[i];r.age+=dt;
         r.angle+=dt*r.spin;
         const drag=1/(1+dt*(glass?.64:.16));
@@ -117,7 +121,7 @@ export function fractures(scene,camera,terrain,software) {
         tmp.scale.set(r.size*1.34,r.size*(glass?1:.42),r.size*r.aspect);tmp.updateMatrix();
         mesh.setMatrixAt(i,tmp.matrix);
       }
-      mesh.instanceMatrix.needsUpdate=true;
+      uploadSpan(mesh.instanceMatrix,first,last);
     }
   }
   return {impact,step,marks,rocks,panes};

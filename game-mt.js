@@ -5,7 +5,8 @@
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {addCityLayer,selectCityLayers,selectFloors,indexRoad,indexTerrain} from './city-visibility.js';
-import {cinemaPass} from './cinema.js?v=166';
+import {cinemaPass} from './cinema.js?v=168';
+import {hybridRenderer} from './hybrid.js?v=168';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
@@ -25,7 +26,7 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=166';
 import { encounters } from './encounter-view.js?v=166';
 import {mappedKey,practiceHints} from './preferences.js';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=167';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=168';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -110,7 +111,9 @@ function paintSurface(mat, kind) {
 const compactScreen = matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4;
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: !compactScreen && (!settings.autoQuality && settings.quality < 2), powerPreference: 'high-performance' });
+  const transfer=!!navigator.gpu&&window.isSecureContext&&
+    (settings.graphics==='hybrid'||settings.graphics==='auto'&&!compactScreen);
+  renderer = new THREE.WebGLRenderer({ alpha:transfer,premultipliedAlpha:!transfer,antialias: !compactScreen && (!settings.autoQuality && settings.quality < 2), powerPreference: 'high-performance' });
 } catch (err) {
   throw startupError(/creating WebGL context/i.test(err.message)?'webgl':'renderer',err);
 }
@@ -142,6 +145,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = TOON ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = TOON ? 0.92 : midtown ? .85 : .83;
 document.body.appendChild(renderer.domElement);
+const graphics=hybridRenderer(renderer,cinema,settings,software,compactScreen);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2500);
@@ -1344,75 +1348,21 @@ function poseHero(dt, speed, blend, t, h = hero, punch = punchAnim, state) {
 // Parçacıklar
 // =====================================================================
 const SPARK = new THREE.Color(0xffa040);
-const PMAX = software ? 1700 : 5800;
-const pPos = new Float32Array(PMAX * 3).fill(-9999), pCol = new Float32Array(PMAX * 3);
-const pVel = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX), pGrav = new Float32Array(PMAX);
-let pNext = 0, pCount=0, pColorDirty = false;
-const pGeo = new THREE.BufferGeometry();
-pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
-pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
-// yumuşak, yuvarlak parçacık (kare leke yerine)
-pGeo.setAttribute('remaining',new THREE.BufferAttribute(pLife,1).setUsage(THREE.DynamicDrawUsage));
-const softDot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.42, map: softDot, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }));
-// Kameranın hemen önündeki parçacık tüm ekranı kaplamasın.
-pts.material.onBeforeCompile=sh=>{
-  // Beton tozu genişleyerek seyrelir, parlak kıvılcım kendi rengini korur.
-  sh.vertexShader='attribute float remaining; varying float fade;\n'+sh.vertexShader.replace('#include <logdepthbuf_vertex>',`
-    float dust=float(color.r>color.g && color.g>color.b && color.b>.23 && color.r<.65);
-    fade=smoothstep(0.,.39,remaining)*mix(1.,.245,dust);
-    gl_PointSize=min(gl_PointSize*(1.+dust*.56),mix(14.,21.,dust));
-    #include <logdepthbuf_vertex>`);
-  sh.fragmentShader='varying float fade;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',
-    'diffuseColor.a*=fade;\n#include <opaque_fragment>');
-};
-pts.frustumCulled = false;
-scene.add(pts);
-function spawnParticles(at, n, color, speed, life, grav) {
-  for (let i = 0; i < n; i++) {
-    const k = pCount<PMAX ? pCount++ : pNext++%PMAX;
-    pPos[k * 3] = at.x; pPos[k * 3 + 1] = at.y; pPos[k * 3 + 2] = at.z;
-    pVel[k * 3] = rnd(speed); pVel[k * 3 + 1] = Math.random() * speed; pVel[k * 3 + 2] = rnd(speed);
-    pCol[k * 3] = color.r; pCol[k * 3 + 1] = color.g; pCol[k * 3 + 2] = color.b;
-    pLife[k] = life * (0.5 + Math.random() * 0.5);
-    pGrav[k] = grav;
-  }
-  pColorDirty = true;
-}
-function updateParticles(dt) {
-  const drag = Math.exp(-1.5 * dt);
-  for (let k = pCount-1; k >=0; k--) {
-    pLife[k] -= dt;
-    const i = k * 3;
-    if (pLife[k] <= 0 || pPos[i + 1] < -1) { const n=--pCount;
-      if(n!==k){
-        pLife[k]=pLife[n];pGrav[k]=pGrav[n];
-        for(const arr of [pPos,pCol,pVel]) arr.copyWithin(i,n*3,n*3+3);
-        pColorDirty=true;
-      }
-      continue; }
-    pVel[i + 1] -= pGrav[k] * dt;
-    pVel[i] *= drag; pVel[i + 2] *= drag;
-    pPos[i] += pVel[i] * dt; pPos[i + 1] += pVel[i + 1] * dt; pPos[i + 2] += pVel[i + 2] * dt;
-  }
-  pGeo.setDrawRange(0,pCount);
-  if(!pCount)return;
-  const remaining=pGeo.attributes.remaining;
-  remaining.clearUpdateRanges();remaining.addUpdateRange(0,pCount);remaining.needsUpdate=true;
-  for(const a of [pGeo.attributes.position,pColorDirty&&pGeo.attributes.color]){
-    if(!a)continue;
-    a.clearUpdateRanges();a.addUpdateRange(0,pCount*3);a.needsUpdate=true;
-  }
-  pColorDirty=false;
+import {ballisticPoints} from './ballistic.js?v=168';
+const fragments=ballisticPoints(scene,software?1700:5800);
+function spawnParticles(at,n,color,speed,life,grav){
+  if(graphics.active&&life>0&&life<3.5&&graphics.emit(4,at.x,at.y,at.z,n,speed,life,
+    TERR.terrainH(at.x,at.z),color.r,color.g,color.b,0,0,grav))return;
+  fragments.add(at,n,color,speed,life,grav);
 }
 import {impactFX,sparkTrails} from './impact-fx.js';
 const sparks=sparkTrails(scene,camera,software,TERR);
 import { roadLights } from './street-light.js?v=166';
-import { fractures } from './fracture-fx.js?v=166';
+import { fractures } from './fracture-fx.js?v=168';
 const illuminate=urban && !TRAINING ? roadLights(scene,camera):null;
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software,settings);
-import {masonry,splitConcrete} from './rubble.js?v=167';
+import {masonry,splitConcrete} from './rubble.js?v=168';
 const dusts=impacts.slots,spawnDust=impacts.dust;
 import {stressView} from './stress-view.js';
 const stressFX=TRAINING?null:stressView(scene,software);
@@ -2979,10 +2929,11 @@ function applyState(m) {
   for (let i = 0; i < m.hw.length; i += 2) { const sm = meshById[m.hw[i]]; if (sm) sm.count = m.hw[i + 1]; }
   if(TRAINING && m.training.resetAt!==st?.training?.resetAt){
     // Düşük kare hızında eski saldırının görseli yeni ölçüme sarkmasın.
+    graphics.reset();impacts.front.reset();
     skills.clear();
     tracers.clear();
     hero.motion.contactPending=hero.motion.kickPending=hero.motion.castPending=false;
-    pounds.length=pCount=0;
+    pounds.length=0;fragments.reset();
     for(const cloud of dusts)cloud.remain=0;
   }
   if (!document.hidden && playing()) playEffects(m);
@@ -2997,6 +2948,15 @@ function applyState(m) {
   if(m.player.powerT>(st?.player.powerT||0)+.2)hero.motion.castPending=true;
   personalBest(HERO_ID,m.mastery);
   st = m;
+}
+function spray(kind,x,y,z,force,radius,vx=0,vz=0){
+  if(!graphics.active)return;
+  const d=(camera.position.x-x)**2+(camera.position.y-y)**2+(camera.position.z-z)**2;
+  if(d>175**2||TERR.waterAt(x,z)>.35)return;
+  const k=THREE.MathUtils.clamp(force,.36,3);
+  const count=(kind===0?170:kind===2?51:radius<1?32:104)*k*(d>73**2?.33:1);
+  graphics.emit(kind,x,y,z,count,(kind===0?22:13)*Math.sqrt(k),radius,TERR.terrainH(x,z),
+    kind===2?.6:1,kind===2?.82:.56,kind===2?1:.16,vx,vz);
 }
 function playEffects(m){
   const P = m.parts;
@@ -3034,8 +2994,12 @@ function playEffects(m){
       const [,x,y,z,force]=f;
       spawnDust(x,y,z,1.4+force*.93);
       debris.impact(x,y,z,2.2,Math.min(1.4,force));
+      spray(1,x,y,z,force,1.1);
     }
-    else if(f[0]==='spall')masonryFX?.scatter(f[1],f[2],f[3],f[4],f[5],f[6],f[7]);
+    else if(f[0]==='spall'){
+      masonryFX?.scatter(f[1],f[2],f[3],f[4],f[5],f[6],f[7]);
+      if(f[7]!=='panel')spray(1,f[1],f[2],f[3],.61,.52,f[4],f[6]);
+    }
     else if(f[0]==='crackTrace')stressFX?.change(f);
     else if(f[0]==='strain'){
       const [,x,y,z,force]=f;
@@ -3045,12 +3009,17 @@ function playEffects(m){
     else if(f[0]==='collapse') {
       const [,x,y,z,size,force,vx,vz]=f;
       impacts.collapse(x,y,z,size,force,vx,vz);
+      spray(1,x,y,z,force,Math.min(8,size*.42),vx,vz);
+      if(force>1.35)graphics.shock(x,y,z,force);
       debris.impact(x,y,z,size,force);
       if(force>1.3)impacts.wave(x,y,z,Math.min(18,size*.84));
     }
     else if (f[0] === 'dust') spawnDust(f[1], f[2], f[3], f[4]);
     else if (f[0] === 'pound') {
       spawnPound(f[1], f[2], f[3], f[4]);
+      spray(1,f[1],f[2],f[3],2.6,3);
+      graphics.shock(f[1],f[2],f[3],2.4);
+      impacts.front.emit(f[1],f[2],f[3],Math.min(f[4],17),2.4);
       debris.impact(f[1],f[2],f[3],Math.min(f[4],26),2.3);
     }
     else if (f[0] === 'bolt') spawnBolt(new THREE.Vector3(f[1], f[2], f[3]), new THREE.Vector3(f[4], f[5], f[6]),f[7],f[8],f[9]);
@@ -3060,6 +3029,8 @@ function playEffects(m){
     const pos=V(s[1]);
     if(s[0]==='boom' && pos){
       impacts.blast(pos,s[2],s[3]);
+      graphics.shock(pos.x,pos.y,pos.z,s[2]||1);
+      if(s[3]!=='marine')spray(s[3]==='kinetic'?1:0,pos.x,pos.y,pos.z,s[2]||1,1.25);
       if(BLOCK)Sfx.streetEcho(pos,s[2]||1);
       debris.impact(pos.x,pos.y,pos.z,6,s[2]||1);
       sparks.burst(pos,Math.min(3,1.4*(s[2]||1)));
@@ -3068,6 +3039,7 @@ function playEffects(m){
     if(s[0]==='glass' && pos) {
       sparks.burst(pos,.45,0xb6e9ff);
       debris.impact(pos.x,pos.y,pos.z,2,.76,true);
+      spray(2,pos.x,pos.y,pos.z,.85,.53);
     }
     if(s[0]==='rumble' && pos)spawnDust(pos.x,pos.y,pos.z,3+(s[2]||1)*2);
     if(s[0]==='punch' && s[2] && pos)impacts.wave(pos.x,pos.y,pos.z,3);
@@ -3864,18 +3836,18 @@ let skipSample=true,firstBattleDraw=BLOCK;
 function metrics(){
   const m=performance.memory;
   return {...times.read(),tier:QUALITY[qual.level].name,software,buffer:[renderer.domElement.width,renderer.domElement.height],
-    gpuResources:{...renderer.info.memory},heapMiB:m?Math.round(m.usedJSHeapSize/1048576):null};
+    graphics:graphics.stats,gpuResources:{...renderer.info.memory},heapMiB:m?Math.round(m.usedJSHeapSize/1048576):null};
 }
 const metricPanel=document.getElementById('metrics');
 const readMetrics=()=>{
   const m=metrics();
   document.getElementById('metricsText').textContent=m.count?
-    `${m.seconds.toFixed(1)} sn · ${m.tier} · ${m.buffer.join('×')} · ${m.fps.toFixed(1)} FPS · P95 ${m.p95} ms · P99 ${m.p99} ms`:
+    `${graphics.name} · ${m.seconds.toFixed(1)} sn · ${m.tier} · ${m.buffer.join('×')} · ${m.fps.toFixed(1)} FPS · P95 ${m.p95} ms · P99 ${m.p99} ms`:
     'Ölçüm oyuna dönünce başlar';
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:167,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:168,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
   const a=document.createElement('a');
@@ -3908,7 +3880,7 @@ function updateHud(dt) {
     (MODE==='yaris'?'YIKIM YARIŞI':'SERBEST YIKIM')+`\n${G.destroyed} bina · ${G.drones} dron`;
   const progress=MODE==='arena'&&!RIVAL ? '\n'+Math.min(3,G.counters)+'/3 kontra · ' : ' · ';
   hud.textContent=title+progress+velocity+(G.civDead?`\n${G.civDead} sivil kayıp`:'')+
-    (hudDebug?`\n${Math.round(timing.fps)} FPS · en uzun kare ${Math.round(timing.worst)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nP50 / 95 / 99 · ${timing.p50} / ${timing.p95} / ${timing.p99} ms · ${timing.buffer.join('×')} ${timing.heapMiB?timing.heapMiB+' MiB':''}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
+    (hudDebug?`\n${graphics.name}${timing.graphics.postMs!=null&&graphics.active?' · GPU '+timing.graphics.postMs+' ms':''} · ${Math.round(timing.fps)} FPS · en uzun kare ${Math.round(timing.worst)} ms · ${QUALITY[qual.level].name} · ×${renderer.getPixelRatio().toFixed(2)}\nP50 / 95 / 99 · ${timing.p50} / ${timing.p95} / ${timing.p99} ms · ${timing.buffer.join('×')} ${timing.heapMiB?timing.heapMiB+' MiB':''}\nFizik ${S2.phys.toFixed(1)} ms · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles/1000)} bin üçgen\n${builtSet.size} detaylı bina · ${S2.active} aktif · ${S2.pieces} parça · ${S2.chunks} blok`:'');
   hudT = 0;
 }
 const beamEnd=new THREE.Vector3(),firstHit=new THREE.Vector3(),beamDir=new THREE.Vector3();
@@ -4158,7 +4130,7 @@ function frame(now) {
     const effectDt=Math.min(.12,rawMs/1000);
     updatePounds(effectDt); updateDust(effectDt); updateBolts(dt); updateDrones(st && st.dr, dt); updateScoreView();
     checkEnd();
-    updateParticles(effectDt);
+    fragments.step(effectDt,renderer.domElement.height);
 
     updateSonic(effectDt);
     walkUniforms.uTime.value = nowS();
@@ -4194,7 +4166,7 @@ function frame(now) {
     qual.shadowReady=true;
   }
   const tR = performance.now();
-  cinema.render(scene,camera,qual.level);
+  graphics.render(scene,camera,qual.level,Math.min(.095,rawMs*.001),rawMs);
   if(firstBattleDraw&&st?.game.state==='play'){
     firstBattleDraw=false;skipSample=true;
     requestAnimationFrame(()=>worker.postMessage({t:'set',drawn:true}));
@@ -4211,8 +4183,8 @@ requestAnimationFrame(frame);
 
 window.__game = {
   metrics,resetMetrics:times.reset,remoteHealth:id=>remotes.get(id)?.hp,
-  prof, battle, hero, rays, signature, skills, impacts, cinema, software, debris, masonryFX, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
-  fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); updateParticles(dt); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
+  prof, battle, hero, rays, signature, skills, impacts, cinema, graphics, software, debris, masonryFX, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
+  fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); fragments.step(dt,renderer.domElement.height); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')
   sim(src) { const id = ++evalId; return new Promise((res) => { evalWait.set(id, res); worker.postMessage({ t: 'eval', id, src }); }); },

@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {dustFront} from './dust-front.js?v=168';
 import {blasts,detonation} from './detonation.js?v=167';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
@@ -22,6 +23,7 @@ function turbulence() {
 
 const vertex = `
 attribute vec4 centerSize;
+attribute float floorHeight;
 uniform vec4 hotSpot;
 attribute vec4 life;
 varying vec2 st;
@@ -31,7 +33,7 @@ void main(){
   state=life;
   vec3 delta=centerSize.xyz-hotSpot.xyz;
   irradiance=min(1.,hotSpot.w/(16.+dot(delta,delta)));
-  aboveGround=(centerSize.y+dot(viewMatrix[1].xy,position.xy)*centerSize.w)/clamp(centerSize.w*.13,.38,1.6);
+  aboveGround=(centerSize.y-floorHeight+dot(viewMatrix[1].xy,position.xy)*centerSize.w)/clamp(centerSize.w*.13,.38,1.6);
   vec4 c=modelViewMatrix*vec4(centerSize.xyz,1.);
   vec2 v=position.xy;
   st=position.xy;
@@ -112,6 +114,8 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
   const geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2,2));
   const data=()=>new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
   const center=data(),life=data();
+  const floorHeight=new THREE.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('floorHeight',floorHeight);
   geo.setAttribute('centerSize',center);geo.setAttribute('life',life);
   const cloud=new THREE.Mesh(geo,new THREE.ShaderMaterial({
     defines:software?{SIMPLE_CLOUD:1}:{},
@@ -120,16 +124,19 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
   }));
   cloud.renderOrder=4;cloud.frustumCulled=false;geo.instanceCount=0;
   const fire=detonation(scene,camera,cloud.material.uniforms.cloud.value,software);
+  const front=dustFront(scene,camera,terrain,cloud.material.uniforms.cloud.value,software);
   const flash=new THREE.PointLight(0xff8b32,0,28,1.65);
   scene.add(cloud,flash);
   let cursor=0, budget=capacity, tier=1;
   const slots=Array.from({length:capacity},()=>({pos:new THREE.Vector3(),v:new THREE.Vector3(),remain:0}));
   const visible=[],cameraDir=new THREE.Vector3(),offset=new THREE.Vector3();
-  function puff(type,x,y,z,vx,vy,vz,size,duration,opacity=1){
+  function puff(type,x,y,z,vx,vy,vz,size,duration,opacity=1,delay=0){
     if(budget<=0)return;
     budget--;
     const p=slots[cursor];cursor=(cursor+1)%capacity;
     p.pos.set(x,y,z);p.v.set(vx,vy,vz);
+    p.floor=type===0?terrain.terrainH(x,z):0;
+    p.delay=delay;
     p.kind=type;p.size=size;p.seed=Math.random();p.alpha=opacity;
     p.duration=p.remain=duration;
   }
@@ -146,6 +153,7 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
   function collapse(x,y,z,size,force,vx=0,vz=0){
     const d=(x-camera.position.x)**2+(y-camera.position.y)**2+(z-camera.position.z)**2;
     if(d>205**2||!budget)return;
+    front.emit(x,y,z,size,force,vx,vz);
     const yaw=Math.atan2(vz,vx),speed=Math.min(16,Math.hypot(vx,vz));
     const n=d>92**2?2:[9,7,5,3][tier],r=clamp(size*.37,2,9);
     const scale=clamp(force,.6,2.6);
@@ -157,7 +165,7 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
         r*(.72+k*.64),1.04+Math.random()*.92,.53);
     }
     for(let i=0;i<(tier>1?1:3);i++)puff(0,x+rnd(r*.47),y+.37,z+rnd(r*.47),
-      vx*.21,1.38+scale,vz*.21,r*(1.37+Math.random()),2.74+Math.random(),.67);
+      vx*.21,1.38+scale,vz*.21,r*(1.37+Math.random()),2.74+Math.random(),.67,.12+i*.085);
   }
   function blast(p,scale=1,kind='boom') {
     const {x,y,z}=p;
@@ -165,6 +173,7 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
     const s=clamp(scale,.6,3);
     const spec=blasts[kind]||blasts.boom;
     fire.emit(p,s,kind,tier);
+    if(kind!=='marine')front.emit(x,y,z,4*s,s,0,0,spec.heat===1);
     // En yakın parlamayı seç, arka plandaki bir patlama ışığı çalmasın.
     if(s/(1+camera.position.distanceToSquared(p))>=flash.intensity/(460*(1+camera.position.distanceToSquared(flash.position)))){
       flash.color.setHex(spec.hue);flash.position.set(x,y+1.2,z);flash.intensity=460*s*(settings.softFX?.19:.76)*(.42+.58*THREE.MathUtils.smoothstep(camera.position.distanceTo(p),2,14));
@@ -207,13 +216,16 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
     }
   }
   function step(dt,level){
+    front.step(dt,level,settings.softFX);
     fire.update(dt,level,settings.softFX);
     visible.length=0;tier=level;budget=[44,36,24,16][tier];flash.intensity*=Math.exp(-9*dt);
     cloud.material.uniforms.hotSpot.value.set(flash.position.x,flash.position.y,flash.position.z,flash.intensity*.53);
     const drag=Math.exp(-2.1*dt);
     camera.getWorldDirection(cameraDir);
     for(const p of slots){
-      if(p.remain<=0 || (p.remain-=dt)<=0)continue;
+      if(p.remain<=0)continue;
+      if(p.delay>0&&(p.delay-=dt)>0)continue;
+      if((p.remain-=dt)<=0)continue;
       p.pos.addScaledVector(p.v,dt);
       if(p.kind<2){
         p.v.x=p.v.x*drag+.055*dt;p.v.z*=drag;
@@ -243,19 +255,20 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
         coverage+=Math.min(.47,area*opacity);
         if(opacity<.014)continue;
       }
+      floorHeight.setX(i,p.floor);
       center.setXYZW(i,p.pos.x,p.pos.y,p.pos.z,p.size*sc);
       life.setXYZW(i++,t,p.kind,p.seed,opacity);
     }
     geo.instanceCount=i;
     cloud.visible=i>0;
-    if(i)for(const a of [center,life]){
-      a.clearUpdateRanges();a.addUpdateRange(0,i*4);a.needsUpdate=true;
+    if(i)for(const a of [center,life,floorHeight]){
+      a.clearUpdateRanges();a.addUpdateRange(0,i*a.itemSize);a.needsUpdate=true;
     }
   }
   function wave(x,y,z,r){
     puff(4,x,y+.16,z,0,0,0,r,Math.max(.34,r/115),.96);
   }
-  return {slots,dust,blast,step,wave,collapse};
+  return {slots,dust,blast,step,wave,collapse,front};
 }
 
 // Darbeden kopan sıcak parçalar. Başlangıç hızı, sürüklenme ve düşüşü tek

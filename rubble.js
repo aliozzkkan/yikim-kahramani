@@ -1,3 +1,4 @@
+import {uploadSpan} from './instance-range.js?v=168';
 // Büyük taşıyıcılar Rapier'de kalır. Küçük kopuntular, zemindeki yığının
 // yüksekliğini paylaşır. Duran parçanın matrisi tekrar gönderilmez.
 import * as T from './vendor/three.module.min.js';
@@ -84,7 +85,7 @@ export function masonry(scene,camera,terrain,low,dust){
         size*(slab?1.47:beam?.57:.83)/aspect);
       r.spin=(vx*Math.sin(a)-vz*Math.cos(a)<0?-1:1)*(2+(big?2:9)*Math.random()+drive*2);r.yaw=-a;r.age=r.angle=0;r.bounces=0;
       b.mesh.setColorAt(r.index,tint.setHex(wall&&i%3?0xc27956:0xddd5cc).multiplyScalar(.61+Math.random()*.54));
-      b.mesh.instanceColor.needsUpdate=true;
+      uploadSpan(b.mesh.instanceColor,r.index,r.index);
       b.mesh.count=Math.max(b.mesh.count,r.index+1);
       b.active.add(r);
     }
@@ -94,7 +95,9 @@ export function masonry(scene,camera,terrain,low,dust){
     let puffs=2;
     for(const b of batches){
       if(!b.active.size)continue;
+      let first=b.items.length,last=-1;
       for(const r of b.active){
+        first=Math.min(first,r.index);last=Math.max(last,r.index);
         const {p,v,scale}=r;
         r.age+=dt;
         v.y-=22*dt;
@@ -120,7 +123,7 @@ export function masonry(scene,camera,terrain,low,dust){
         tmp.scale.copy(scale);tmp.updateMatrix();
         b.mesh.setMatrixAt(r.index,tmp.matrix);
       }
-      b.mesh.instanceMatrix.needsUpdate=true;
+      uploadSpan(b.mesh.instanceMatrix,first,last);
     }
   }
   return {scatter,step,batches};
