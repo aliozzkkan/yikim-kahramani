@@ -1,3 +1,5 @@
+import {createFacadeLod} from './facade-lod.js?v=172';
+import {sections,detailStep,aerialNear} from './city-lod.js?v=172';
 import {titanScale} from './titan-kit.js?v=171';
 // =====================================================================
 // ANA İŞ PARÇACIĞI: çizim, kamera, animasyon, ses, arayüz, girdi
@@ -27,7 +29,7 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=171';
 import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=171';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=171';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=172';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -48,7 +50,7 @@ const skySettings=TRAINING?Object.assign(Object.create(settings),{
   weather:settings.weather==='auto'?'clear':settings.weather
 }):settings;
 const DUSK = !TOON && skySettings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=169') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=172') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -224,6 +226,7 @@ let wetSkills=false,climate={rain:0,wet:0,dusk:0,night:0};
 const S = 4, H = 3.2, COLW = 0.55, BEAMH = 0.45, BEAMW = 0.45, SLABT = 0.22;
 const CLEAR = H - BEAMH, PW = S - COLW;
 const IDQ = new THREE.Quaternion();
+const Y90=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI*.5);
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const nowS = () => performance.now() / 1000;
@@ -324,11 +327,12 @@ function tileRoofMaterial() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float row = vRP.y * 2.7;
+        float width=max(fwidth(row),fwidth((vRP.x+vRP.z*.7)*1.35));
         float fr = fract(row);
         float cx = fract((vRP.x + vRP.z * 0.7) * 1.35 + floor(row) * 0.5);
-        float tile = smoothstep(0.0, 0.16, fr) * (0.8 + 0.2 * smoothstep(0.0, 0.1, cx) * smoothstep(1.0, 0.88, cx));
+        float tile = smoothstep(0.0, 0.16, fr) * (0.8 + 0.2 * smoothstep(0.0, 0.1, cx) * (1.-smoothstep(.88,1.,cx)));
         float vary = fract(sin(dot(floor(vec2(row, (vRP.x + vRP.z) * 1.35)), vec2(12.9898, 78.233))) * 43758.5453);
-        diffuseColor.rgb *= (0.66 + 0.34 * tile) * (0.9 + 0.2 * vary);`);
+        diffuseColor.rgb *= mix((0.66 + 0.34 * tile) * (0.9 + 0.2 * vary),.955,smoothstep(.12,.68,width));`);
   };
   return m;
 }
@@ -440,7 +444,7 @@ function chunkGeo(base, cap) {
 }
 function disposeChunkGeo(g) {   // ortak tamponlara dokunmadan yalnızca havuza özel olanı bırak
   g.index = null;
-  for (const n in g.attributes) if (n !== 'aChunk') delete g.attributes[n];
+  for (const n in g.attributes) if (n !== 'aChunk' && n !== 'aLot') delete g.attributes[n];
   g.dispose();
 }
 const SBOX = { col: box8(COLW, CLEAR, COLW), beam: box8(PW, BEAMH, BEAMW), slab: box8(S - BEAMW, SLABT, S - BEAMW), unit: box8(1, 1, 1) };
@@ -454,8 +458,10 @@ if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
 if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP,BLOCK?'mahalle':MAP);
 const bridgeView=MAP==='istanbul'?await import('./bridge-view.js'):null;
 bridgeView?.detailBridge(STATIC_MAT);
-for (const k in STATIC_MAT) chunkPatch(STATIC_MAT[k]);
-STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = urban ? chunkPatch(flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW])) : STATIC_MAT.slab;
+const cityLod=createFacadeLod();
+const isAccent=type=>type==='deco'||type==='marquee';
+for(const k in STATIC_MAT)cityLod.patch(chunkPatch(STATIC_MAT[k]),isAccent(k)?'accent':'panel');
+STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = urban ? cityLod.patch(chunkPatch(flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW])),'panel') : STATIC_MAT.slab;
 
 // Gerçek harita (OpenStreetMap) + arazi (simülasyonla aynı formül: terrain.js)
 async function loadCity() {
@@ -1210,8 +1216,8 @@ function buildGround() {
   }
   // Manhattan'ın eski kıyı maskesi, yeni rıhtımın altında delik açmasın.
   cityVisuals?.shade(base.material);
-  // Cadde ve bina derinlikleri belli olduktan sonra kalan zemini çiz.
-  base.renderOrder=4;
+  // Özellikle eğik bakışta derinlik eşitliğini yakın katman kazanır.
+  base.renderOrder=-6;
   base.receiveShadow = true;
   scene.add(base);
   buildVenues(scene,CITY.sites,software);
@@ -1230,6 +1236,7 @@ function buildGround() {
     if (!geos.length) continue;
     const mesh = new THREE.Mesh(mergeGeometries(geos), kind === 'grass' ? grassMat : lotMat);
     if (urban) urban.shade(mesh.material);
+    mesh.renderOrder=-5;
     mesh.position.y = 0.015; mesh.receiveShadow = true;
     scene.add(mesh);
   }
@@ -1238,7 +1245,7 @@ function buildGround() {
   const walks = [];
   const streets = outlook ? CITY.roads.filter(r => !r.name?.includes('Tunnel')) : CITY.roads;
   for (const r of streets) if (r.c === 'major' || r.c === 'minor') walks.push({ pts: r.pts, w: r.w + 6.4 });
-  const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.userData.roadClass='walk'; wm.renderOrder=2; wm.receiveShadow = true; scene.add(wm);
+  const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.userData.roadClass='walk'; wm.renderOrder=-4; wm.receiveShadow = true; scene.add(wm);
   // yollar (türe göre doku)
   for (const c of ['service', 'minor', 'major', 'foot']) {
     const list = streets.filter((r) => r.c === c);
@@ -1250,7 +1257,7 @@ function buildGround() {
       if(c!=='foot')urban.asphalt(m.material,SUN_DIR);
       urban.shade(m.material);
     }
-    m.userData.roadClass = c; m.renderOrder=1; m.receiveShadow = true; scene.add(m);
+    m.userData.roadClass = c; m.renderOrder=c==='foot'?-3:1; m.receiveShadow = true; scene.add(m);
   }
   if (urban) {
     detailStreets(scene,streets,MAP,initialTier);
@@ -1284,6 +1291,7 @@ function buildGround() {
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
   const terr = new THREE.Mesh(indexTerrain(geo), paintSurface(stdMat({ vertexColors: true, roughness: 1 }), 'terrain'));
+  terr.renderOrder=-7;
   terr.receiveShadow = true;
   scene.add(terr);
   if(BLOCK){plaza(scene);buildHillCity();return;}
@@ -2001,18 +2009,28 @@ function applyQuality(level) {
   updatePropViews(true);
   worker.postMessage({ t: 'set', touch:IS_TOUCH,maxFreePieces: q.pieces, buildR: Math.max(95, Math.round(q.buildR * k)) });
 }
-// Hollywood'da kısa görüş seçiliyken bile irtifa tavanından aşağı
-// bakıldığında şehrin zemini kamera ve sis menzilinin içinde kalsın.
+// Kamera matrisini prop, kat ve şehir görünürlüğünden önce güncelle.
+// Kulelerin ve çatıların dibinde eller, kahraman ve duvarlar kesilmesin.
 function aerialView(){
-  const h=Math.max(0,camera.position.y-95);
-  const [near,far]=QUALITY[qual.level].fog,k=VIEW_MUL[qual.view];
-  scene.fog.near=near*k+h*.72;
-  scene.fog.far=far*k+h*1.7;
-  const clip=scene.fog.far+100;
-  if(Math.abs(camera.far-clip)>6){
-    camera.far=clip;
-    camera.updateProjectionMatrix();
+  if(qual.level<0||TRAINING){camera.updateProjectionMatrix();return;}
+  const p=camera.position;
+  if(MAP==='hollywood'&&!BLOCK){
+    const h=Math.max(0,p.y-95);
+    const [near,far]=QUALITY[qual.level].fog,k=VIEW_MUL[qual.view];
+    scene.fog.near=near*k+h*.72;
+    scene.fog.far=far*k+h*1.7;
+    camera.far=scene.fog.far+100;
   }
+  outlook?.atmosphere(camera,scene.fog,qual.level,VIEW_MUL[qual.view]);
+  let clearance=p.y-terrainH(p.x,p.z);
+  if(p.y>40)for(const id of builtSet){
+    const b=allB[id];
+    if(b.viewBounds.max.y+10<p.y)continue;
+    clearance=Math.min(clearance,b.viewBounds.distanceToPoint(p));
+    if(clearance===0)break;
+  }
+  camera.near=aerialNear(p.y,clearance,camera.position.distanceTo(pRender),camMode==='pov');
+  camera.updateProjectionMatrix();
 }
 function updateQuality(rawMs) {
   if (document.hidden) return;
@@ -2031,16 +2049,17 @@ function updateQuality(rawMs) {
 }
 
 // =====================================================================
-// UZAK BİNALAR: her bina tek kutu (tek çizim çağrısı); pencereler gölgelendiricide dünya koordinatından çizilir.
-// Bina yakında detaylı inşa edilince kutusu gizlenir.
+// Uzak binalar aynı kat planını paylaşan kesitler halinde tek havuzda çizilir.
+// Geçişte iki model birbirini tamamlayan pikselleri örter.
 // =====================================================================
 let imposters = null;
-const impScale = [];
+let shellRanges, shellRest;
 let showMidtownBlock, removeTank;
 function buildImposters() {
+  cityLod.init(allB);
   const distantLight=software&&urban?{hemi,sun}:null;
   if (midtown) {
-    showMidtownBlock = midtown.skyline(scene, allB, S, H, distantLight);
+    showMidtownBlock = midtown.skyline(scene, allB, S, H, distantLight,cityLod);
     removeTank = midtown.waterTowers(scene, allB, H);
     return;
   }
@@ -2060,30 +2079,53 @@ function buildImposters() {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.22, 0.28), win * 0.92);
         } else diffuseColor.rgb *= 0.78;`);
   };
-  imposters = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), mat, allB.length);
-  if(urban) showMidtownBlock=urban.registerBlocks(imposters, allB);
-  const roofIdx = [];
-  let nRoof=0;
-  allB.forEach((B, i) => { if (B.spec.roof) roofIdx[i] = nRoof++; });
-  if (nRoof) {
-    impRoofs = new THREE.InstancedMesh(ROOF_GEO, ROOF_MAT, nRoof);
-    impRoofs.castShadow = impRoofs.receiveShadow = true;
-    impRoofs.frustumCulled = false;
-    if (!CITY.water) scene.add(impRoofs);
-  }
-  allB.forEach((B, i) => {
-    const b = B.spec, w = b.nx * S, d = b.nz * S, h = b.ny * H + (b.roof ? 0 : 1.1);
-    if (b.roof) {
-      const rw = w + 1.1, rd = d + 1.1, rh = Math.min(5.5, Math.min(rw, rd) * 0.3);
-      impRoof[i] = { k: roofIdx[i], m: new THREE.Matrix4().compose(new THREE.Vector3(b.x0 + w / 2, b.ny * H, b.z0 + d / 2), rw >= rd ? IDQ : new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2), rw >= rd ? new THREE.Vector3(rw, rh, rd) : new THREE.Vector3(rd, rh, rw)) };
-      impRoofs.setMatrixAt(roofIdx[i], impRoof[i].m);
-      impRoofs.setColorAt(roofIdx[i], new THREE.Color(b.roofC));
-    }
-    const col = b.facade === 'curtain' ? B.colors.metal.clone().lerp(B.colors.glass, 0.6) : b.facade === 'brick' ? B.colors.brick : B.colors.wall;
-    impScale[i] = b.lm === 'bridge' ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(w, h, d);
-    imposters.setMatrixAt(i, _m.compose(_p.set(b.x0 + w / 2, 0, b.z0 + d / 2), IDQ, impScale[i]));
-    imposters.setColorAt(i,urban ? col.clone().lerp(C(0xffffff),.48).multiplyScalar(.95+(i%9)*.052) : col);
+  const shells=[],ids=[],roofIds=[];
+  shellRanges=[];
+  allB.forEach(({spec:b},i)=>{
+    shellRanges.push(shells.length);
+    const parts=b.lm==='bridge'||b.lm==='capitol'
+      ? [{lo:0,hi:b.ny,plan:[0,b.nx,0,b.nz]}] : sections(b);
+    for(const part of parts){shells.push(part);ids.push(i);}
+    if(b.roof)roofIds.push(i);
   });
+  shellRanges.push(shells.length);
+  imposters = new THREE.InstancedMesh(new THREE.BoxGeometry().translate(0,.5,0),mat,shells.length);
+  if(urban){
+    const remove=urban.registerBlocks(imposters,ids.map(i=>allB[i]));
+    showMidtownBlock=i=>{
+      for(let k=shellRanges[i];k<shellRanges[i+1];k++)remove(k);
+    };
+  }
+  cityLod.bind(imposters,ids);
+  if(roofIds.length){
+    // İki model de çatıyı en üst kattaki aynı dikdörtgene oturtur.
+    impRoofs = new THREE.InstancedMesh(makeHipRoofGeo(),tileRoofMaterial(),roofIds.length);
+    impRoofs.castShadow = impRoofs.receiveShadow = true;
+    impRoofs.frustumCulled=false;
+    cityLod.bind(impRoofs,roofIds,'roof');
+    roofIds.forEach((i,k)=>{
+      const b=allB[i].spec;
+      const [l,r,f,a]=b.foot[b.ny-1];
+      const w=(r-l)*S+1.1,d=(a-f)*S+1.1,h=Math.min(5.5,Math.min(w,d)*.3);
+      const pos=new THREE.Vector3(b.x0+(l+r)*S*.5,b.ny*H,b.z0+(f+a)*S*.5);
+      const size=new THREE.Vector3(Math.max(w,d),h,Math.min(w,d));
+      const m=new THREE.Matrix4().compose(pos,w>=d?IDQ:Y90,size);
+      impRoof[i]={k,m};
+      impRoofs.setMatrixAt(k,m);
+      impRoofs.setColorAt(k,C(b.roofC));
+    });
+  }
+  shells.forEach(({lo,hi,plan:[l,r,f,a]},k)=>{
+    const i=ids[k],{spec:b,colors}=allB[i];
+    const parapet=hi===b.ny&&!b.roof?1.1:0;
+    const matrix=_m.makeScale((r-l)*S,(hi-lo)*H+parapet,(a-f)*S);
+    matrix.setPosition(b.x0+(l+r)*S*.5,lo*H,b.z0+(f+a)*S*.5);
+    if(b.lm==='bridge')matrix.makeScale(0,0,0);
+    imposters.setMatrixAt(k,matrix);
+    const col=b.facade==='curtain'?colors.metal.clone().lerp(colors.glass,.6):b.facade==='brick'?colors.brick:colors.wall;
+    imposters.setColorAt(k,urban?col.clone().lerp(C(0xffffff),.48).multiplyScalar(.95+(i%9)*.052):col);
+  });
+  shellRest=imposters.instanceMatrix.array.slice();
   allB.forEach((B, i) => { if (B.spec.lm) { buildLandmarkFar(i); if (lmFar[i]) setImposter(i, true); } });
   imposters.renderOrder=-2;
   imposters.castShadow = imposters.receiveShadow = !software;
@@ -2229,21 +2271,35 @@ function makeShip(type) {
 function buildLandmarkFar(i) {
   const b = allB[i].spec, parts=[], top = b.ny * H;
   const cx = b.x0 + (b.nx * S) / 2, cz = b.z0 + (b.nz * S) / 2;
-  const mk = (geo, color, x, y, z) => {
+  if(!b.landmarkTrim)return;
+  const add=(geo,color)=>{
     const tint=C(color);
-    parts.push(colorize(geo.translate(x,y,z),()=>tint));
+    parts.push(colorize(geo,()=>tint));
   };
-  if (b.lm === 'capitol') {
-    mk(new THREE.CylinderGeometry(b.R, b.R, top, 16), 0x9aa6ad, cx, top / 2, cz);
-    for (let j = 1; j <= b.ny; j++) mk(new THREE.CylinderGeometry(b.R + 1.4, b.R + 1.4, 0.15, 16), 0xf1efe9, cx, j * H, cz);
-    mk(new THREE.CylinderGeometry(5.3, 5.3, 3.8, 12), 0xe9e6de, cx, top + 1.9, cz);
-    mk(new THREE.CylinderGeometry(0.2, 0.3, 26, 6), 0x9aa1a8, cx, top + 3.8 + 13, cz);
-    mk(new THREE.BoxGeometry(0.8, 0.8, 0.8), 0xff2414, cx, top + 30.6, cz);
-  } else if (b.lm === 'chinese') {
-    const fz = b.z0 + b.nz * S - 8;
-    [[18, 12, 1.2, 4], [13, 9, 5.9, 3.5], [8, 6, 9.5, 3]].forEach(([w, d, y, h]) => mk(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 2, h, 4, 1).rotateY(Math.PI / 4).scale(w / d, 1, 1), 0x4d7a5b, cx, top + y + h / 2 - 0.5, fz));
-  } else return;
+  for(const [p,q,size,color] of b.landmarkTrim){
+    const geo=new THREE.BoxGeometry(...size);
+    add(geo.applyQuaternion(_q.fromArray(q)).translate(...p),color);
+  }
+  if(b.lm==='capitol'){
+    // 16 cephe, kat güneşlikleri ve pencere ritmi silindirik kuleyi tanımlar.
+    const ring=(radius,height,y,tint)=>add(new THREE.CylinderGeometry(radius,radius,height,16)
+      .translate(cx,y,cz),tint);
+    ring(b.R,top,top*.5,b.colors.glass);
+    for(let j=0;j<b.ny;j++){
+      const base=j*H,h=j===0 ? .22 : .3*CLEAR;
+      ring(b.R+.09,h,base+h*.5,b.colors.wall);
+      ring(b.R+1.4,.12,base+CLEAR+BEAMH*.5,b.colors.trim);
+    }
+    for(let k=0;k<16;k++){
+      const angle=k*Math.PI/8;
+      add(new THREE.BoxGeometry(COLW,top,COLW).rotateY(-angle)
+        .translate(cx+b.R*Math.cos(angle),top*.5,cz+b.R*Math.sin(angle)),b.colors.trim);
+    }
+  }
   const g=new THREE.Mesh(mergeGeometries(parts),stdMat({vertexColors:true,roughness:.8}));
+  const lots=new Uint16Array(g.geometry.attributes.position.count).fill(i+1);
+  g.geometry.setAttribute('aLot',new THREE.BufferAttribute(lots,1));
+  cityLod.patch(g.material,'landmark');
   g.visible=false;
   g.castShadow=true;
   scene.add(g);
@@ -2254,10 +2310,16 @@ const impRoof = [];
 function setImposter(i, visible) {
   if (midtown) return showMidtownBlock(i, visible);
   if (impRoof[i]) { impRoofs.setMatrixAt(impRoof[i].k, visible ? impRoof[i].m : _m.makeScale(0, 0, 0)); impRoofs.instanceMatrix.needsUpdate = true; }
-  if (lmFar[i]) { lmFar[i].visible = visible; visible = false; }
-  const b = allB[i].spec;
-  imposters.setMatrixAt(i, _m.compose(_p.set(b.x0 + (b.nx * S) / 2, 0, b.z0 + (b.nz * S) / 2), IDQ, visible ? impScale[i] : _s.set(0, 0, 0)));
-  imposters.instanceMatrix.needsUpdate = true;
+  if(lmFar[i]){
+    lmFar[i].visible=visible;
+    // Capitol'un uzak modeli tüm kuleyi, diğerleri yalnız mimari eklentileri içerir.
+    if(allB[i].spec.lm==='capitol')visible=false;
+  }
+  const start=shellRanges[i]*16,end=shellRanges[i+1]*16;
+  const matrix=imposters.instanceMatrix;
+  if(visible)matrix.array.set(shellRest.subarray(start,end),start);
+  else matrix.array.fill(0,start,end);
+  matrix.needsUpdate=true;
 }
 
 
@@ -2575,15 +2637,16 @@ function cellOf(b) {
 function readLayouts(m){
   for(const [id,start,count] of m.layouts){
     const b=allB[id];
-    b.start=start;b.count=count;b.proxy=false;
+    if(simReady&&b.detail==null)b.detail=0;
+    b.start=start;b.count=count;
     cellOf(b).revision++;
   }
 }
 // Aynı hücrede sağlam bir gökdelen, yıkılan komşusu yüzünden binlerce
 // parça olarak çizilmez. Aralık seçimi sadece LOD değişiminde yenilenir.
-function updateInteriorVis(){
+function updateInteriorVis(dt){
   const pos=camera.position;
-  const radius=BLOCK?[95,65,38,22][qual.level]:software && qual.level===3 ? 0 : [125,65,40,25][qual.level];
+  const radius=BLOCK?[95,65,44,28][qual.level]:[115,72,45,26][qual.level];
   for(const c of drawCells.values()) {c.blocks.length=0;c.interior=false;}
   for(const i of builtSet){
     const b=allB[i], spec=b.spec;
@@ -2594,11 +2657,26 @@ function updateInteriorVis(){
     const d2=dx*dx+dy*dy+dz*dz;
     // Sağlam kulelerin binlerce tekil paneline yalnız yakından bakarken ihtiyaç var.
     const detail=spec.ny>=20 && !spec.lm ? radius*.67 : radius;
-    const limit=detail && detail+(b.proxy?0:9);
-    const proxy=!b.touched && b.cellKey!=='kopru' &&
-      (d2>=limit*limit || (d2>12*12 && !propFrustum.intersectsBox(b.viewBounds)));
-    if(b.proxy!==proxy) {setImposter(i,proxy);b.proxy=proxy;cellOf(b).revision++;}
-    if(proxy)continue;
+    const inView=d2<12*12||propFrustum.intersectsBox(b.viewBounds);
+    const distance=Math.sqrt(d2);
+    const amount=detailStep(b,distance,detail,inView,dt);
+    // Tente, tabela ve balkon döşemesi uzaktan bile silueti belirler.
+    // Bunlar için iç hacmi ya da camları tekrar çizme.
+    let accent=amount;
+    if((b.count.deco||b.count.marquee)&&!b.spec.lm){
+      const trim=b.trim??={};
+      trim.detail=detailStep(trim,distance,BLOCK?135:Math.max(84,detail+35),inView,dt);
+      accent=Math.max(amount,trim.detail);
+    }
+    const proxy=amount<=0,shell=amount<1;
+    if(b.shell!==shell){setImposter(i,shell);b.shell=shell;}
+    if(b.proxy!==proxy){b.proxy=proxy;cellOf(b).revision++;}
+    if(b.detail!==amount||b.accent!==accent){
+      if((b.accent>0)!==(accent>0))cellOf(b).revision++;
+      b.detail=amount;b.accent=accent;
+      cityLod.set(i,amount,accent);
+    }
+    if(proxy&&!accent)continue;
     const c=cellOf(b);
     c.blocks.push(b);
     selectFloors(b,c,d2,propFrustum,software,qual.level);
@@ -2606,6 +2684,7 @@ function updateInteriorVis(){
     if(b.inside!==inside){b.inside=inside;c.revision++;}
     c.interior ||= inside;
   }
+  cityLod.flush();
   for(const id in staticMeshes){
     const m=staticMeshes[id],u=m.userData,c=drawCells.get(u.cell);
     m.visible=!!c?.blocks.length && (!u.interior||c.interior);
@@ -2615,10 +2694,11 @@ function updateInteriorVis(){
     u.layout=c.revision;u.mv=src.instanceMatrix.version;u.cv=src.instanceColor.version;u.kv=a.version;
     let n=0;
     for(const b of c.blocks){
-      if(u.interior && !b.inside)continue;
+      if((b.proxy&&!u.accent)||(u.interior&&!b.inside))continue;
       const count=b.count[u.type],start=b.start[u.type];
       if(!count)continue;
       const end=start+count;
+      const first=n;
       if(b.touched || b.low!==-Infinity || b.high!==Infinity) {
         // Kopan ve havuza geçen parçaların boş yuvalarını tekrar GPU'ya gönderme.
         const transforms=src.instanceMatrix.array, colors=src.instanceColor.array;
@@ -2630,15 +2710,17 @@ function updateInteriorVis(){
           for(let p=0;p<3;p++)m.instanceColor.array[n*3+p]=colors[k*3+p];
           m.geometry.attributes.aChunk.array[n++]=a.array[k];
         }
+        m.geometry.attributes.aLot.array.fill(b.lot,first,n);
         continue;
       }
+      m.geometry.attributes.aLot.array.fill(b.lot,n,n+count);
       m.instanceMatrix.array.set(src.instanceMatrix.array.subarray(start*16,end*16),n*16);
       m.instanceColor.array.set(src.instanceColor.array.subarray(start*3,end*3),n*3);
       m.geometry.attributes.aChunk.array.set(a.array.subarray(start,end),n);
       n+=count;
     }
     m.count=n;
-    if(n)for(const attr of [m.instanceMatrix,m.instanceColor,m.geometry.attributes.aChunk]){
+    if(n)for(const attr of [m.instanceMatrix,m.instanceColor,m.geometry.attributes.aChunk,m.geometry.attributes.aLot]){
       attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true;
     }
   }
@@ -2649,9 +2731,10 @@ function addStaticMesh(d) {
   const mesh=new THREE.InstancedMesh(chunkGeo(STATIC_GEO[info.type],cap), STATIC_MAT[info.type],cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(d.c.length),3).setUsage(THREE.DynamicDrawUsage);
+  mesh.geometry.setAttribute('aLot',new THREE.InstancedBufferAttribute(new Uint16Array(cap),1).setUsage(THREE.DynamicDrawUsage));
   mesh.customDepthMaterial = CHUNK_DEPTH;
   const interior = info.type.endsWith('I');
-  mesh.userData = { cell: info.cell, type:info.type, interior };
+  mesh.userData = { cell: info.cell, type:info.type, interior,accent:isAccent(info.type) };
   mesh.castShadow = info.type !== 'glass' && !interior;
 
   mesh.count = 0;                       // havuzun doluluğu kadar çizilir
@@ -2815,7 +2898,7 @@ function onInit(m) {
     scene.add(mesh);
   }
   for (const b of m.bspecs) {
-    const B = { spec: b, cx: b.cx, cz: b.cz, cellKey: cellKeyOf(b), touched: false, colors: { wall: C(b.colors.wall), brick: C(b.colors.brick), metal: C(b.colors.metal), glass: C(b.colors.glass) } };
+    const B = { lot:allB.length+1,shell:true,spec: b, cx: b.cx, cz: b.cz, cellKey: cellKeyOf(b), touched: false, colors: { wall: C(b.colors.wall), brick: C(b.colors.brick), metal: C(b.colors.metal), glass: C(b.colors.glass) } };
     B.viewBounds = new THREE.Box3(new THREE.Vector3(b.x0,-2,b.z0),
       new THREE.Vector3(b.x0+b.nx*S,b.ny*H+(b.lm?75:7),b.z0+b.nz*S)).expandByScalar(8);
     allB.push(B);
@@ -2852,7 +2935,7 @@ function onInit(m) {
   if(!TRAINING)buildImposters();
   if (CITY.water) buildGulls();
   readLayouts(m);
-  for (let i = 0; i < m.bc.length; i += 2) { setImposter(m.bc[i], !m.bc[i + 1]); if (m.bc[i + 1]) builtSet.add(m.bc[i]); }
+  for(let i=0;i<m.bc.length;i+=2)if(m.bc[i+1])builtSet.add(m.bc[i]);
   builtCount=builtSet.size;
   buildGround();
   decorations = landmarks?.decorateCity(scene,allB,MAP);
@@ -2921,10 +3004,11 @@ function applyState(m) {
   readLayouts(m);
   for (let i = 0; i < m.bc.length; i += 2) {
     const id=m.bc[i], built=m.bc[i+1], b=allB[id];
-    setImposter(id,!built);
     if (built) builtSet.add(id);
     else {
-      b.proxy=true;
+      if(!b.shell)setImposter(id,true);
+      b.proxy=b.shell=true;b.detail=b.accent=0;b.trim=null;b.detailWanted=false;
+      cityLod.set(id,0);
       cellOf(b).revision++;
       builtSet.delete(id);
     }
@@ -3959,7 +4043,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=169';
+import {viewArms} from './first-person.js?v=172';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -3981,7 +4065,6 @@ function updateCameraView(dt) {
     fightView?.aimPoint(st,f,camTarget);
     camera.lookAt(camTarget);
     camera.fov += (74 + Math.min(speed * .13, 11) - (st?.player.held?2:0) - camera.fov) * (1 - Math.exp(-4 * dt));
-    camera.updateProjectionMatrix();
     sun.position.copy(pRender).addScaledVector(SUN_DIR, 350); sun.target.position.copy(pRender);
     return;
   }
@@ -4010,7 +4093,6 @@ function updateCameraView(dt) {
   camera.lookAt(camTarget);
   const inertia=settings.shake ? 3.2*hero.surge-2.2*hero.brake : 0;
   camera.fov += ((camMode === 'third' ? 59 : 70) + inertia + Math.min(speed * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
-  camera.updateProjectionMatrix();
   sun.position.copy(pRender).addScaledVector(SUN_DIR, 350);
   sun.target.position.copy(pRender);
 }
@@ -4085,6 +4167,7 @@ function frame(now) {
     rays.begin(nowS());
     if (MODE === 'cok') mpFrame(dt);
     updateCameraView(dt);
+    aerialView();
     curbs?.(camera,qual.level);
     if(camMode==='pov' && !arms)arms=viewArms(scene,hero);
     arms?.(camMode==='pov',camera,dt,pose,speed);
@@ -4129,7 +4212,7 @@ function frame(now) {
     }
     updatePropViews(false);
     illuminate?.(propViews,climate,qual.level);
-    updateInteriorVis();
+    updateInteriorVis(dt);
     compactResidents();
     updateLoisView(dt);
     updateXrayView(dt, !!(st && st.xray));
@@ -4151,9 +4234,7 @@ function frame(now) {
     sendInput();
   }
   if (!playing() && !endShown) { requestAnimationFrame(frame); return; }
-  if(simReady && MAP==='hollywood' && qual.level>=0)aerialView();
   if (cityVisuals && simReady && !TRAINING) {
-    outlook?.atmosphere(camera, scene.fog, qual.level, VIEW_MUL[qual.view]);
     cityVisuals.refreshLight(renderer, SUN_DIR, now, !software && qual.level<=1 && qual.ema<20, pRender);
     sun.shadow.intensity = (1-.41*climate.rain)*(1-THREE.MathUtils.smoothstep(camera.position.y,365,485));
   }

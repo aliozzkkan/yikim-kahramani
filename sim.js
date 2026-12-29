@@ -1,3 +1,4 @@
+import {aperture} from './city-lod.js?v=172';
 // =====================================================================
 // SİMÜLASYON İŞ PARÇACIĞI (Web Worker)
 // Fizik (Rapier) + yıkım + oyun kuralları burada çalışır. Çizim ana iş parçacığında.
@@ -1435,6 +1436,17 @@ const LM_DECOR = {
     deco(roofE, 'stucco', V3(cx, top + 3.6, z0 + 6), IDQ, V3(15.4, 0.25, 0.4), B.colors.trim);
   },
 };
+// Uzak silueti aynı saçak, giriş ve anten tarifinden çıkar. Sadece birkaç
+// simgesel yapıda kullanılır, fizik elemanı ve bağlantı üretmez.
+function landmarkTrim(B){
+  const recipe=LM_DECOR[B.spec.lm];
+  if(MAP!=='hollywood'||!recipe)return;
+  const parts=[];
+  recipe(B,(_,kind,p,q,size,color)=>{
+    parts.push([p.toArray(),q.toArray(),size.toArray(),color.getHex()]);
+  },()=>null);
+  return parts;
+}
 // Hasar ve görüş sorgularında şehrin tamamını her ışın için taramaya gerek yok.
 // Bina köşeleri birden fazla hücreye girebildiğinden sorgu damgası ile tekilleştir.
 const GRID = 64, footprints = new Map();
@@ -7191,8 +7203,10 @@ self.onmessage = async (e) => {
   const meshes = allMeshes.filter(Boolean).map((mm) => { const m = mm.m.slice(), c = mm.c.slice(); transfer.push(m.buffer, c.buffer); mm.dm.clear(); mm.dc.clear(); mm.kr.length = 0; if (mm.rr) mm.rr.length = 0; if (mm.zr) mm.zr.length = 0; return { id: mm.id, info: mm.info, count: mm.count, m, c, k: null }; });
   const bspecs = buildings.map((B) => ({
     tsq: !!B.spec.tsq, name: B.spec.name || '',
+    opening:aperture(STYLE[B.spec.facade]||STYLE.parapet,PW,CLEAR),
+    ground:B.spec.ground,style:B.spec.style,landmarkTrim:landmarkTrim(B),
     x0: B.spec.x0, z0: B.spec.z0, nx: B.spec.nx, nz: B.spec.nz, ny: B.spec.ny, foot: B.spec.foot, facade: B.spec.facade, lm: B.spec.lm || null, R: B.spec.round ? B.spec.round.R : 0, roof: B.spec.roof ? 1 : 0, roofC: B.spec.roof ? B.colors.roof.getHex() : 0,
-    colors: { wall: B.colors.wall.getHex(), brick: B.colors.brick.getHex(), metal: B.colors.metal.getHex(), glass: B.colors.glass.getHex() }, cx: B.cx, cz: B.cz,
+    colors: { sign:B.colors.sign.getHex(),trim:B.colors.trim.getHex(),wall: B.colors.wall.getHex(), brick: B.colors.brick.getHex(), metal: B.colors.metal.getHex(), glass: B.colors.glass.getHex() }, cx: B.cx, cz: B.cz,
   }));
   const L = game.lale;
   for (const o of meshProps) o.matrixWorldNeedsUpdate = false;

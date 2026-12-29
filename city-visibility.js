@@ -8,7 +8,9 @@ export function addCityLayer(scene,source,span=235,range=Infinity) {
   if(!source.count)return;
   const m=source.instanceMatrix, colors=source.instanceColor;
   const styles=source.geometry.attributes.style;
-  const geometry=styles?source.geometry.clone():source.geometry;
+  const lots=source.geometry.attributes.aLot;
+  const geometry=(styles||lots)?source.geometry.clone():source.geometry;
+  if(lots)geometry.attributes.aLot.setUsage(THREE.DynamicDrawUsage);
   if(styles) geometry.attributes.style.setUsage(THREE.DynamicDrawUsage);
   const visible=new THREE.InstancedMesh(geometry,source.material,source.count);
   visible.frustumCulled=false;
@@ -64,6 +66,7 @@ export function addCityLayer(scene,source,span=235,range=Infinity) {
           rgb[n*3]=colors.array[i*3];rgb[n*3+1]=colors.array[i*3+1];rgb[n*3+2]=colors.array[i*3+2];
         }
         if(styles)geometry.attributes.style.array[n]=styles.array[i];
+        if(lots)geometry.attributes.aLot.array[n]=lots.array[i];
         n++;
       }
     }
@@ -73,6 +76,7 @@ export function addCityLayer(scene,source,span=235,range=Infinity) {
     if(!n)return;
     toGPU(visible.instanceMatrix);
     if(styles)toGPU(geometry.attributes.style);
+    if(lots)toGPU(geometry.attributes.aLot);
     if(colors)toGPU(visible.instanceColor);
   }
   visible.count=0;

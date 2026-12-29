@@ -40,6 +40,7 @@ test('Kamera dönünce doğru cephe ve renk gelir, yıkılan bina geri dönmez',
   const scene=new THREE.Scene();
   const source=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),2);
   source.geometry.setAttribute('style',new THREE.InstancedBufferAttribute(new Float32Array([4,7]),1));
+  source.geometry.setAttribute('aLot',new THREE.InstancedBufferAttribute(new Uint16Array([85,280]),1));
   const m=new THREE.Matrix4();
   for(const direction of [-1,1]){
     const i=direction<0?0:1;
@@ -52,9 +53,11 @@ test('Kamera dönünce doğru cephe ve renk gelir, yıkılan bina geri dönmez',
   point(-1);
   assert.equal(visible.count,1);
   assert.equal(visible.geometry.attributes.style.array[0],4);
+  assert.equal(visible.geometry.attributes.aLot.array[0],85);
   point(1);
   assert.equal(visible.count,1);
   assert.equal(visible.geometry.attributes.style.array[0],7);
+  assert.equal(visible.geometry.attributes.aLot.array[0],280);
   assert.equal(visible.instanceColor.array[0],1);
   source.setMatrixAt(1,m.makeScale(0,0,0));source.instanceMatrix.needsUpdate=true;
   point(1);
@@ -63,6 +66,7 @@ test('Kamera dönünce doğru cephe ve renk gelir, yıkılan bina geri dönmez',
   assert.equal(visible.count,1);
   assert.equal(visible.instanceMatrix.array[14],-600);
   assert.equal(source.geometry.attributes.style.array[0],4);
+  assert.deepEqual([...source.geometry.attributes.aLot.array],[85,280]);
 });
 
 

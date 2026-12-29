@@ -1,3 +1,4 @@
+import {sections} from './city-lod.js?v=172';
 import {parallax,masonryFinish,relief,roadSkin} from './city-surface.js?v=169';
 import {roomShader,shopAtlas,equipmentShader} from './architecture.js?v=166';
 // Şehir ışığı, cepheler ve Manhattan'ın uzak silueti. Yalnızca çizim verileri üretir.
@@ -280,12 +281,7 @@ export function atmosphere(camera, fog, quality, view) {
   fog.near = range.x = 110 + .47*h;
   fog.far = range.y = reach;
   fog.color.copy(haze);
-  const near = .1 + .68*THREE.MathUtils.smoothstep(h,320,960);
-  if (Math.abs(camera.far-reach-80)>8 || Math.abs(camera.near-near)>.005) {
-    camera.near = near;
-    camera.far = reach+80;
-    camera.updateProjectionMatrix();
-  }
+  camera.far=reach+80;
 }
 
 // Sadece manzara için, bölge başına tek geometri ve tek çağrı.
@@ -572,7 +568,7 @@ function facadeMaterial(baked) {
 }
 
 // Kat planı sadece değiştiği yükseklikte bölünür. Tüm şehir, antenler dahil tek çizim.
-export function skyline(scene, buildings, pitch, floor, baked) {
+export function skyline(scene, buildings, pitch, floor, baked, lod) {
   const boxes = [], first = [];
   const stone = new THREE.Color(0xccc2ae), silver = new THREE.Color(0xb9c0c9), grey = new THREE.Color(0x797978);
   buildings.forEach(({spec:b, colors}, i) => {
@@ -584,12 +580,10 @@ export function skyline(scene, buildings, pitch, floor, baked) {
     if (kind === 2) tint.multiply(new THREE.Color().setRGB(.69+.43*(i%4)/3,.9,.84+.27*(i%3)/2));
     tint.multiplyScalar(.83+(i%11)*.036);
     const cx = b.x0 + b.nx * pitch / 2, cz = b.z0 + b.nz * pitch / 2;
-    for (let lo = 0, hi; lo < b.ny; lo = hi) {
-      const a = b.foot[lo];
-      hi = lo + 1;
-      while (hi < b.ny && a.every((v,j) => b.foot[hi][j] === v)) hi++;
+    for(const {lo,hi,plan:a} of sections(b)){
+      const parapet=hi===b.ny&&!b.lm?1.1:0;
       boxes.push([b.x0 + (a[0]+a[1])*pitch/2, lo*floor, b.z0 + (a[2]+a[3])*pitch/2,
-        (a[1]-a[0])*pitch, (hi-lo)*floor, (a[3]-a[2])*pitch, kind, tint]);
+        (a[1]-a[0])*pitch, (hi-lo)*floor+parapet, (a[3]-a[2])*pitch, kind, tint]);
     }
     let y = b.ny * floor;
     function cap(w,h,d,color = silver) {
@@ -623,6 +617,9 @@ export function skyline(scene, buildings, pitch, floor, baked) {
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name='Midtown';
+  const ids=new Uint16Array(boxes.length);
+  for(let i=0;i<buildings.length;i++)ids.fill(i,first[i],first[i+1]);
+  lod.bind(mesh,ids);
   addCityLayer(scene,mesh,194);
   pendingProbe = castDistrict(mesh,true);
   const shadow = pendingProbe.instanceMatrix;

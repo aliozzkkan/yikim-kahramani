@@ -31,7 +31,7 @@ export function viewArms(scene,hero){
   mesh.material.onBeforeCompile=sh=>{
     compile(sh);
     sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n gl_Position.z=mix(-gl_Position.w,gl_Position.z,.045);');
+      '#include <project_vertex>\n gl_Position.z=-gl_Position.w+.09*(gl_Position.w-.1);');
   };
   scene.add(h.group);
   const axis=new T.Vector3(0,-1,0),aim=new T.Vector3(),point=new T.Vector3();
