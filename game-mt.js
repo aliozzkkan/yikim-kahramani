@@ -30,7 +30,8 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=171';
 import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=171';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=173';
+import {povTarget,povShortcut} from './pov-camera.js?v=174';
+import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=174';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -3246,6 +3247,12 @@ addEventListener('keydown', (e) => {
     else pauseGame();
     return;
   }
+  const step=camMode==='pov'?povShortcut(e):0;
+  if(step){
+    e.preventDefault();
+    showToast('Görüş açısı  '+setPovFov(settings.povFov+step)+'°');
+    return;
+  }
   keys.add(code);
   if(code==='KeyK' && duelControls() && !e.repeat) actions.push('kick');
   if(code==='KeyJ' && !e.repeat) actions.push('punch');
@@ -3256,7 +3263,7 @@ addEventListener('keydown', (e) => {
   if (code === 'KeyG'&&!e.repeat) actions.push('grab');
   if (code === 'KeyV' && !e.repeat) actions.push('dash');
   if (code === 'KeyX'&&!e.repeat) actions.push('pound');
-  if (code === 'KeyT') cycleCam();
+  if (code === 'KeyT'&&!e.repeat) cycleCam();
   if(code==='KeyR' && !e.ctrlKey && !e.metaKey && !e.repeat && MODE!=='cok'){
     if(TRAINING)actions.push('reset');
     else location.reload();
@@ -3943,7 +3950,8 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:171,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:174,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+    camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
   const a=document.createElement('a');
@@ -4049,7 +4057,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=172';
+import {viewArms} from './first-person.js?v=174';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -4070,7 +4078,7 @@ function updateCameraView(dt) {
     camTarget.copy(camera.position).add(f);
     fightView?.aimPoint(st,f,camTarget);
     camera.lookAt(camTarget);
-    camera.fov += (74 + Math.min(speed * .13, 11) - (st?.player.held?2:0) - camera.fov) * (1 - Math.exp(-4 * dt));
+    camera.fov += (povTarget(settings,speed,st?.player.held) - camera.fov) * (1 - Math.exp(-4 * dt));
     sun.position.copy(pRender).addScaledVector(SUN_DIR, 350); sun.target.position.copy(pRender);
     return;
   }

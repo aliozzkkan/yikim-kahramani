@@ -110,6 +110,11 @@ dialog::backdrop{background:#030811ab;backdrop-filter:blur(7px)}
 .note{margin-top:1rem}
 .row {display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-bottom:1px solid #ffffff13;min-height:3.6rem;padding:.55rem 0;font-size:.92rem}
 #settings select,#settings input[type=range]{width:44%;accent-color:var(--acc)}
+.fovControl{display:flex;align-items:center;gap:.45rem;flex:0 0 44%;min-width:0}
+#settings .fovControl input[type=range]{min-width:0;flex:1;margin:0}
+#fovValue{font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+#resetFov{flex:none;width:2rem;height:2rem;border:1px solid var(--line);border-radius:4px;background:#1b2636;color:var(--acc);font:1.3rem/1 system-ui}
+#resetFov:hover{border-color:var(--acc)}
 #settings select{background:#1b2636;border:1px solid var(--line);border-radius:3px;padding:.5rem}
 #settings select:disabled{opacity:.5}
 .sw input{appearance:none;width:42px;height:24px;border-radius:16px;background:#394553;cursor:pointer;display:block;margin:0}

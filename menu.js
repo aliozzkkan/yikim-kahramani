@@ -1,3 +1,4 @@
+import {DEFAULT_FOV,povFov} from './pov-camera.js?v=174';
 import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=171';
 import { resource } from './resources.js';
 import { kits, playableHeroes, playableHero, isPlayable } from './roster.js?v=171';
@@ -44,7 +45,8 @@ for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML
 const read = key => { try {return JSON.parse(localStorage.getItem(key)) || {};} catch {return {};} };
 import {preferences} from './preferences.js?v=171';
 export const settings = {graphics:'auto',bind:{},hudSize:100,softFX:false,touchFull:false,fairDuel:false,leftHand:false,holdReset:true,guide:true,onlineRules:false,vstyle:'real',light:'cycle',weather:'auto',autoQuality:true,quality:1,viewDist:1,civilians:false,drones:true,music:true,
-  practice:'plain',anchor:false,volume:70,ambience:85,sensitivity:100,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
+  practice:'plain',anchor:false,volume:70,ambience:85,sensitivity:100,povFov:DEFAULT_FOV,povSpeed:true,shake:true,playerName:'',zorluk:1,...read('yikim.settings')};
+settings.povFov=povFov(settings.povFov);
 function save() { try {localStorage.setItem('yikim.settings',JSON.stringify(settings));} catch {} }
 const localFile = location.protocol === 'file:';
 const query = new URLSearchParams(localFile && location.hash.startsWith('#mod=') ? location.hash.slice(1) : location.search);
@@ -268,7 +270,19 @@ panel.onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close();
 };
 panel.onclose=()=>clearTimeout(lobbyTimer);
-const controls={Graphics:'graphics',Fair:'fairDuel',Guide:'guide',Soft:'softFX',Hud:'hudSize',Hold:'holdReset',Full:'touchFull',Left:'leftHand',Online:'onlineRules',Practice:'practice',Anchor:'anchor',Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
+const controls={Graphics:'graphics',Fair:'fairDuel',Guide:'guide',Soft:'softFX',Hud:'hudSize',Hold:'holdReset',Full:'touchFull',Left:'leftHand',Online:'onlineRules',Practice:'practice',Anchor:'anchor',Style:'vstyle',Light:'light',Weather:'weather',Auto:'autoQuality',Q:'quality',View:'viewDist',Civ:'civilians',Drones:'drones',Shake:'shake',PovSpeed:'povSpeed',Sens:'sensitivity',Music:'music',Amb:'ambience',Vol:'volume',Name:'playerName'};
+// Açı değişince maç ayarlarını ve sesleri yeniden başlatma.
+export function setPovFov(value){
+  const angle=povFov(value);
+  $('setFov').value=angle;
+  $('fovValue').value=angle+'°';
+  $('setFov').setAttribute('aria-valuetext',angle+' derece');
+  if(settings.povFov!==angle){settings.povFov=angle;save();}
+  return angle;
+}
+$('setFov').oninput=e=>setPovFov(e.target.valueAsNumber);
+$('resetFov').onclick=()=>setPovFov(DEFAULT_FOV);
+setPovFov(settings.povFov);
 function syncSettings(){
   document.body.style.setProperty('--hudScale',settings.hudSize/100);
   document.body.classList.toggle('fullPad',settings.touchFull);
@@ -395,7 +409,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=173');
+    game=await import('./game-mt.js?v=174');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

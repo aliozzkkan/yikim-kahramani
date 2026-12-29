@@ -1,45 +1,41 @@
 import * as T from './vendor/three.module.min.js';
 import {makeHero} from './fighters.js';
+import {buildViewMesh} from './pov-gloves.js?v=174';
 
-// Dirsek altındaki üçgenleri paylaşılan karakter tamponundan seç. Bağlanma
-// matrisleri korunur. Ana modelin kemiği ve indeks dizisi değiştirilmez.
 export function viewArms(scene,hero){
   const h=makeHero(hero.id),mesh=h.mesh;
-  const src=mesh.geometry,indices=[],belongs=new Set();
-  for(const elbow of h.elbows){
-    elbow.traverse(b=>belongs.add(mesh.skeleton.bones.indexOf(b)));
-    mesh.add(elbow);
-  }
-  // Sol kaval ile ayak da aynı iskelet ve çizim çağrısını kullanır.
+  mesh.geometry=buildViewMesh(h);
+  // Bileği ayrı taşı. Öne uzanırken dirsekteki boyuna ölçek avucu,
+  // parmakları ve eldeki donanımı esnetmesin.
+  mesh.add(...h.elbows,...h.hands);
   const shin=h.knees[0],boot=h.body.limbs[0].ankle;
-  shin.traverse(b=>belongs.add(mesh.skeleton.bones.indexOf(b)));
   mesh.add(shin);
-  const tri=src.index.array,bone=src.attributes.skinIndex;
-  for(let i=0;i<tri.length;i+=3)
-    if(belongs.has(bone.getX(tri[i])) && belongs.has(bone.getX(tri[i+1])) && belongs.has(bone.getX(tri[i+2])))
-      indices.push(tri[i],tri[i+1],tri[i+2]);
-  const geo=new T.BufferGeometry();
-  for(const [name,attr] of Object.entries(src.attributes))geo.setAttribute(name,attr);
-  geo.setIndex(indices);
-  mesh.geometry=geo;
   mesh.castShadow=false;mesh.frustumCulled=false;
   mesh.name='Birinci şahıs';mesh.renderOrder=4;
   // Yakın derinlik aralığı. Parmaklar birbirini örter, duvar dibinde bile
   // silahın namlusu kesilmez. İkinci bir ekran geçişi gerekmez.
   const compile=mesh.material.onBeforeCompile;
+  const focal=1/Math.tan(74*Math.PI/360);
   mesh.material.customProgramCacheKey=()=>'view-arms';
   mesh.material.onBeforeCompile=sh=>{
     compile(sh);
     sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n gl_Position.z=-gl_Position.w+.09*(gl_Position.w-.1);');
+      `#include <project_vertex>
+        // Kameranın görüş açısını yalnızca bu modelde telafi et.
+        // Ekran oranı korunur. Poz ve şehir aynı karede çizilir.
+        gl_Position.xy *= ${focal.toFixed(8)} / projectionMatrix[1][1];
+        gl_Position.z=-gl_Position.w+.09*(gl_Position.w-.1);`);
+    // Aynı kumaşa 30 cm mesafeden bakıldığında doku kabartması azalır.
+    sh.fragmentShader=sh.fragmentShader.replace('mix(.00042*grain,mix(.008,.0038,basalt)*chips,rock)',
+      'mix(.000115*grain,mix(.003,.0018,basalt)*chips,rock)');
   };
   scene.add(h.group);
   const axis=new T.Vector3(0,-1,0),aim=new T.Vector3(),point=new T.Vector3();
   const heavy=h.id==='titan',mage=h.id==='esik',staff=h.id==='volta';
   let carry=0,release=0,holding=false;
-  const goal=new T.Vector3();
+  const goal=new T.Vector3(),alignStaff=new T.Quaternion();
   let guard=0,phase=0,drop=0,turn=0,move=0;
-  const curl=[.55,.55];
+  const curl=[.86,.86];
   let breathPitch=0,oldPitch=null;
   const direction=new T.Vector3();
   return (visible,cam,dt,p,speed)=>{
@@ -67,7 +63,7 @@ export function viewArms(scene,hero){
     breathPitch+=(tilt-breathPitch)*(1-Math.exp(-dt*(heavy?9:16)));
     phase+=dt*(6+Math.min(10,speed*.74));
     h.group.position.copy(cam.position);h.group.quaternion.copy(cam.quaternion);
-    const ratio=Math.min(1,cam.aspect/1.4),zoom=Math.tan(cam.fov*Math.PI/360)/.84;
+    const ratio=Math.min(1,cam.aspect/1.4),zoom=.9;
     const push=m.kick||0;
     // Diz alt kenardan girer. Darbede ayak hedefin hemen altındadır.
     // İkinci bir ekran geçişi veya model gerektirmez.
@@ -96,24 +92,29 @@ export function viewArms(scene,hero){
       const ram=pose?.name==='Ram'?Math.max(0,roll):0;
       const castStone=pose?.name==='Cast'?lift:0;
       const fault=pose?.name==='Fault'?pose.bend*weight:0;
-      const grip=carry>.04||release>0?.11+.12*carry:staff&&i?1:Math.max(punch,.79-.78*cast-.16*guard-.35*drop);
+      const rest=mage?.41+.07*Math.sin(.34*phase+side):h.id==='vega'&&!i?.64:.98;
+      const grip=carry>.04||release>0?.11+.12*carry:staff&&i?.82:Math.max(punch,rest-.86*cast-.17*guard-.35*drop);
       const close=sun?Math.max(punch,.9*straight,grip-.55*heat):Math.max(grip,fault,.84*ram);
       curl[i]+=(close-curl[i])*(1-Math.exp(-dt*35));
       const fingers=h.body.limbs[i];
+      const clenched=T.MathUtils.clamp(curl[i],0,1),spread=1-clenched;
       for(let j=0;j<4;j++){
-        const f=Math.min(1,curl[i]+j*.036);
+        const f=T.MathUtils.clamp(clenched+(j-1)*.032,0,1);
+        const fist=staff&&i?0:f*f;
         const [a,b,c]=fingers.fingers[j];
-        a.rotation.set((1-f)*(1.5-j)*.16,0,-side*(.09+1.16*f));
-        b.rotation.z=-side*(.15+1.45*f);c.rotation.z=-side*(.1+.97*f);
+        const arc=(j-1.5)*.046;
+        a.rotation.set(-arc*(1+2*spread),side*arc*1.3,-side*(.06+1.12*f+.35*fist));
+        b.rotation.z=-side*(.08+1.48*f+.23*fist);
+        c.rotation.z=-side*(.1+1.02*f-.12*fist);
       }
-      fingers.thumb.rotation.set(.62-close*.51,side*.44,-side*(.5+.33*close));
-      fingers.tip.rotation.set(-close*.95,0,-side*(.14+close*.78));
-      // Bileğin hedefinden geriye doğru dirseği kur. Yumrukta uzayan ön
-      // kol aynı uzunlukta kalır, geri çekilmede omuz ters yöne döner.
-      const x=(i?.257:.235)+.03*load-.16*straight-.09*guard+.024*pump+.025*drop;
-      const y=(i?-.206:-.185)+.009*m.breath+.116*straight+.102*guard+.041*sweep
+      // Başparmak önce avuçtan açılır, sonra işaret parmağının üzerine kapanır.
+      fingers.thumb.rotation.set(.73-.61*clenched,side*.18,-side*(.72+.12*clenched));
+      fingers.tip.rotation.set(-.31-.58*clenched,side*.18,side*(.1+.33*clenched));
+      // Bileği hedefte tutup dirseği vuruş yönünün gerisine yerleştir.
+      const x=(i?.264:.245)+.03*load-.143*straight-.09*guard+.024*pump+.025*drop;
+      const y=(i?-.205:-.179)+.009*m.breath+.098*straight+.102*guard+.041*sweep
         -.059*load-.115*drop-.066*m.land-.05*m.kick+.021*pump;
-      const z=-.34-.095*straight+.044*load+.023*guard+.02*pump;
+      const z=-.342-.128*straight+.044*load+.023*guard+.02*pump;
       point.set((side*x+.024*turn-.13*m.sx)*ratio*zoom,y*zoom,z+.065*m.sz);
       if(i){
         point.z+=.038*fire;
@@ -121,7 +122,7 @@ export function viewArms(scene,hero){
         if(staff)point.x+=.024*m.shot*Math.sin(phase*4);
         if(p.hook)point.y+=.105;
       }
-      if(h.id==='vega'&&m.cast)point.x-=side*.18*m.cast;
+      if(h.id==='vega'&&m.cast)point.x-=side*.033*m.cast;
       if(mage)point.y+=side*.053*m.cast*Math.sin(phase*3);
       if(heavy){
         const up=.16*m.shot*Math.max(0,((p.shotT||0)-.13)/.17);
@@ -136,7 +137,7 @@ export function viewArms(scene,hero){
         // Garddaki el yüzü korur. Aparkatın yayı başın önünden yükselir.
         point.x+=side*zoom*ratio*(.054*heat+.035*chamber+.048*soar-.052*guardHand-.027*punch);
         point.y+=zoom*((i?-.034:.042)*heat-.043*flare+.043*guardHand+.043*sweep-.019*follow+.023*soar*m.bank);
-        point.z+=.046*chamber-.094*punch+.027*flare+.018*follow;
+        point.z+=.046*chamber-.036*punch+.027*flare+.018*follow;
       }
       if(hero.suitPose&&weight){
         const extend=weight*Math.max(m.cast,m.attack,m.shot);
@@ -160,22 +161,22 @@ export function viewArms(scene,hero){
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
-      const length=scale+straight*.45+guard*.18+carry*1.28+launch*.55;
-      aim.set(-side*(.36+.19*guard-.16*straight)*ratio,.65-.51*straight+.16*guard+.15*sweep,-.65-.35*straight).normalize();
+      const length=scale+straight*.28+guard*.18+carry*1.28+launch*.55;
+      aim.set(-side*(.36+.19*guard+.15*straight)*ratio,.65-.22*straight+.16*guard+.15*sweep,-.65-.35*straight).normalize();
       aim.lerp(goal.set(-side*.35,.95,-.25),carry).lerp(goal.set(-side*.36,.22,-1),launch).normalize();
       elbow.scale.set(scale,length,scale);
-      hand.scale.y=scale/length;
+      hand.scale.setScalar(scale*(heavy?1:1.1));
       elbow.position.copy(point).addScaledVector(aim,-.255*length);
       elbow.quaternion.setFromUnitVectors(axis,aim);
-      elbow.rotateY(side*(.61+.92*punch-.45*cast+.35*guard));
-      hand.rotation.set(-.16+.31*cast+.09*m.recoil,side*(.14+.39*guard),side*(.08+.18*load));
+      elbow.rotateY(side*(.61+.04*punch-.14*cast+.35*guard));
+      hand.rotation.set(-.08+.51*cast+.09*m.recoil,side*(.14+.39*guard),side*(.08+.18*load));
       if(heavy&&weight){
         elbow.rotateZ(side*(ram*.57+roll*.15));
         hand.rotation.x+=.34*castStone-.23*fault-.14*roll;
         hand.rotation.z+=side*(.32*ram+.27*lift);
       }
       if(sun){
-        elbow.rotateY(side*(.53*punch-.42*heat));
+        elbow.rotateY(side*(.07*punch-.22*heat));
         hand.rotation.z+=side*(.39*heat+.31*sweep+.13*soar);
         hand.rotation.x+=.16*flare-.18*punch;
       }
@@ -194,6 +195,17 @@ export function viewArms(scene,hero){
       hand.rotation.x+=(.53-hand.rotation.x)*carry;
       hand.rotation.z+=side*.37*carry;
       hand.rotation.y-=side*.67*carry;
+      const turnWrist=staff&&i?.12:1.11*(1-carry)*(1-launch)*(1-.02*cast)*(1-.34*punch)*(1-.26*guard);
+      hand.rotateY(side*turnWrist);
+      hand.position.set(0,-.255*length,0).applyQuaternion(elbow.quaternion).add(elbow.position);
+      hand.quaternion.premultiply(elbow.quaternion);
+      if(staff&&i){
+        // Asanın başı kameranın önünde kalsın. Bileği döndürürken
+        // parmaklar ve kristaller aynı kavrama merkezini izler.
+        direction.set(0,0,-1).applyQuaternion(hand.quaternion);
+        goal.set((.16+.06*guard+.025*m.breath)*ratio,.94-.42*straight,-.31-.61*straight).normalize();
+        hand.quaternion.premultiply(alignStaff.setFromUnitVectors(direction,goal));
+      }
       if(i&&h.byName.rotor)h.byName.rotor.rotation.y+=dt*m.shot*22;
     }
   };

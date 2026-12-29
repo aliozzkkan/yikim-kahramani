@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://aliozzkkan.github.io/yikim-kahramani/" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
-<link rel="stylesheet" href="menu.css?v=171">
+<link rel="stylesheet" href="menu.css?v=174">
 <link rel="stylesheet" href="hud.css?v=173">
 <link rel="stylesheet" href="city-map.css?v=166">
 <link rel="icon" href="assets/mark.svg">
@@ -116,6 +116,7 @@
         <div class="k"><kbd>G</kbd></div><div id="keyGrab"></div>
         <div class="k"><kbd>M</kbd></div><div>Antrenmanda başlangıca dön. Şehirde haritayı aç ve hedef işaretle.</div>
         <div class="k"><kbd>T</kbd></div><div>Normal, uzak ve birinci şahıs kameraları</div>
+        <div class="k"><kbd>+</kbd><kbd>−</kbd></div><div>Birinci şahısta görüş açısını genişlet veya daralt</div>
         <div class="k"><kbd>R</kbd></div><div>Antrenmanda hasar sayacını ve bekleme sürelerini sıfırla, enerjiyi doldur. Diğer tek oyunculu modlarda maçı sıfırla.</div>
         <div class="k"><kbd>F3</kbd></div><div>Performans bilgisini göster / gizle</div>
         <div class="k"><kbd>Esc</kbd></div><div>Menüye dön. Çevrimiçi maç devam eder.</div>
@@ -135,6 +136,10 @@
         <div class="row"><span>Görüş mesafesi</span><select id="setView"><option value="0">Kısa (en akıcı)</option><option value="1">Orta</option><option value="2">Uzak</option></select></div>
         <div class="row"><span>Sivil halk<small>Kaldırımlarda yayalar</small></span><label class="sw"><input type="checkbox" id="setCiv"><i></i></label></div>
         <div class="row"><span>Düşman dronlar<small>Havadan devriye gezen üç model</small></span><label class="sw"><input type="checkbox" id="setDrones"><i></i></label></div>
+        <div class="row"><span>Birinci şahıs görüş açısı <output for="setFov" id="fovValue"></output><small>Oyun sırasında + / − ile değiştir</small></span>
+          <div class="fovControl"><input type="range" id="setFov" aria-label="Birinci şahıs görüş açısı" min="60" max="110" step="1"><button type="button" id="resetFov" title="Varsayılana dön" aria-label="Görüş açısını 82 dereceye sıfırla">↺</button></div>
+        </div>
+        <div class="row"><span>Hıza bağlı görüş açısı<small>Birinci şahısta hızlanınca görüşü genişletir</small></span><label class="sw"><input type="checkbox" id="setPovSpeed"><i></i></label></div>
         <div class="row"><span>Kamera sarsıntısı</span><label class="sw"><input type="checkbox" id="setShake"><i></i></label></div>
         <div class="row"><span>Fare hassasiyeti</span><input type="range" id="setSens" min="20" max="220"></div>
         <div class="row"><span>Müzik</span><label class="sw"><input type="checkbox" id="setMusic"><i></i></label></div>
@@ -233,5 +238,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=173"></script>
+<script type="module" src="menu.js?v=174"></script>
 </body></html>
