@@ -676,6 +676,17 @@ export function finishPanels(materials, region,city=region) {
         windowColor = mix(windowColor,inside,shade*slats*.61);
         diffuseColor.rgb = mix(vec3(.029,.034,.039),windowColor*(.54+pane.z*.45) + .026*diffuseColor.rgb,frame);`);
   };
+  if(city==='mahalle'){
+    // Vitrinden bakarken gerçek raflar ve üst kattaki mobilyalar görülsün.
+    glass.depthWrite=false;
+    const before=glass.onBeforeCompile;
+    glass.onBeforeCompile=sh=>{
+      before(sh);
+      sh.fragmentShader=sh.fragmentShader.replace('if(dist<61.)windowColor=', 'if(dist>15.&&dist<61.)windowColor=')
+        .replace('#include <alphamap_fragment>',`diffuseColor.a*=mix(.25,1.,smoothstep(5.,14.,dist));
+          #include <alphamap_fragment>`);
+    };
+  }
   materials.glass = glass;
 
   // Desen düşen parçayla birlikte hareket eder. İç döşemelere uygulanmaz.

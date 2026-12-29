@@ -1,7 +1,7 @@
 // Hacim m³, kütle ton. Kaplamalarda boşluklu duvarın etkin yoğunluğu kullanılır.
 import {Vector3, Matrix4} from './vendor/three.module.min.js';
 
-const density={col:2.4,beam:2.4,slab:2.25,metal:.54,brick:1.75,stucco:1.38,glass:2.5};
+const density={roomI:.24,col:2.4,beam:2.4,slab:2.25,metal:.54,brick:1.75,stucco:1.38,glass:2.5};
 function wallMass(size,kind){
   return size.x*size.y*size.z*(density[kind]||1.4);
 }
@@ -54,7 +54,7 @@ export function pointVelocity(point,center,velocity,omega){
 // Yük üstten aşağı aktarılır. Kayıp ve zayıflayan kolonların yükü
 // kalanlara dağılır. Eğilme payı yük merkezi yönündeki kolonlara biner.
 // Buradaki eşik ve süreler oyun için ayarlanmıştır.
-export function bearingRisk(B,support,fullHealth){
+export function bearingRisk(B,support,fullHealth,reserve=2.08){
   if(B.spec.bridge||B.spec.round)return null;
   let load=0,design=0,mx=0,mz=0,worst=null;
   for(let level=B.byStory.length-1;level>=0;level--){
@@ -84,8 +84,8 @@ export function bearingRisk(B,support,fullHealth){
       if(!k)continue;
       const bending=Math.min(.72,Math.max(0,((e.pos.x-cx)*dx+(e.pos.z-cz)*dz)/span));
       const ratio=pressure*(1+bending)/Math.sqrt(k);
-      if(ratio>2.08&&(!worst||ratio>worst.ratio)){
-        worst={e,ratio,delay:Math.max(.24,1.3/(1+1.5*(ratio-2.08)))};
+      if(ratio>reserve&&(!worst||ratio>worst.ratio)){
+        worst={e,ratio,delay:Math.max(.24,1.3/(1+1.5*(ratio-reserve)))};
       }
     }
   }
@@ -276,7 +276,7 @@ export function releaseMotion(list,origin,properties=floorProperties(list),shock
 
 // Ton/m³, sürtünme ve sekme. Sac için boşluklu eşdeğer yoğunluk.
 const concrete=[2.4,.79,.055];
-const materials={brick:[1.75,.74,.16],stucco:[1.38,.83,.08],metal:[.54,.43,.29],
+const materials={room:[.24,.63,.09],brick:[1.75,.74,.16],stucco:[1.38,.83,.08],metal:[.54,.43,.29],
   rebar:[7.8,.53,.26],slab:[2.25,.81,.05],slabQ:[2.25,.81,.07],rubble:[2.12,.9,.13]};
 export function debrisMaterial(kind){return materials[kind]||concrete;}
 

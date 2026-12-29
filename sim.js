@@ -1,3 +1,4 @@
+import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=173';
 import {aperture} from './city-lod.js?v=172';
 // =====================================================================
 // SİMÜLASYON İŞ PARÇACIĞI (Web Worker)
@@ -17,12 +18,13 @@ import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
-import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=167';
+import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=173';
+import {rubbleField,rubblePressure,floorHit} from './burial.js?v=173';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=8';
 import { contactTime,price,pressureRange } from './combat.js?v=171';
 import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=171';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=171';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=173';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
 await RAPIER.init();
@@ -163,7 +165,7 @@ const GEO = { col: null, beam: null, slab: null };
 // 'colI' / 'beamI' / 'slabI': binanın içinde kalan (cepheden görünmeyen) kolon, kiriş ve döşemeler.
 // Ayrı havuzda durdukları için çizim tarafı uzaktaki hasarsız binalarda bunları hiç çizmez.
 const STATIC_TYPES = ['col', 'beam', 'slab', 'colI', 'beamI', 'slabI', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
-if(BLOCK)STATIC_TYPES.push('marquee');
+if(BLOCK)STATIC_TYPES.push('marquee','roomI');
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASSC = new THREE.Color(0xdff0ff), FIRE = new THREE.Color(0xff6a1a), SMOKE = new THREE.Color(0x3a3634);
@@ -202,7 +204,7 @@ function spall(p,v,type){
   out.fx.push(['spall',p.x,p.y,p.z,v.x,v.y,v.z,type]);
   return true;
 }
-const SPAWN_PER_FRAME = 90;
+const SPAWN_PER_FRAME=BLOCK?30:90;
 
 // =====================================================================
 // Dinamik parçalar
@@ -249,11 +251,13 @@ class DynPool {
 }
 for (const [name, K] of Object.entries(KINDS)) { K.name = name; K.pool = new DynPool(K); }
 
-let maxFreePieces = 420;
+const physicalLimit=BLOCK?156:420;
+let maxFreePieces=physicalLimit;
 function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   // Büyük parçalar için son 12 yuvayı ayır. Eşzamanlı darbeler de bütçeyi aşamaz.
   if (spawnBudget <= 0 || pieces.size >= maxFreePieces - (force ? 0 : 12)) return null;
   spawnBudget--;
+  if(kind==='roomI')kind='metal';
   const K = KINDS[kind];
   const slot = K.pool.alloc();
   if (slot < 0) return null;
@@ -280,6 +284,10 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   );
   const area=4*Math.max(half[0]*half[1],half[1]*half[2],half[0]*half[2]);
   const p = { kind, K, body, col, slot, area, thin, hp: K.hp, alive: true, dirty: true, born: nowS(), sc };
+  if(BLOCK&&K.big){
+    p.hx=half[0];p.hy=half[1];p.hz=half[2];p.lastY=pos.y;
+    p.mass=8*p.hx*p.hy*p.hz*rho;
+  }
   pieces.set(body.handle, p);
   colRef.set(col.handle, { piece: p });
   K.pool.mesh.setColorAt(slot, color || concreteColor());
@@ -568,6 +576,19 @@ function* constructGen(B) {
   B._stage = Object.fromEntries(STATIC_TYPES.map((t) => [t, { n: 0, m: null, c: null }]));
   B.elems = [];
   const K = (a, b, c) => (a === 'o' ? -1 : a === 'i' ? -2 : a) * 1048576 + b * 1024 + c;
+  const floors=BLOCK?new Map():null;
+  const attach=(e,m,p,q,size,tint)=>e.decos.push({m,slot:addInst(B,m,p,q,size,tint)});
+  // Büyük mobilya tek bir kırılabilir kutu. Raf ve kulp gibi küçük parçalar
+  // aynı bağlantıya aittir ve ayrı çarpışma sorgusu gerektirmez.
+  const fixture=(support,level,p,q,size,tint)=>{
+    const half=size.clone().multiplyScalar(.5);
+    const e=makeElem(B,'panel',p,q,half,level);
+    e.st={cols:1,rows:[1]};e.fixture=support;e.refined=false;
+    e.items=[{m:'roomI',r:0,c:0,pos:p,size,hc:half,color:tint,alive:true,col:null,
+      slot:addInst(B,'roomI',p,q,size,tint)}];
+    link(e,support);
+    return e;
+  };
   const cols = new Map(), bx = new Map(), bz = new Map();
   const colHalf = new THREE.Vector3(COLW / 2, CLEAR / 2, COLW / 2);
   const beamHalf = new THREE.Vector3(PW / 2, BEAMH / 2, BEAMW / 2);
@@ -604,7 +625,11 @@ function* constructGen(B) {
       const e = makeElem(B, 'slab', pos, IDQ, slabHalf, L - 1);
       const isRoof = L === ny || !(i >= foot[L][0] && i < foot[L][1] && k >= foot[L][2] && k < foot[L][3]);
       if (!isRoof) e.pk = 'slabI';                                  // çatı / teras olmayan döşeme dışarıdan görünmez
-      e.slot = addInst(B, e.pk, pos, IDQ, null, slabColor());
+      if(BLOCK)floors.set((L-1)*100+i*10+k,e);
+      if(BLOCK&&!isRoof&&stairSlot(B.id,i,k)){
+        staircase(e,pos.x,pos.z,L-1,attach);
+        e.slot=addInst(B,e.pk,e.pos,e.quat,new THREE.Vector3(e.half.x/slabHalf.x,e.half.y/slabHalf.y,e.half.z/slabHalf.z),slabColor());
+      }else e.slot = addInst(B, e.pk, pos, IDQ, null, slabColor());
       for (const b of [bx.get(K(i, k, L)), bx.get(K(i, k + 1, L)), bz.get(K(i, k, L)), bz.get(K(i + 1, k, L))]) link(e, b);
       if (isRoof && !spec.roof && rng() < spec.roofGear) { // çatı ekipmanı
         const s = new THREE.Vector3(1.4 + rng(), 0.9 + rng() * 0.6, 1.1 + rng() * 0.6);
@@ -630,7 +655,13 @@ function* constructGen(B) {
   }
   }
   const panel = (pos, quat, out, j, styleKey, h, links, nA, nB, pw = PW) => {
-    if(BLOCK&&!j&&groundOpening(B.id,pos.x,pos.z))return;
+    if(BLOCK&&!j){
+      if(groundOpening(B.id,pos.x,pos.z))return;
+      if(entryBay(CITY.buildings[B.id],quat===Y90,pos.x,pos.z)){
+        doorway(B,links[1],pos,quat,out,attach);
+        return;
+      }
+    }
     const st = STYLE[styleKey];
     const e = makeElem(B, 'panel', pos, quat, new THREE.Vector3(pw / 2, h / 2, WALLT / 2), j);
     e.st = st; e.items = []; e.glass = null; e.refined = false;
@@ -693,7 +724,7 @@ function* constructGen(B) {
           part('deco',0,-1.17,.17,pw,.29,.18,dark);
           part('metal',0,1.58,.31,4,.23,.73,dark);
           part('deco',0,1.68,.69,4,.042,.049,rim);
-          if((bay===1&&!principal) || (principal&&bay%2===1&&spec.style!=='cinema')){
+          if(bay===1&&!principal){
             part('marquee',0,1.13,.42,3.48,.52,.16,new THREE.Color().setRGB(B.id,0,0));
           }
         }else if(principal){
@@ -1046,6 +1077,7 @@ function* constructGen(B) {
       panel(new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, out, ny, 'parapet', ph, [bz.get(K(i, k, ny))], [i, k], [i, k + 1]);
   }
   } else if (spec.round) buildRound(); else buildBridge();
+  if(BLOCK)furnish(B,CITY.buildings[B.id],floors,attach,fixture);
   // simgesel yapı süslemeleri (her biri en yakın taşıyıcı elemana bağlanır: o eleman yıkılınca süs de gider)
   if (spec.lm && LM_DECOR[spec.lm]) {
     const deco = (e, m, pos, quat, scale, color) => { if (e) e.decos.push({ m, slot: addInst(B, m, pos, quat || IDQ, scale, color) }); };
@@ -1537,6 +1569,7 @@ function shatterGlass(e, at, nParts = 22) {
   const g = e.glass;
   if (!g || !g.alive) return;
   g.alive = false;
+  if(BLOCK)e.B.touched=true;
   if (g.col) { colRef.delete(g.col.handle); e.colliders.delete(g.col); world.removeCollider(g.col, true); g.col = null; }
   hideStatic(e.B, 'glass', g.slot);
   if (nParts) spawnParticles(at || g.pos, nParts, GLASSC, 5, 1.2, 18);
@@ -1582,11 +1615,36 @@ function settlePanel(e) {
 function hitPanel(e, point, radius, kind, dir, speed) {
   if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static') return;
-  if (kind !== 'heat') refinePanel(e); // lazer paneli bölmez: sadece görsel delik (fizik kutusu değişmez)
-  e.B.touched = true;
-  let any = false;
-  if (e.glass && e.glass.alive && e.glass.pos.distanceTo(point) < radius + Math.max(e.glass.size.x, e.glass.size.y) / 2) { shatterGlass(e, point); any = true; }
-  for (const it of e.items) if (it.alive && it.pos.distanceTo(point) < radius + Math.max(it.size.x, it.size.y) * 0.25) { knockItem(e, it, kind, dir, speed, point); any = true; }
+  let any=false,chipped=false;
+  const refine=()=>{
+    if(kind!=='heat')refinePanel(e);
+    e.B.touched=true;
+  };
+  if(!BLOCK)refine();
+  if(e.glass?.alive&&e.glass.pos.distanceTo(point)<radius+Math.max(e.glass.size.x,e.glass.size.y)*.5){
+    refine();shatterGlass(e,point);any=true;
+  }
+  for(const it of e.items){
+    if(!it.alive)continue;
+    const distance=it.pos.distanceTo(point),reach=radius+Math.max(it.size.x,it.size.y)*.25;
+    if(distance>=reach)continue;
+    if(BLOCK&&!e.fixture&&kind!=='heat'){
+      // Darbe merkezinden uzak hücreler önce ezilir. Sağlam kaldıkça
+      // yeni fizik kutusu açmaya gerek yok. Camın kendi kırılma yolu var.
+      const strength=it.m==='brick'?1.36:it.m==='metal'?1.18:1.06;
+      it.stress=(it.stress||0)+(.52+Math.min(1,speed/35))*(1-.65*distance/reach);
+      if(it.stress<strength){
+        if(!it.bruised){
+          it.bruised=chipped=e.B.touched=true;
+          e.B.cell.sm[it.m].mesh.setColorAt(it.slot,it.color.clone().multiplyScalar(.67));
+        }
+        continue;
+      }
+    }
+    if(!any)refine();
+    knockItem(e,it,kind,dir,speed,point);any=true;
+  }
+  if(chipped)spawnParticles(point,5,DUST,3,.55,1.3);
   if (any) settlePanel(e);
 }
 
@@ -1625,7 +1683,9 @@ function removeElemColliders(e) {
 // dikeyde ACT_V metre içindeki katlar. Gökdelenin tüm katlarına kutu açmak fizik adımını kilitliyordu
 // (33 bin kutu = boşta bile 7-8 ms). Uzaktaki etkiler (lazer, patlama, süper hız) kutusuz, bina iskeletinden hesaplanır.
 const ACT_BUDGET = 80;
-const ACT_H = 20, DEACT_H = 36, ACT_V = 14, DEACT_V = 22;
+// Kahramanların ve mermilerin sürekli taraması yapı verisi üzerinden yapılır.
+// Meydanda yalnız yakındaki katlar serbest parçalar için Rapier kutusu ister.
+const ACT_H=BLOCK?15:20,DEACT_H=BLOCK?23:36,ACT_V=BLOCK?7.6:14,DEACT_V=BLOCK?13:22;
 const actList = new Set();
 const actC = new THREE.Vector3();          // etkinleştirme merkezi: oyuncunun biraz ilerisi
 function rectDist(B, x, z) { return Math.hypot(Math.max(B.minX - x, x - B.maxX, 0), Math.max(B.minZ - z, z - B.maxZ, 0)); }
@@ -1710,7 +1770,8 @@ function streamBuildings() {
   const chunkB = new Set();
   for (const c of chunks) chunkB.add(c.B);
   // etkinleştirme merkezi: oyuncunun 0,3 sn sonraki konumu (hızlı uçarken kutular önden açılsın)
-  const lead = Math.min(25, player.vel.length() * 0.3) / (player.vel.length() || 1);
+  const speed=player.vel.length();
+  const lead = Math.min(BLOCK?12:25,speed*.3)/(speed||1);
   actC.copy(player.pos).addScaledVector(player.vel, lead);
   for (const B of buildings) {
     // Uzak ve henüz kurulmamış mahalleleri kare başına karekök almadan ele.
@@ -1783,7 +1844,7 @@ function breakElem(e, dir, speed, kind) {
   e.B.touched = true;
   const { W, q, v: baseV } = elemWorld(e);
   const wp = e.pos.clone().applyMatrix4(W);
-  const wasStatic = e.state === 'static';
+  const wasStatic = e.state === 'static',before=pieces.size;
   if(kind!=='heat')spall(wp,dir&&speed?baseV.clone().addScaledVector(dir,speed*.6):baseV,e.type);
   if(wasStatic&&e.type==='col'){
     e.B.fractureOrigin=e.pos;
@@ -1827,7 +1888,14 @@ function breakElem(e, dir, speed, kind) {
     for (const [x, z] of [[-o, -o], [o, -o], [-o, o], [o, o]]) spawnPiece('slabQ', at(x, 0, z), q, vel(), slabColor(), true);
     spawnPiece('rubble', at(0, 0, 0), q, vel(), null);
   }
-  forEachInst(e, (type, slot) => hideStatic(e.B, type, slot));
+  // Fizik havuzu dolduğunda son beton çekirdeği kaybetme. Ayrı bir
+  // gövde açmadan kendi çizim yuvasını yere ulaşana dek kullanır.
+  if(BLOCK&&kind!=='heat'&&e.type!=='panel'&&pieces.size===before){
+    hideDecos(e);
+    const impulse=baseV.clone();
+    if(dir&&speed)impulse.addScaledVector(dir,Math.min(14,speed*.55));
+    settleInst(e.B,e.pk,e.slot,wp,impulse);
+  }else forEachInst(e, (type, slot) => hideStatic(e.B, type, slot));
   if (e.type === 'panel') { for (const it of e.items) it.alive = false; if (e.glass) e.glass.alive = false; }
   e.decos = [];
   detachFromChunk(e);
@@ -1837,7 +1905,26 @@ function breakElem(e, dir, speed, kind) {
   if (wasStatic) { e.B.supportDirty = true; if (e.B.active) wakeArea(wp, 3.5); }
 }
 
-// Enkaz yığını (fiziksiz görsel moloz)
+// Mahallede görsel parça ve yük aynı konum ve doğrultuyu paylaşır.
+const rubble=BLOCK?rubbleField():null;
+// Kinematik kırıntılarda Rapier teması yerine kısa bir serbest düşüş ve
+// zemin yüksekliği kullanılır. Yük sadece inişte kaydedilir.
+const fallingCores=[];
+function stepCores(dt){
+  for(let i=fallingCores.length-1;i>=0;i--){
+    const f=fallingCores[i],mesh=f.B.cell.sm[f.pk].mesh;
+    f.t+=dt;
+    const t=Math.min(1,f.t/f.time);
+    _p.lerpVectors(f.origin,f.end,t);
+    _p.y+=4.905*f.t*Math.max(0,f.time-f.t);
+    _q.slerpQuaternions(f.rotation,f.rest,t);
+    if(t===1){
+      _p.y+=rubble.lay(f.end.x,f.end.z,f.w,f.depth,f.h,f.yaw,f.rho);
+      fallingCores[i]=fallingCores[fallingCores.length-1];fallingCores.pop();
+    }
+    mesh.setMatrixAt(f.slot,_m.compose(_p,_q,f.scale));
+  }
+}
 const pile = new Map();
 const _eul = new THREE.Euler(), _zeroV = new THREE.Vector3(), _idM = new THREE.Matrix4();
 const DYN_P = { col: 0.15, beam: 0.12, slab: 0.1, item: 0.06 };
@@ -1856,15 +1943,31 @@ function settleInst(B, pk, slot, wp, velocity) {
     hideStatic(B, pk, slot);
     return;
   }
-  const k = (Math.round(x) + 32768) * 65536 + Math.round(z) + 32768;
-  let base = pile.get(k) || 0;
   if(BLOCK){
-    // Kalın kirişler yalnız kendi merkezlerine yaslanmaz. Komşu enkazın
-    // bir bölümünü paylaşarak yığının kenarlarında alçalırlar.
-    base=Math.max(base,.66*Math.max(pile.get(k-1)||0,pile.get(k+1)||0,
-      pile.get(k-65536)||0,pile.get(k+65536)||0));
+    const half=KINDS[type]?.half;
+    const w=_s.x*(half?2*half[0]:1),y=_s.y*(half?2*half[1]:1),d=_s.z*(half?2*half[2]:1);
+    const side=y>d,thickness=side?d:y,yaw=Math.random()*Math.PI*2;
+    const depth=side?y:d,rho=debrisMaterial(type)[0],targetY=terrainH(x,z)+thickness*.5;
+    _q.setFromEuler(_eul.set((side?Math.PI/2:0)+rnd(.11),yaw,rnd(.11),'YXZ'));
+    const height=wp.y-targetY;
+    if(half&&height>1.2&&fallingCores.length<96){
+      const vy=Math.min(2,velocity.y);
+      const time=(vy+Math.sqrt(vy*vy+19.62*height))/9.81;
+      const rotation=new THREE.Quaternion();
+      _m.fromArray(a,o).decompose(_p,rotation,_v);
+      fallingCores.push({B,pk,slot,w,depth,h:thickness,yaw,rho,t:0,time,rotation,
+        origin:wp.clone(),end:new THREE.Vector3(x,targetY,z),scale:_s.clone(),rest:_q.clone()});
+      sm.mesh.setMatrixAt(slot,_m.compose(wp,rotation,_s));
+      return;
+    }
+    const base=rubble.lay(x,z,w,depth,thickness,yaw,rho);
+    _m.compose(_p.set(x,targetY+base,z),_q,_s);
+    sm.mesh.setMatrixAt(slot,_m);
+    return;
   }
-  pile.set(k,Math.min(BLOCK?1.45:5,base+h*(BLOCK?.82:.55)));
+  const k = (Math.round(x) + 32768) * 65536 + Math.round(z) + 32768;
+  const base = pile.get(k) || 0;
+  pile.set(k,Math.min(5,base+h*.55));
   const q = _q.setFromEuler(_eul.set((type === 'col' ? Math.PI / 2 : 0) + rnd(0.35), Math.random() * Math.PI * 2, rnd(0.35)));
   _m.compose(_p.set(x, terrainH(x,z) + base + h / 2, z), q, _s);
   sm.mesh.setMatrixAt(slot, _m);
@@ -1873,6 +1976,7 @@ function settleInst(B, pk, slot, wp, velocity) {
 function shatterElem(e, allowDyn = true, push = null) {
   if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static' && e.state !== 'chunk') return;
+  if(BLOCK)e.B.touched=true;
   const isSt = e.state === 'static';           // sağlam eleman zaten dünya konumunda: dönüşüm gerekmez
   const { W, q, v } = isSt ? { W: _idM, q: e.quat, v: _zeroV } : elemWorld(e);
   const wp = isSt ? e.pos : e.pos.clone().applyMatrix4(W);
@@ -1890,9 +1994,9 @@ function shatterElem(e, allowDyn = true, push = null) {
     }
     if (e.glass && e.glass.alive) { e.glass.alive = false; hideStatic(e.B, 'glass', e.glass.slot); spawnParticles(e.glass.pos.clone().applyMatrix4(W), 6, GLASSC, 4, 1, 18); }
   } else {
-    if (allowDyn && Math.random() < DYN_P[e.type] && spawnPiece(e.type, wp, q, vel(), e.type === 'slab' ? slabColor() : null)) hideStatic(e.B, e.pk, e.slot);
+    if (allowDyn && !e.stairs && Math.random() < DYN_P[e.type] && spawnPiece(e.type, wp, q, vel(), e.type === 'slab' ? slabColor() : null)) hideStatic(e.B, e.pk, e.slot);
     // Yere ulaşan taşıyıcının göbeği enkaz yığınında kalsın.
-    else if(chipped&&wp.y>4.5)hideStatic(e.B,e.pk,e.slot);
+    else if(!BLOCK&&chipped&&wp.y>4.5)hideStatic(e.B,e.pk,e.slot);
     else settleInst(e.B, e.pk, e.slot, wp, push||v);
   }
   detachFromChunk(e);
@@ -1920,7 +2024,7 @@ function damageMember(e,amount){
   const before=e.hp;
   // Mahalle karkası patlama ve sürekli ateşe daha uzun dayanır.
   // Taşıyıcısız kalan katların gerçek göçme hesabı değişmez.
-  if(BLOCK)amount*=e.type==='col'?.36:e.type==='beam'?.48:.65;
+  if(BLOCK)amount*=e.type==='col'?.19:e.type==='beam'?.27:.42;
   e.hp-=amount;
   if(e.type==='col'&&before>HP.col*.8&&e.hp<=HP.col*.8&&e.hp>0)crackTrace(e,.48);
   if(e.type==='col'&&before>HP.col*.53&&e.hp<=HP.col*.53&&e.hp>0){
@@ -1933,7 +2037,8 @@ function damageMember(e,amount){
 const stressed=new Map();
 function trackStress(B,support){
   const previous=stressed.get(B);
-  const risk=bearingRisk(B,support,HP.col);
+  const risk=bearingRisk(B,support,HP.col,BLOCK?2.48:2.08);
+  if(BLOCK&&risk)risk.delay*=1.35;
   if(!risk){stressed.delete(B);return;}
   if(previous?.e===risk.e){
     previous.delay=Math.min(previous.delay,risk.delay);
@@ -2063,6 +2168,10 @@ function updateSupport(B) {
   for (const e of B.elems) {
     if (!isS(e)) continue;
     if (e.type === 'col' || e.type === 'beam') { if (!sup[e.id]) U.push(e); }
+    else if(e.fixture){
+      const slab=e.fixture;
+      if(!isS(slab)||!slab.nbrs.some(nb=>sup[nb.id]))U.push(e);
+    }
     else if (!e.nbrs.some((nb) => (nb.type === 'col' || nb.type === 'beam') && sup[nb.id])) U.push(e);
   }
   if (!U.length) { trackStress(B,sup); return; }
@@ -2422,6 +2531,7 @@ function sideImpact(c){
 }
 let crushLeft = 0, dustLeft = 0;
 function updateChunks(dt) {
+  if(fallingCores.length)stepCores(dt);
   tickStress(dt);
   if(failing.size)advanceFailures(dt);
   crushLeft = 140; dustLeft = 2; sideBudget=2200;
@@ -2455,6 +2565,7 @@ function updateChunks(dt) {
       continue;
     }
     const v = c.body.linvel();
+    if(BLOCK)fallingFloor(c,Math.max(-v.y,-c.prevV.y),dt);
     if(!c.B.spec.bridge && crushLeft && sideBudget)sideImpact(c);
     const dv = Math.hypot(v.x - c.prevV.x, v.y - c.prevV.y, v.z - c.prevV.z);
     c.prevV.set(v.x, v.y, v.z);
@@ -2975,7 +3086,7 @@ function logDamage(a,by,key,amount){
   if(a===player){
     if(by==='zone')matchStats.zone+=amount;
     else if(by?.hero)matchStats.last=by.hero;
-    const source=by==='zone'?'Çember':by?.spec?.name||'Dron';
+    const source=by==='rubble'?'Enkaz':by==='zone'?'Çember':by?.spec?.name||'Dron';
     const top=matchStats.incoming[0];
     if(top&&top.source===source&&key===top.key&&game.elapsed-top.at<.35){
       top.amount+=amount;top.at=game.elapsed;
@@ -3107,26 +3218,27 @@ function deflect(bot, damage) {
 }
 function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
   if (a.hp <= 0 || a.invuln || game.state !== 'play') return false;
-  const source=caster(by);
-  if(by!=='zone'){
+  const debris=by==='rubble',environment=debris||by==='zone';
+  const source=environment?null:caster(by);
+  if(!environment){
     if(source?.domain||typeof by==='string'&&zonesActive.some(z=>z.type==='dome'&&z.by===by&&source&&source.pos.distanceTo(z.p)<=z.radius))damage*=1.4;
     if(source?.hero==='volta'&&source.ult)damage*=1.3;
     if(source?.hero==='vega'&&source.pos.clone().sub(a.pos).normalize().dot(V3(-Math.sin(a.yaw),0,-Math.cos(a.yaw)))<-.25)damage*=1.25;
     if(a.domain)damage*=.6;
   }
   const hard = a.hero === 'titan';
-  const isBotAttack = ARENA && a === player && by!=='zone';
+  const isBotAttack = ARENA && a === player && !environment;
   if (isBotAttack && deflect(by, damage)) return false;
   if (isBotAttack) {
     parry.open=0;
     if(melee.held)releaseRival(false);
   }
   const scale = isBotAttack&&!FAIR ? ((RIVAL||BLOCK)?[.58,.82,1]:[.38,.58,.82])[DIFF] : 1;
-  const crowd=BLOCK && by!=='zone'?.74:1;
-  const protection=by==='zone'?1:skillRules[a.hero]?.armor??1;
+  const crowd=BLOCK && !environment?.74:1;
+  const protection=environment?1:skillRules[a.hero]?.armor??1;
   let incoming=damage*protection*crowd*scale;
   const front=a===player?lookDir():V3(-Math.sin(a.yaw),0,-Math.cos(a.yaw));
-  if(a.ward>0&&by!=='zone'&&(dir?dir.dot(front)<0:!source||source.pos.clone().sub(a.pos).dot(front)>0)){
+  if(a.ward>0&&!environment&&(dir?dir.dot(front)<0:!source||source.pos.clone().sub(a.pos).dot(front)>0)){
     const absorbed=Math.min(a.ward,incoming);
     a.ward-=absorbed;
     if(a===player)mastery.event(a.hero,'ward',game.elapsed,null,absorbed);
@@ -3143,7 +3255,7 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
     const amount=player.hero==='solar'?damage/player.spec.beam:Math.hypot(player.vel.x,player.vel.z);
     mastery.event(player.hero,ability,game.elapsed,a.id,amount);
   }
-  if((BLOCK||RIVAL)&&!a.dummy)logDamage(a,by,by==='zone'?'':ability,Math.min(incoming,a.hp));
+  if((BLOCK||RIVAL)&&!a.dummy)logDamage(a,by,environment?'':ability,Math.min(incoming,a.hp));
   if(a.dummy){
     const rule=practice.stats.profile;
     incoming*=rule==='block'?.74:rule==='armor'?skillRules.titan.armor:1;
@@ -3152,18 +3264,18 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
   }
   else{
     a.hp=Math.max(0,a.hp-incoming);
-    if(a.hero==='hukum'&&by!=='zone'){
+    if(a.hero==='hukum'&&!environment){
       if(a===player)mastery.event('hukum','ward',game.elapsed,null,incoming*.25);
       a.capacitor=Math.min(100,a.capacitor+incoming*.85);
       if(a===player)energy.v=Math.min(energy.max,energy.v+incoming*.28);
     }
   }
-  if(BLOCK && by!=='zone'){
+  if(BLOCK && !environment){
     a.attacker=by||player;
     a.attackedAt=game.elapsed;
   }
   a.recovery = 5;
-  if ((a.hit <= 0 || speed) && by!=='zone') {
+  if ((a.hit <= 0 || speed) && !environment) {
     spawnParticles(a.pos, speed ? 15 : 5, SPARK, 9, 0.45, 6);
     if (a === player) {
       const jolt = speed ? 0.8 : 0.23;
@@ -3171,7 +3283,7 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
       if (MP) pvpHit = Math.max(pvpHit, jolt);
     }
     a.hit = 1;
-    if(by!=='zone'){
+    if(!environment){
       const source=by?.pos||(a===player?null:player.pos);
       const dx=dir?.x??(source?a.pos.x-source.x:0);
       const dz=dir?.z??(source?a.pos.z-source.z:0);
@@ -3206,10 +3318,10 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
     if(a.ram)stopRam(a);
     a.rageT=a.rock=a.leap=0;
     if(BLOCK){
-      const killer=by==='zone'?(game.elapsed-a.attackedAt<4?a.attacker:null):by||player;
+      const killer=debris?null:environment?(game.elapsed-a.attackedAt<4?a.attacker:null):by||player;
       if(killer)killer.ko++;
       if(killer===player){arena.kills++;addScore(600);}
-      arena.feed.unshift({from:killer?.hero,to:a.hero,at:game.elapsed});
+      arena.feed.unshift({from:killer?.hero,to:a.hero,at:game.elapsed,debris});
       arena.feed.length=Math.min(arena.feed.length,3);
     }
     if (melee.held===a) releaseRival(false);
@@ -4273,6 +4385,22 @@ function updateBot(b, dt) {
     if(r>arena.radius*.72)travel.lerp(V3(-b.pos.x,0,-b.pos.z).normalize().multiplyScalar(18),Math.min(.94,(r-arena.radius*.72)*.16));
     if(b.pos.y>arena.radius*.6)travel.y=-14;
   }
+  if(BLOCK&&b.pressure>0&&!b.attack&&!b.stun){
+    // Enkaz altında kalan bot da açık bir yöne kaçmaya çalışır.
+    if(!(b.escapeUntil>game.elapsed)){
+      let best=Infinity;
+      b.escape??=new THREE.Vector3();
+      for(let i=0;i<8;i++){
+        const x=Math.cos(i*Math.PI/4),z=Math.sin(i*Math.PI/4);
+        const px=b.pos.x+3*x,pz=b.pos.z+3*z;
+        const cost=rubble.sample(px,pz,0,.36)+Math.max(0,Math.hypot(px,pz)-arena.radius)*2
+          -.01*(x*travel.x+z*travel.z);
+        if(cost<best){best=cost;b.escape.set(x*14,9,z*14);}
+      }
+      b.escapeUntil=game.elapsed+.26;
+    }
+    travel.copy(b.escape);
+  }
   if (b.attack || b.stun) travel.set(0, 0, 0);
   if((RIVAL||BLOCK)&&b.hero==='esik'&&!b.moveCd&&b.hit>.25&&!b.stun&&!b.attack&&payBot(b,price.move)){
     const from=b.pos.clone();
@@ -4291,7 +4419,7 @@ function updateBot(b, dt) {
   if(b.hero==='hukum'&&b.flight&&!b.domain&&(b.stamina-=dt*12)<=0)b.flight=false;
   if(['vega','titan','vortex'].includes(b.hero)||b.hero==='hukum'&&!b.flight){
     travel.y=0;travel.clampLength(0,b.spec.boost);
-    const leap=!b.stun&&!b.attack&&(target.pos.y>b.pos.y+12||b.blocked>.28);
+    const leap=!b.stun&&!b.attack&&(target.pos.y>b.pos.y+12||b.blocked>.28||b.pressure>6);
     walk(b,travel,dt,leap,false);
   }else{
   b.vel.lerp(travel.clampLength(0,b.spec.boost), 1 - Math.exp(-dt * 8));
@@ -4355,6 +4483,36 @@ function updateBot(b, dt) {
       if (shotHit(victim, b.pos, line, dist, 0.65)) hurt(victim, b, b.spec.beam * 0.49,null,0,0,'F');
   }
 }
+// Yakın katlar aynı darbe sırasında üst üste hasar yazmasın.
+const fallingWorld=new THREE.Matrix4();
+let burialTime=0;
+function debrisImpact(a,damage){
+  if(!(damage>0)||a.crushUntil>game.elapsed)return;
+  if(!hurt(a,'rubble',damage))return;
+  a.crushUntil=game.elapsed+.28;
+  if(a===player){
+    shake=Math.max(shake,.56);arena.crushedAt=game.elapsed;
+    Sfx.crack(a.pos);
+  }
+}
+function fallingFloor(c,speed,dt){
+  if(speed<3.5||game.state!=='play')return;
+  chunkMatrix(c,fallingWorld);
+  const check=a=>{
+    if(a.hp>0&&!(a.crushUntil>game.elapsed))debrisImpact(a,floorHit(a,c,fallingWorld,speed,dt));
+  };
+  check(player);
+  for(const b of bots)check(b);
+}
+function updateBurial(dt){
+  burialTime+=dt;
+  if(burialTime<.1)return;
+  const actors=[player,...bots.filter(b=>b.hp>0)];
+  rubblePressure(rubble,actors,pieces,terrainH,burialTime,debrisImpact);
+  arena.pressure=player.pressure;
+  for(const a of actors)if(a.pressure>0)hurt(a,'rubble',a.pressure*burialTime);
+  burialTime=0;
+}
 function updateArena(dt) {
   if (!ARENA || game.state !== 'play') return;
   game.elapsed += dt;
@@ -4365,6 +4523,8 @@ function updateArena(dt) {
     return;
   }
   if(BLOCK){
+    updateBurial(dt);
+    if(game.state!=='play')return;
     closeCircle(dt);
     if((game.destT-=dt)<=0){updateDestruction();game.destT=.6;}
     if(game.state!=='play')return;
@@ -4414,6 +4574,7 @@ function sweepCity(a, delta, pendingOnly) {
     if (low.y > B.maxY + 1) continue;
     if (!B.built && !ensureBuilt(B)) sweep.pending(B);
     else if (!pendingOnly) sweep.building(B);
+    else if(BLOCK)sweep.building(B,true);
   }
   return hit;
 }
@@ -4434,7 +4595,7 @@ function slideFighter(a, remaining) {
     const n = hit.normal;
     a.pos.addScaledVector(remaining, hit.time);
     if (hit.depth) a.pos.addScaledVector(n, Math.min(0.4, hit.depth + 0.003));
-    if(n.y>.78&&hit.part.B&&hit.part.state==='static'){
+    if(n.y>(hit.part.stairs?.65:.78)&&hit.part.B&&hit.part.state==='static'){
       let support=landings.get(a);
       if(!support){support={pos:new THREE.Vector3()};landings.set(a,support);}
       support.part=hit.part;support.pos.copy(a.pos);
@@ -4442,6 +4603,7 @@ function slideFighter(a, remaining) {
     remaining.multiplyScalar(1 - hit.time);
     remaining.addScaledVector(n, -Math.min(0, remaining.dot(n)));
     a.vel.addScaledVector(n, -Math.min(0, a.vel.dot(n)));
+    if(hit.part.stairs&&n.y>.65&&a.vel.y>0)a.vel.y=0;
     if (!hit.depth && remaining.lengthSq() < 1e-10) break;
   }
 }
@@ -4458,14 +4620,24 @@ function breakThrough(a, goal, radius = DASH_R,power=1) {
   if (radius === BOOST_R && a.vel.lengthSq() <= 48 ** 2) sweepFighters(a);
   if (hit.part) {
     a.contact = true;
-    goal.copy(a.pos).addScaledVector(delta, hit.time);
+    // Yüksek hızda bir karede birkaç aks geçilebilir. İlk taşıyıcı
+    // sağlamken arkasındaki odaları delme. Temasta küçük bir pay bırak
+    // ki bir sonraki hücum sıfır uzunluklu bir ışınla kaybolmasın.
+    const reach=BLOCK&&hit.part.B?Math.min(1,hit.time+.22/Math.max(.001,delta.length())):hit.time;
+    goal.copy(a.pos).addScaledVector(delta,reach);
   }
-  const hits = dashCarve(a.pos, goal, radius,power);
+  const momentum=BLOCK&&a.knock?Math.min(1,a.vel.length()/55):1;
+  if(momentum<.25){
+    slideFighter(a,delta);
+    return 0;
+  }
+  const hits = dashCarve(a.pos,goal,radius,power*momentum);
   if (hits) a.contact = true;
   if (a === player && MP && radius === BOOST_R && a.pos.distanceToSquared(goal) > 1e-6) {
     mpEmit({ k: 'm', a: a.pos.toArray(), p: goal.toArray(), v: a.vel.toArray() });
   }
-  a.pos.copy(goal);
+  if(BLOCK&&(hits||hit.part))slideFighter(a,goal.clone().sub(a.pos));
+  else a.pos.copy(goal);
   return hits;
 }
 // =====================================================================
@@ -5153,7 +5325,7 @@ const POUND_SPEED = 170;
 const POUND_MAX = Math.round(Math.max(110, Math.min(260, Math.max(CB.maxX - CB.minX, CB.maxZ - CB.minZ) * 0.13)));
 const pound = { on: false, y0: 0, prev: new THREE.Vector3() };
 const waves = [];
-const poundRadius = (h) => Math.min(POUND_MAX, 9 + Math.max(0, h));
+const poundRadius = (h) => BLOCK?Math.min(20,6+.5*Math.max(0,h)):Math.min(POUND_MAX,9+Math.max(0,h));
 function startPound() {
   if (player.ram || pound.on || (game.state !== 'play' && game.state !== 'free')) return;
   if (energy.lockout || energy.v < price.dive) { Sfx.empty(); flashT = 0.5; return; }
@@ -5186,7 +5358,15 @@ function updatePound() {
   }
   pound.prev.copy(player.pos);
   const gy = Math.max(terrainH(player.pos.x, player.pos.z), TERR.hasWater && TERR.waterAt(player.pos.x, player.pos.z) > 0.5 ? WATER_Y - 1.5 : -1e9) + 1.0;
-  if (player.pos.y > gy + 0.05) return;
+  if (player.pos.y > gy + 0.05) {
+    // Delinemeyen bir taşıyıcının üstünde dalış sonsuza dek tekrarlanmasın.
+    if(BLOCK&&player.contact&&player.vel.y>-.1){
+      pound.on=false;
+      impactStructures(player.pos,2.35,'slam',null,310*titanForce(player));
+      Sfx.slam();shake=Math.max(.45,shake);
+    }
+    return;
+  }
   pound.on = false;
   player.pos.y = gy; player.vel.set(0, 0, 0);
   const c = player.pos.clone(); c.y -= 0.9;
@@ -5258,7 +5438,7 @@ function poundBuilding(B, c, Rw,power=1) {
       }
     }
   }
-  B.touched = true;
+  if(!BLOCK||dirty)B.touched=true;
   if (dirty) { B.supportDirty = true; B.poundT = nowS(); }
 }
 function updateWaves(dt) {
@@ -5347,7 +5527,7 @@ function walk(a,want,dt,up,down,tap=false){
   const support=landings.get(a);
   if(support && Math.abs(v.y)<1 && support.pos.distanceToSquared(a.pos)>=.18**2){
     const floorHit=sweepCity(a,new THREE.Vector3(0,-.075,0),false);
-    if(floorHit.part?.state==='static' && floorHit.part.B && floorHit.normal.y>.78){
+    if(floorHit.part?.state==='static' && floorHit.part.B && floorHit.normal.y>(floorHit.part.stairs?.65:.78)){
       support.part=floorHit.part;
       support.pos.copy(a.pos);
     }else landings.delete(a);
@@ -6180,6 +6360,19 @@ function endDash() {
   out.fx.push(['dashEnd', player.pos.x, player.pos.y, player.pos.z]);
 }
 // Süper hızın tek bir binadaki oyması: yalnızca yolun geçtiği katlar taranır
+function carveMember(e,pushV){
+  const B=e.B;
+  if(BLOCK&&e.type!=='panel'){
+    // Tek hücum, kare hızı ne olursa olsun aynı kolonu her karede delemez.
+    if(e.ramUntil>game.elapsed)return;
+    e.ramUntil=game.elapsed+.16;
+    B.touched=true;
+    damageMember(e,360*pushV.length()/45);
+    if(e.hp>0)return;
+  }
+  B.touched=B.supportDirty=true;
+  shatterElem(e,true,pushV);
+}
 function carveBuilding(B, a, dir, len, pushV, radius = DASH_R) {
   // Merkeze uzaklık ince kolonları ve eğik köşeleri kaçırır. Kendi eksenlerinde
   // genişletilen gerçek parçaları, hareketin başından sonuna kadar tara.
@@ -6191,16 +6384,14 @@ function carveBuilding(B, a, dir, len, pushV, radius = DASH_R) {
   const last = bridge ? B.byStory.length - 1 : Math.min(B.byStory.length - 1, Math.floor(high / H) + 1);
   let hits = 0;
   if (B.hip && B.hipRoot?.state === 'static' && high >= B.hip.pos.y && hitsRoof(B.hip, a, dir, len, radius)) {
-    B.touched = B.supportDirty = true;
-    shatterElem(B.hipRoot, true, pushV);
+    carveMember(B.hipRoot,pushV);
     hits++;
   }
   for (let st = first; st <= last; st++) {
     if (!B.nStatic[st] || B.stHi[st] + B.stRad[st] < low || B.stLo[st] - B.stRad[st] > high) continue;
     for (const e of B.byStory[st]) {
       if (e.state !== 'static' || !elemRay(e, a, dir, len, radius)) continue;
-      B.touched = B.supportDirty = true;
-      shatterElem(e, true, pushV);
+      carveMember(e,pushV);
       hits++;
     }
   }
@@ -6208,6 +6399,7 @@ function carveBuilding(B, a, dir, len, pushV, radius = DASH_R) {
 }
 // Yol boyunca (önceki konum -> şimdiki konum) kapsül içindeki her şeyi yık
 function dashCarve(a, b, R = DASH_R,power=1) {
+  if(BLOCK)R=Math.min(R,1.38);
   const seg = b.clone().sub(a), len = seg.length();
   if (len < 1e-3) return 0;
   const dir = seg.clone().divideScalar(len);
@@ -6245,7 +6437,7 @@ function dashCarve(a, b, R = DASH_R,power=1) {
   return hits;
 }
 // Süper hız sürerken etraftaki geniş şok dalgası: çaptaki her binaya hasar (uzaklığa göre azalan)
-const DASH_WIDE = 17;
+const DASH_WIDE = BLOCK?8:17;
 function waveBuilding(B, a, dir, len, k) {
   const W = DASH_WIDE, ax = a.x, ay = a.y, az = a.z, dx = dir.x, dy = dir.y, dz = dir.z;
   const by = ay + dy * len, mny = Math.min(ay, by) - W, mxy = Math.max(ay, by) + W;
@@ -6263,12 +6455,12 @@ function waveBuilding(B, a, dir, len, k) {
     B.touched = true;
     if (e.type === 'panel') {
       if (e.glass && e.glass.alive) shatterGlass(e, null, Math.random() < 0.3 ? 3 : 0); // çaptaki bütün camlar patlar
-      if (d < 11 && Math.random() < (0.3 + 0.6 * f) * k) {
+      if (d < (BLOCK?4.6:11) && Math.random() < (0.3 + 0.6 * f) * k) {
         const c = new THREE.Vector3(cx, cy, cz), out = p.clone().sub(c).setY(0.3).normalize();
         hitPanel(e, p.clone().lerp(c, 0.25), 0.9 + 1.6 * f, 'smash', out, 14 + 26 * f); // tuğla/sıva savrulur
       }
     } else {
-      damageMember(e,300*f*f*k);                                            // taşıyıcılar yakınsa kırılır
+      damageMember(e,(BLOCK?68:300)*f*f*k);                                            // taşıyıcılar yakınsa kırılır
       if (e.hp <= 0) { B.supportDirty = true; shatterElem(e, true, new THREE.Vector3(-ex, -ey, -ez).normalize().multiplyScalar(30 * f).addScaledVector(dir, 25)); broke++; }
     }
   }
@@ -6467,7 +6659,7 @@ function impactBuilding(B, c, r, kind, dir, power) {
         point.z = 0;
         hitPanel(e, point.applyQuaternion(e.quat).add(e.pos), 1.7, kind, dir, 25);
       } else if (e.type === 'panel') hitPanel(e, c, kind === 'slam' ? 7.5 : 1.2, kind, dir, 25);
-      else if (power > 0) hitElem(e, kind === 'slam' ? power * fall * fall : power, kind, kind === 'slam' ? e.pos : c, dir || e.pos.clone().sub(c).normalize(), 20 * fall + 5, 0);
+      else if (power > 0) hitElem(e, kind === 'slam' ? power * fall * fall : BLOCK?power*(.48+.52*fall):power, kind, kind === 'slam' ? e.pos : c, dir || e.pos.clone().sub(c).normalize(), 20 * fall + 5, 0);
     }
   }
   return hit;
@@ -7088,7 +7280,7 @@ let debugStall = 0;
 
 // Test / hata ayıklama için iç erişim
 const SIM = {
-  failing,zonesActive,shots,fields,fireWeapon,updateWeapons,stressed,tickStress,elemWorld,drivers, bots, arena, hurt, castPower, spawnWave, updateArena, moveKinetic, applyRemote, SECT, SSUM, forceQ, pound, waves, startPound, launchWave, POUND_MAX, score, drones, killDrone, shatterElem, ruinTick, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
+  rubble,updateBurial,fallingCores,failing,zonesActive,shots,fields,fireWeapon,updateWeapons,stressed,tickStress,elemWorld,drivers, bots, arena, hurt, castPower, spawnWave, updateArena, moveKinetic, applyRemote, SECT, SSUM, forceQ, pound, waves, startPound, launchWave, POUND_MAX, score, drones, killDrone, shatterElem, ruinTick, replayPend, makeChunk, breakChunk, get chunkHigh() { return chunkHigh; }, get builtElems() { return builtElems; },
   THREE, RAPIER, world, colRef, player, pieces, chunks, buildings, props, game, energy, civs, cells, ships, MAP, terrainH, constructBuilding, deconstructBuilding, ensureBuilt,
   punch, slam, smashThrough, updateHeat, hitElem, breakElem, updateSupport, collect, activate, streamBuildings, hitProp,
   spawnCivilians, clearCivilians, grabOrThrow, throwHeld, updateThrown, bigBlast, voiceClarity, updateDestruction, killLale, rescueLale,
@@ -7172,7 +7364,7 @@ self.onmessage = async (e) => {
     wakeSimulation();
     if ('rain' in m)raining=!!m.rain;
     if ('hero' in m && (game.state === 'intro' || (game.state === 'free' && !inp.locked))) initFighter(player, m.hero);
-    if ('maxFreePieces' in m) maxFreePieces = m.maxFreePieces;
+    if ('maxFreePieces' in m) maxFreePieces = Math.min(physicalLimit,m.maxFreePieces);
     if ('buildR' in m) { BUILD_R = m.buildR; UNBUILD_R = m.buildR + 55; }
     if ('civilians' in m) { if (!BLOCK && !TRAINING && m.civilians) spawnCivilians(); else clearCivilians(); }
   } else if (m.t === 'mp') {

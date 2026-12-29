@@ -28,6 +28,11 @@ if (isMainThread) {
   scenario('Şehirde yakın binanın katları ayrı zamanlarda kopar','serbest',{cityStages:true,hero:'titan'});
   scenario('Fizik saati 50 ms ve kesirli adımları korur','antrenman',{clock:true});
   scenario('Çevrimiçi prova · gerçek yumruk bedeli ve kilit sınırı','antrenman',{online:true,hero:'titan'});
+  for(const hero of ['vega','titan','hukum'])scenario('Kül Meydanı · iç mekânlar ve yaya merdiven çıkışı · '+hero,'mahalle',{rooms:true,hero});
+  scenario('Kül Meydanı · fizik bütçesi tükendiğinde beton ancak inişte yük olur','mahalle',{overflow:true});
+  scenario('Kül Meydanı · enkaz basıncı, kaçış ve nakavt','mahalle',{rubble:true,hero:'solar'});
+  scenario('Kül Meydanı · betonda biriken darbe ve hücum sınırı','mahalle',{frame:true});
+  scenario('Kül Meydanı · düşen döşeme ve boşluğun altında kalma','mahalle',{falling:true});
   scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vega'});
   scenario('Meydan ilk çizime kadar bekler','mahalle',{draw:true});
   scenario('Eşit düelloda zorluk can ve hasar çarpanı eklemez','arena',{rival:'vega',fair:true,hero:'solar'});
@@ -331,6 +336,89 @@ if (isMainThread) {
       const hp=S.player.hp;S.hurt(S.player,b,20);
       return hp-S.player.hp;`});
     assert.equal(probe,20);
+  }else if(workerData.rooms){
+    await send({t:'eval',src:`
+      for(const b of S.bots)b.wait=b.stun=1e3;
+      const p=S.player;
+      p.pos.set(-20,1.05,-24);p.vel.setScalar(0);p.invuln=200;
+      return S.buildings.map(b=>{
+        S.ensureBuilt(b);
+        return [b.id,b.elems.filter(e=>e.fixture).length,b.elems.filter(e=>e.stairs).length,b.spec.ny];
+      });`});
+    assert.ok(probe.every(([,f,n,h])=>f>0&&n===h-1),JSON.stringify(probe));
+    const trace=[];
+    for(let i=0;i<100;i++){
+      await step({yaw:Math.PI,keys:['KeyW']});
+      if(i%8===0)trace.push(state.player.pos.map(v=>Math.round(v*100)/100));
+      if(state.player.pos[2]>-17)break;
+    }
+    assert.ok(state.player.pos[1]>4&&state.player.pos[2]>-17,JSON.stringify(trace));
+  }else if(workerData.overflow){
+    await send({t:'set',maxFreePieces:0});
+    await send({t:'eval',src:`
+      const b=S.buildings[0];S.ensureBuilt(b);
+      for(const e of b.byStory[0])if(e.type==='beam')S.breakElem(e,null,0,'slam');
+      const load=()=>{
+        let peak=0;
+        for(let x=-28;x<-8;x++)for(let z=-28;z<-8;z++)
+          peak=Math.max(peak,S.rubble.sample(x,z,0,.34));
+        return peak;
+      };
+      const dropped=S.fallingCores.length;
+      S.step(4);const before=load();
+      S.step(90);
+      return [dropped,before,load(),S.fallingCores.length,S.pieces.size];`});
+    assert.ok(probe[0]>0&&probe[0]<=96,JSON.stringify(probe));
+    assert.equal(probe[1],0);assert.ok(probe[2]>0);
+    assert.deepEqual(probe.slice(3),[0,0]);
+  }else if(workerData.rubble){
+    await send({t:'eval',src:`
+      const [b]=S.bots,p=S.player;
+      b.invuln=p.invuln=0;p.pos.set(0,1,0);b.pos.set(7,1,0);
+      const bury=(x,h)=>S.rubble.lay(x,0,3,3,h,.15,2.4);
+      bury(0,.1);S.updateBurial(.1);const clean=S.arena.pressure;
+      const hp=p.hp,hb=b.hp;
+      bury(0,.46);bury(7,.56);S.updateBurial(.1);
+      const light=hp-p.hp,bot=hb-b.hp;
+      bury(0,.68);S.updateBurial(.1);
+      const heavy=hp-p.hp-light;
+      p.pos.y=4.1;b.pos.x=4;const h2=b.hp;
+      S.updateBurial(.1);const upper=S.arena.pressure;
+      p.pos.set(0,1,0);p.pos.z=4;S.updateBurial(.1);
+      const safe=p.hp,escaped=b.hp===h2; b.hp=.01;b.pos.x=7;S.updateBurial(.1);
+      return {clean,light,heavy,bot,upper,safe,hp,escaped,
+        kills:S.arena.kills,debris:S.arena.feed[0]?.debris,from:S.arena.feed[0]?.from};`});
+    assert.equal(probe.clean,0);
+    assert.ok(probe.bot>0&&probe.light>0&&probe.heavy>probe.light,JSON.stringify(probe));
+    assert.equal(probe.upper,0);assert.ok(probe.escaped);
+    assert.ok(Math.abs(probe.safe-(probe.hp-probe.light-probe.heavy))<1e-6);
+    assert.equal(probe.kills,0);assert.equal(probe.debris,true);assert.equal(probe.from,undefined);
+  }else if(workerData.frame){
+    await send({t:'eval',src:`
+      const b=S.buildings[0];S.ensureBuilt(b);
+      const e=b.byStory[0].find(e=>e.type==='col');
+      const start=e.hp,dir=new S.THREE.Vector3(1,0,0);
+      const rush=()=>S.dashCarve(e.pos.clone().addScaledVector(dir,-2),e.pos.clone().addScaledVector(dir,2));
+      rush();const first=e.hp;rush();const second=e.hp;
+      S.hitElem(e,300,'punch',e.pos,dir,25,1);const after=e.hp;
+      for(let i=0;i<4;i++)S.hitElem(e,300,'punch',e.pos,dir,25,1);
+      return {start,first,second,after,end:e.state};`});
+    assert.ok(probe.first>0&&probe.first<probe.start&&probe.after>0,JSON.stringify(probe));
+    assert.equal(probe.first,probe.second);
+    assert.notEqual(probe.end,'static');
+  }else if(workerData.falling){
+    await send({t:'eval',src:`
+      const b=S.buildings[0];S.ensureBuilt(b);
+      const elems=b.byStory[0].filter(e=>e.type==='slab'&&!e.stairs);
+      const c=S.makeChunk(b,elems);
+      const p=S.player,[bot]=S.bots;
+      p.invuln=bot.invuln=0;p.pos.copy(elems[0].pos).setY(1);
+      bot.pos.set(-20,1,-20);
+      const hp=p.hp,hb=bot.hp;
+      c.body.setLinvel({x:0,y:-9,z:0},true);
+      S.step(14);return [hp-p.hp,hb-bot.hp];`});
+    assert.ok(probe[0]>0&&probe[0]<=42,JSON.stringify(probe));
+    assert.equal(probe[1],0);
   }else if(workerData.lanes){
     for(const [x,z] of [[-16,-44],[-46,46],[-48,0]]){
       await send({t:'eval',src:`
@@ -546,9 +634,14 @@ if (isMainThread) {
       const levels=bodies.map(c=>c.st.size);
       S.step(60);const end=count();
       S.step(260);
-      return {start,hold,during,end,waves,levels,pending:S.failing.has(a),
+      let pressure=0;
+      for(let x=-26;x<-10;x++)for(let z=-26;z<-10;z++){
+        pressure=Math.max(pressure,S.rubble.sample(x,z,.05,.33));
+      }
+      return {start,hold,during,end,waves,levels,pressure,pending:S.failing.has(a),
         remaining:[...S.chunks].filter(c=>c.B===a).length};
     `});
+    assert.ok(probe.pressure>.3,JSON.stringify(probe));
     assert.ok(probe.waves>=5,JSON.stringify(probe));
     assert.equal(probe.hold,probe.start);
     assert.ok(probe.during>0&&probe.during<probe.start,JSON.stringify(probe));

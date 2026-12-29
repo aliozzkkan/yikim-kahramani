@@ -12,8 +12,8 @@ const maps = {
   manhattan: ['Manhattan', 'New York · Midtown', 'manhattan-midtown'],
 };
 const modes = {
+  mahalle: ['Mahalle kapışması', `Kül Meydanı · ${playableHeroes.length} savaşçı. Dükkânları ve üst katları kullan, enkazdan uzaklaş ve daralan çemberde son ayakta kalan ol.`],
   hikaye:['Kırılma Hattı','Hikâye · Üç şehri karanlıktan kurtar. Bölüm sonu rakiplerini yen, kahramanını güçlendir.'],
-  mahalle: ['Mahalle arenası', `Kül Meydanı · Birinci şahıs. ${playableHeroes.length-1} bot birbirine ve sana karşı. Çember daralırken son ayakta kalan ol.`],
   antrenman: ['Antrenman', 'Test sahası · Boş alandaki beş sabit mankene vur. Hasarını ölç, yeteneklerini yenile ve süresiz çalış.'],
   arena: ['Arena', 'Bire bir düello için rakibini seç veya üç dalgada altı kahramanı yen.'],
   cok: ['Çok oyunculu', '10 kişilik şehir. Yumruk ve kahraman güçleri açık. Tekme, kilit ve kontra kapalı. Ayarlardan çevrimiçi prova yapabilirsin.'],
@@ -52,7 +52,7 @@ const mode = query.get('mod');
 if(!['auto','hybrid','webgl'].includes(settings.graphics))settings.graphics='auto';
 if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather=query.get('hava');
 if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
-export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'hikaye',map:mapFromUrl(location.href),
+export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'mahalle',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:playableHero(query.get('hero') || settings.hero).id};
 sel.rival=isPlayable(query.get('rakip'))?query.get('rakip'):'';
 for(const h of playableHeroes)$('rival').add(new Option('Düello · '+h.name,h.id));
@@ -395,7 +395,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=172');
+    game=await import('./game-mt.js?v=173');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

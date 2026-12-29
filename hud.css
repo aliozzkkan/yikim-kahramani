@@ -306,3 +306,5 @@ body.leftHand #touch #tStick{right:18px;left:auto}
 #cross.speedRing{width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%}
 #cross.speedRing::before{inset:0;width:100%;height:100%;border-radius:50%;background:conic-gradient(#ffb45e var(--speed),#08172461 0);mask:radial-gradient(circle,transparent 59%,black 61%);box-shadow:none}
 #cross.speedRing::after{top:13px;left:13px;width:6px;height:6px;border-radius:50%}
+#buried{position:fixed;z-index:5;top:23%;left:50%;transform:translateX(-50%);padding:7px 16px;white-space:nowrap;pointer-events:none;color:#fff3d9;background:#411c13e8;border-bottom:2px solid #ffa854;font:800 clamp(11px,1.2vw,15px) system-ui;letter-spacing:.05em}
+.menu #buried,.finished #buried{display:none}

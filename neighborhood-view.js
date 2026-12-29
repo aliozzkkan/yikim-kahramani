@@ -38,6 +38,8 @@ export function signMaterial(){
 export function districtView(scene){
   const feed=document.createElement('div');
   feed.id='districtFeed';document.body.append(feed);
+  const warning=document.createElement('div');
+  warning.id='buried';warning.hidden=true;document.body.append(warning);
   // Aynı küre denklemi uçan ve yerdeki savaşçıları kapsar.
   const wall=new T.Mesh(new T.SphereGeometry(1,64,32),new T.ShaderMaterial({
     side:T.DoubleSide,transparent:true,depthWrite:false,
@@ -60,6 +62,12 @@ export function districtView(scene){
     wall.scale.setScalar(g.radius);
     wall.material.uniforms.time.value=g.elapsed;
     wall.material.uniforms.danger.value=g.outside?1:0;
+    const under=g.pressure>0;
+    warning.hidden=g.state!=='play'||(!under&&!(g.elapsed-g.crushedAt<.75));
+    if(!warning.hidden){
+      const note=under?'ENKAZ  −'+g.pressure.toFixed(1).replace('.',',')+' can/sn  ·  Uzaklaş':'ENKAZ DARBESİ';
+      if(warning.textContent!==note)warning.textContent=note;
+    }
     const rows=g.feed.filter(item=>g.elapsed-item.at<4.5);
     const key=rows.map(item=>item.to).join();
     if(key===last)return;
@@ -67,7 +75,7 @@ export function districtView(scene){
     for(const row of rows){
       const line=document.createElement('div'),killer=row.from?heroById(row.from):null;
       line.style.setProperty('--accent',killer?'#'+killer.color.toString(16).padStart(6,'0'):'#ff9944');
-      line.textContent=(killer?.name||'Çember')+'   ›   '+heroById(row.to).name;
+      line.textContent=(killer?.name||(row.debris?'Enkaz':'Çember'))+'   ›   '+heroById(row.to).name;
       feed.append(line);
     }
   };

@@ -109,7 +109,7 @@ export function heroSweep(grid,storyHeight) {
     const v=box.halfExtents;v.x=h.x;v.y=h.y;v.z=h.z;
     cast(box,pos,q,part);
   }
-  function building(B) {
+  function building(B,frameOnly=false) {
     const br=B.spec.bridge;
     if(low.y>B.maxY+1 || high.y<(br?-12:-.5))return;
     if(B.hip && B.hipRoot?.state==='static' && high.y>=B.hip.pos.y)
@@ -121,6 +121,7 @@ export function heroSweep(grid,storyHeight) {
       for(const e of B.byStory[j]){
         if(e.state!=='static' || !overlaps(e.pos,e.half,e.quat))continue;
         if(e.type!=='panel'){cuboid(e.pos,e.half,e.quat,e);continue;}
+        if(frameOnly)continue;
         // Tek bir büyük kutu kullanmak, kırılmış cam ve açılmış duvar
         // deliklerini tekrar kapatır. Yalnız kalan malzemeyi sına.
         for(const it of e.items)if(it.alive)cuboid(it.pos,it.hc,e.quat,e);

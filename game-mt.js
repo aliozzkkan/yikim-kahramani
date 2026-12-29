@@ -1,3 +1,4 @@
+import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=173';
 import {createFacadeLod} from './facade-lod.js?v=172';
 import {sections,detailStep,aerialNear} from './city-lod.js?v=172';
 import {titanScale} from './titan-kit.js?v=171';
@@ -29,7 +30,7 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=171';
 import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=171';
-import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=172';
+import { personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=173';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -50,7 +51,7 @@ const skySettings=TRAINING?Object.assign(Object.create(settings),{
   weather:settings.weather==='auto'?'clear':settings.weather
 }):settings;
 const DUSK = !TOON && skySettings.light!=='day';
-const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=172') : null;
+const cityVisuals = !TOON || MAP==='manhattan' ? await import('./midtown.js?v=173') : null;
 const outlook = MAP === 'manhattan' ? cityVisuals : null;
 const urban = TOON ? null : cityVisuals;
 const midtown = TOON ? null : outlook;
@@ -452,9 +453,12 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
-import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=171';
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=173';
 const drawDistrict=BLOCK?districtView(scene):null;
-if(BLOCK){STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();}
+if(BLOCK){
+  STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();
+  STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial();
+}
 if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP,BLOCK?'mahalle':MAP);
 const bridgeView=MAP==='istanbul'?await import('./bridge-view.js'):null;
 bridgeView?.detailBridge(STATIC_MAT);
@@ -2646,7 +2650,7 @@ function readLayouts(m){
 // parça olarak çizilmez. Aralık seçimi sadece LOD değişiminde yenilenir.
 function updateInteriorVis(dt){
   const pos=camera.position;
-  const radius=BLOCK?[95,65,44,28][qual.level]:[115,72,45,26][qual.level];
+  const radius=BLOCK?[52,41,32,24][qual.level]:[115,72,45,26][qual.level];
   for(const c of drawCells.values()) {c.blocks.length=0;c.interior=false;}
   for(const i of builtSet){
     const b=allB[i], spec=b.spec;
@@ -2680,7 +2684,8 @@ function updateInteriorVis(dt){
     const c=cellOf(b);
     c.blocks.push(b);
     selectFloors(b,c,d2,propFrustum,software,qual.level);
-    const inside=b.touched || d2<(b.inside?8*8:5*5);
+    if(BLOCK)roomVisibility(b,c,pos,distance,inView);
+    const inside=b.touched || (BLOCK?d2<(b.inside?18**2:14**2):d2<(b.inside?8*8:5*5));
     if(b.inside!==inside){b.inside=inside;c.revision++;}
     c.interior ||= inside;
   }
@@ -2699,12 +2704,13 @@ function updateInteriorVis(dt){
       if(!count)continue;
       const end=start+count;
       const first=n;
-      if(b.touched || b.low!==-Infinity || b.high!==Infinity) {
+      if(BLOCK || b.touched || b.low!==-Infinity || b.high!==Infinity) {
         // Kopan ve havuza geçen parçaların boş yuvalarını tekrar GPU'ya gönderme.
         const transforms=src.instanceMatrix.array, colors=src.instanceColor.array;
         for(let k=start;k<end;k++){
           const off=k*16;
           if(transforms[off]===0 && transforms[off+1]===0 && transforms[off+2]===0) continue;
+          if(BLOCK&&a.array[k]===0&&skipPart(b,u,transforms,off))continue;
           if(a.array[k]===0 && ((u.interior && b.hideInner) || transforms[off+13]<b.low || transforms[off+13]>b.high))continue;
           for(let p=0;p<16;p++)m.instanceMatrix.array[n*16+p]=transforms[off+p];
           for(let p=0;p<3;p++)m.instanceColor.array[n*3+p]=colors[k*3+p];
@@ -2734,7 +2740,7 @@ function addStaticMesh(d) {
   mesh.geometry.setAttribute('aLot',new THREE.InstancedBufferAttribute(new Uint16Array(cap),1).setUsage(THREE.DynamicDrawUsage));
   mesh.customDepthMaterial = CHUNK_DEPTH;
   const interior = info.type.endsWith('I');
-  mesh.userData = { cell: info.cell, type:info.type, interior,accent:isAccent(info.type) };
+  mesh.userData = { cell: info.cell, type:info.type, interior,accent:isAccent(info.type),trim:info.type==='deco'||info.type==='metal' };
   mesh.castShadow = info.type !== 'glass' && !interior;
 
   mesh.count = 0;                       // havuzun doluluğu kadar çizilir
