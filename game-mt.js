@@ -32,7 +32,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=171';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=176';
+import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=177';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -127,7 +127,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:176, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:177, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -3451,7 +3451,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { kits, HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=171';
+import { kits, HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=177';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -4011,7 +4011,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:176,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:177,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});

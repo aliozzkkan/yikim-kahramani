@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import {districtZone,circle,neighborhood} from '../neighborhood.js';
 import { zones, contains } from '../flight-zone.js';
-import { HEROES, playableHeroes, skillRules } from '../roster.js?v=171';
+import { HEROES, playableHeroes, skillRules } from '../roster.js?v=177';
 import { bridgeApproaches } from '../terrain.js';
 
 if (isMainThread) {
@@ -21,6 +21,8 @@ if (isMainThread) {
   scenario('Pasif kahraman · eski oyuncu ve düello bağlantısı','arena',{oldLink:true});
   for(const h of playableHeroes.filter(h=>h.id!=='titan'))
     scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
+  scenario('Solar · sürekli lazerin enerji tüketimi ve yeniden dolması','antrenman',{hero:'solar',laserDrain:true});
+  scenario('Solar · botun kısa lazer atışının enerji bedeli','arena',{hero:'vega',rival:'solar',laserBot:true});
   scenario('Titan · F yükü, hücum, yarık, öfke, sıçrama ve meteor','antrenman',{hero:'titan',titanKit:true});
   scenario('Titan · rakibi sürükle, bırak, yakala ve havaya kaldır','arena',{hero:'titan',ram:true});
   for(const h of HEROES)scenario('Antrenman · sabit hedefler ve hasar · '+h.name,'antrenman',{hero:h.id});
@@ -175,6 +177,31 @@ if (isMainThread) {
     assert.equal(state.player.hero,'solar');
     assert.equal(state.game.waves,3);
     assert.ok(state.bots.every(b=>b.hero!=='vortex'));
+  }else if(workerData.laserDrain){
+    const fire={heat:true,focus:state.bots[0].id};
+    for(let i=0;i<60;i++)await step(fire);
+    assert.ok(state.laser.on && Math.abs(state.energy.v-70)<.01);
+    for(let i=60;i<199;i++)await step(fire);
+    assert.ok(state.laser.on && state.energy.v<1);
+    for(let i=0;i<3;i++)await step(fire);
+    assert.equal(state.energy.v,0);
+    assert.ok(state.energy.lock && !state.laser.on);
+    const damage=state.training.total;
+    for(let i=0;i<25;i++)await step(fire);
+    assert.equal(state.training.total,damage);
+    for(let i=0;i<75;i++)await step();
+    assert.ok(!state.energy.lock && state.energy.v>=15);
+    await step(fire);
+    assert.ok(state.laser.on && state.training.total>damage);
+  }else if(workerData.laserBot){
+    await send({t:'eval',src:`
+      const b=S.bots[0];
+      b.stamina=100;b.rest=0;
+      b.attack={target:S.player,aim:S.player.pos.clone(),power:false,strike:false,duration:.01};`});
+    await step();
+    assert.ok(state.bots[0].laser);
+    await send({t:'eval',src:'return S.bots[0].stamina;'});
+    assert.ok(Math.abs(probe-(100-.49*30))<.001);
   }else if(workerData.signature){
     const frames=async(n,opts={})=>{for(let i=0;i<n;i++)await step(opts);};
     const focus=state.bots[0].id;

@@ -9,7 +9,8 @@ export const HEROES = [
     id:'solar', name:'Solar', role:'Nişancı', color:0xffca54, power:'Yıldız Hüzmesi',
     hp:190,speed:27,damage:30,force:96,beam:52,cooldown:30,
     move:'Uçuş',boost:89,jump:0,jumps:0,dash:'Süper Hız',mobilityCd:0,
-    weapon:shot('Isı Görüşü',0,300,0,52,0,12,.5,0,0),
+    // Kesintisiz ışında hasar ve enerji saniye başına hesaplanır.
+    weapon:shot('Isı Görüşü',0,300,0,52,0,30,.5,0,0),
     passive:'Açık havada enerji daha çabuk dolar. Hızlandıkça yumrukların güçlenir.',
     description:'2 sn odaklan, ardından 5 sn boyunca dev ışını nişangâhla yönlendir.',
   },

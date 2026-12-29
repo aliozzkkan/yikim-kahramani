@@ -26,7 +26,7 @@ function animate(h,state={},punch=0,dt=1/60){
 test('Solar · ısı lazeri, özel güç, uçuş ve yumruk değerleri',()=>{
   const h=heroById('solar');
   assert.deepEqual([h.hp,h.speed,h.damage,h.force,h.beam,h.cooldown,h.boost],[190,27,30,96,52,30,89]);
-  assert.deepEqual([h.weapon.range,h.weapon.damage,h.weapon.cost,h.weapon.period],[300,52,12,0]);
+  assert.deepEqual([h.weapon.range,h.weapon.damage,h.weapon.cost,h.weapon.period],[300,52,30,0]);
   assert.deepEqual([h.move,h.dash,h.power],['Uçuş','Süper Hız','Yıldız Hüzmesi']);
 });
 

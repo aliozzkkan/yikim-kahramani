@@ -23,7 +23,7 @@ import {rubbleField,rubblePressure,floorHit} from './burial.js?v=173';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=8';
 import { contactTime,price,pressureRange } from './combat.js?v=171';
-import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=171';
+import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=177';
 import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=173';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
@@ -4475,7 +4475,9 @@ function updateBot(b, dt) {
     b.vel.addScaledVector(side, b.turn * 15);
     return;
   }
-  if((power||strike||b.hero==='solar')&&!payBot(b,power?price.power:strike?price.punch:b.spec.weapon.cost*.49))return;
+  // Bot tek atışta 0,49 saniyelik ışın hasarı verir ve o kadar enerji harcar.
+  const beamSeconds=.49;
+  if((power||strike||b.hero==='solar')&&!payBot(b,power?price.power:strike?price.punch:b.spec.weapon.cost*beamSeconds))return;
   if (power) castPower(b, line, aim);
   else if (strike) {
     const center = b.pos.clone().addScaledVector(line, 2.4);
@@ -4489,7 +4491,7 @@ function updateBot(b, dt) {
     b.beamTime=.23;
     b.beamTarget=aim.toArray();
     for(const victim of BLOCK?victimsFor(b):[target])
-      if (shotHit(victim, b.pos, line, dist, 0.65)) hurt(victim, b, b.spec.beam * 0.49,null,0,0,'F');
+      if (shotHit(victim, b.pos, line, dist, 0.65)) hurt(victim, b, b.spec.beam * beamSeconds,null,0,0,'F');
   }
 }
 // Yakın katlar aynı darbe sırasında üst üste hasar yazmasın.
@@ -5973,7 +5975,7 @@ function signalBars() {
 // ENERJİ: lazer, röntgen, yumruk, şok dalgası ve fırlatma enerji harcar; yavaşça dolar
 // =====================================================================
 const energy = { v: 100, max: 100, idle: 0, lockout: false };
-const COST = { slam: price.slam, throw: 4, laser: 12, xray: 5 };
+const COST = { slam: price.slam, throw: 4, xray: 5 };
 function useEnergy(n) {
   if (energy.lockout || energy.v < n) { Sfx.empty(); flashEnergy(); return false; }
   energy.v -= n; energy.idle = 0;
@@ -7259,7 +7261,7 @@ function tick() {
   channels(dt);
   updateWeapons(dt);
   const wantLaser=firing && player.hero==='solar'&&!player.ult;
-  { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(COST.laser, dt)); sect('updateHeat', _t); }
+  { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(player.spec.weapon.cost, dt)); sect('updateHeat', _t); }
   { const _t = performance.now(); processForceQ(); sect('forceQ', _t); }
   curActor = 'env';
   xrayOn = inp.locked && inp.xray && drainEnergy(COST.xray, dt);
