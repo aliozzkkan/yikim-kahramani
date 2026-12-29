@@ -24,13 +24,15 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     add('Bryant Park',-28,42);
   }else if(city.neighborhood){
     add('Kül Meydanı',0,0);
-    for(const b of city.buildings.slice(16))add(b.name,b.x0+b.nx*2,b.z0+b.nz*2);
+    for(const b of city.buildings.slice(16,20))add(b.name,b.x0+b.nx*2,b.z0+b.nz*2);
+    for(const {name,x,z} of city.areas)add(name,x,z);
   }else add('Hollywood Bulvarı',0,0);
   for (const {cx,cz,spec:b} of blocks) if(b.lm && b.lm!=='bridge' && b.name)add(b.name,cx,cz);
 
   places.push(...city.sites);
   const zone=city.neighborhood?city.bounds:zones[map],{minX,minZ,maxX,maxZ}=zone;
-  $('cityScale').textContent=city.neighborhood?'120 × 120 m  /  38 m tavan':'Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
+  $('cityScale').textContent=city.neighborhood?
+    Math.round((maxX-minX)*(maxZ-minZ)).toLocaleString('tr-TR')+' m²  /  '+zone.ceiling+' m tavan':'Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
   const midX=(minX+maxX)*.5,midZ=(minZ+maxZ)*.5;
   const dist=p=>Math.hypot(player.pos.x-p.x,player.pos.z-p.z);
   let goal=null, hover=-1, scale=1, width=0, height=0, pins=[];
@@ -163,8 +165,8 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     };
     if(city.neighborhood&&match){
       ctx.save();
-      ctx.beginPath();ctx.rect(u(minX),v(minZ),120*scale,120*scale);ctx.clip();
-      if(match.game.radius<85){
+      ctx.beginPath();ctx.rect(u(minX),v(minZ),(maxX-minX)*scale,(maxZ-minZ)*scale);ctx.clip();
+      if(match.game.phase){
         ctx.beginPath();ctx.arc(u(0),v(0),scale*match.game.radius,0,Math.PI*2);
         ctx.lineWidth=2;ctx.strokeStyle='#58e3ee';ctx.stroke();
         ctx.rect(0,0,width,height);ctx.fillStyle='#dd462e52';ctx.fill('evenodd');

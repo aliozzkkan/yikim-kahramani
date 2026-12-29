@@ -117,21 +117,71 @@ test('Yol şeritleri kamera dönünce eksiksiz ve aynı sırada geri gelir',()=>
   }
 });
 
-import {neighborhood,districtZone,safeRadius,spawns} from '../neighborhood.js';
+import {neighborhood,districtZone,districtFloor,garageRise,safeRadius,spawns,circle,addresses,shops} from '../neighborhood.js';
 test('Kül Meydanı · sokaklar, doğma noktaları, tavan ve çember',()=>{
   const city=neighborhood();
   assert.deepEqual(city,neighborhood());
-  assert.equal(new Set(city.buildings.map(b=>b.name)).size,20);
+  const {minX,minZ,maxX,maxZ}=districtZone;
+  assert.ok(Math.abs((maxX-minX)*(maxZ-minZ)-2*120**2)<1e-6);
+  assert.equal(city.buildings.length,36);
+  assert.equal(new Set(city.buildings.map(b=>b.name)).size,city.buildings.length);
+  assert.equal(addresses.length,shops.length);
+  assert.deepEqual(city.buildings.map(b=>b.name),shops);
+  assert.equal(city.areas.length,4);
+  assert.equal(city.roads.length,10);
+  assert.equal(city.roads.filter(r=>r.name==='Çevre Yolu').length,4);
+  assert.ok(spawns.some(([x,z])=>Math.max(Math.abs(x),Math.abs(z))>60));
+  for(const [x,z] of spawns){
+    assert.ok(x>minX+2&&x<maxX-2&&z>minZ+2&&z<maxZ-2);
+    for(const [a,b] of spawns)if(a!==x||b!==z)assert.ok(Math.hypot(x-a,z-b)>20);
+    for(const obj of city.props)assert.ok(Math.hypot(obj.x-x,obj.z-z)>3);
+  }
   assert.equal(new Set(spawns.map(([x,z])=>x+','+z)).size,8);
   for(const b of city.buildings){
     assert.ok(b.ny*3.2<districtZone.ceiling);
     const x1=b.x0+4*b.nx,z1=b.z0+4*b.nz;
-    assert.ok(x1<=60 && z1<=60 && b.x0>=-60 && b.z0>=-60);
+    assert.ok(x1<=maxX && z1<=maxZ && b.x0>=minX && b.z0>=minZ);
+    for(const road of city.roads){
+      const [x,z]=road.pts[0],[u,v]=road.pts.at(-1),half=road.w/2;
+      const w=x===u?half:0,h=z===v?half:0;
+      assert.ok(x-w>=x1||z-h>=z1||u+w<=b.x0||v+h<=b.z0,b.name+' / '+road.name);
+    }
+    for(const obj of city.props)assert.ok(obj.x<b.x0||obj.x>x1||obj.z<b.z0||obj.z>z1,b.name+' / '+obj.type);
     for(const [x,z] of spawns)assert.ok(x<b.x0-1.5||x>x1+1.5||z<b.z0-1.5||z>z1+1.5);
     for(const a of city.buildings)if(b!==a)
       assert.ok(a.x0>=x1||a.z0>=z1||a.x0+a.nx*4<=b.x0||a.z0+a.nz*4<=b.z0);
   }
-  assert.equal(safeRadius(15),86);
-  assert.equal(safeRadius(60),5);
+});
+
+test('Kül Meydanı · fizik zemini dış yolları ve garajın iki eğimini kesintisiz örter',async()=>{
+  const {default:R}=await import('../vendor/rapier.es.js');
+  await R.init({});
+  const world=new R.World({x:0,y:-22,z:0});
+  try{
+    const {vertices,indices}=districtFloor();
+    world.createCollider(R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.FIX_INTERNAL_EDGES));
+    world.step();
+    const check=(x,z)=>{
+      const hit=world.castRay(new R.Ray({x,y:2,z},{x:0,y:-1,z:0}),4,true);
+      assert.ok(hit && Math.abs(2-hit.timeOfImpact-garageRise(x,z))<.025,`Zemin ${x},${z}`);
+    };
+    for(let x=-84;x<=84;x+=2)for(let z=-84;z<=84;z+=2)check(x,z);
+    for(let i=0;i<=40;i++)for(let j=0;j<=48;j++)check(-18+i/10,-56+j/2);
+  }finally{
+    world.free();
+  }
+});
+
+test('Kül Meydanı · tüm köşeler güvenli başlar ve yarıçap 95 saniyede 5 metreye iner',()=>{
+  const {maxX,maxZ,ceiling}=districtZone;
+  assert.ok(safeRadius(0)>=Math.hypot(maxX,maxZ,ceiling-circle.centerY));
+  assert.equal(safeRadius(0),safeRadius(25));
+  assert.equal(safeRadius(120),5);
+  assert.equal(circle.final,135);
+  for(let t=25;t<120;t++){
+    const step=safeRadius(t)-safeRadius(t+1);
+    assert.ok(step>0 && step<1.8);
+  }
+  assert.ok(safeRadius(60)>maxX*.9);
   assert.equal(safeRadius(160),5);
 });

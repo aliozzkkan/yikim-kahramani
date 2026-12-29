@@ -1,3 +1,4 @@
+import {districtArea} from './neighborhood.js?v=176';
 import {DEFAULT_FOV,povFov} from './pov-camera.js?v=174';
 import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=171';
 import { resource } from './resources.js';
@@ -207,7 +208,7 @@ export function refreshMenu(){
     $('mapSelect').style.setProperty('--map','url("'+resource('docs/test-sahasi.jpg')+'")');
   }else if(sel.mode==='mahalle'){
     $('mapTitle').textContent='Kül Meydanı';
-    $('mapCaption').textContent='120 × 120 M  /  '+playableHeroes.length+' SAVAŞÇI';
+    $('mapCaption').textContent=districtArea.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
     $('mapSelect').style.setProperty('--map','url("'+resource('docs/kul-meydani.jpg')+'")');
   }
   for (const el of document.querySelectorAll('.card')) el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map);
@@ -409,7 +410,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=175');
+    game=await import('./game-mt.js?v=176');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

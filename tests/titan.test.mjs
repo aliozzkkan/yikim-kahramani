@@ -54,7 +54,7 @@ test('Kül Meydanı · cepheler, çatı sınırları ve daralan katlar',()=>{
   const plans=buildings.map(districtPlan);
   assert.equal(new Set(plans.map(a=>a.style)).size,6);
   assert.equal(new Set(plans.map(a=>a.top)).size,4);
-  assert.equal(new Set(plans.map(a=>a.wall)).size,20);
+  assert.equal(new Set(plans.map(a=>a.wall)).size,buildings.length);
   plans.forEach(({foot},i)=>{
     const {nx,nz,ny}=buildings[i];
     assert.deepEqual(foot[0],[0,nx,0,nz]);

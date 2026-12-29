@@ -1,11 +1,15 @@
 import * as T from './vendor/three.module.min.js';
-import {addresses,shops} from './neighborhood.js?v=166';
+import {addresses,shops,artBase} from './neighborhood.js?v=176';
 
 // Posterlerin tümü aynı atlası, mobilya, ışıklar ve parke aynı çizimi kullanır.
+const rows=artBase/4+2;
 function wallArt(){
   const canvas=document.createElement('canvas');
-  canvas.width=2048;canvas.height=1792;
+  // Artan afiş sayısına rağmen atlası 2048 piksel sınırında tut.
+  const tile=Math.min(256,Math.floor(2048/rows));
+  canvas.width=tile*8;canvas.height=rows*tile;
   const c=canvas.getContext('2d');
+  c.scale(tile/256,tile/256);
   const hex=n=>'#'+n.toString(16).padStart(6,'0');
   addresses.forEach(([label,,wall,accent],i)=>{
     c.save();c.translate((i%4)*512,Math.floor(i/4)*256);
@@ -26,7 +30,7 @@ function wallArt(){
   // yüzlerce küçük kutu yerine atlas içinde işle.
   const colors=['#ab4238','#dcb15e','#52867b','#e7d6b1','#243949','#d38652','#33262b'];
   for(let i=0;i<4;i++){
-    c.save();c.translate(512*i,1280);
+    c.save();c.translate(512*i,artBase/4*256);
     const sky=c.createLinearGradient(0,0,0,216);
     sky.addColorStop(0,['#3e6d79','#252e43','#c86948','#81aaa1'][i]);
     sky.addColorStop(1,['#f5d9af','#db8261','#fac986','#fff2d5'][i]);
@@ -101,8 +105,8 @@ export function roomMaterial(){
       float h=mod(localP.y+.015,3.2);
       float light=.5+.5*max(0.,dot(roomN,normalize(vec3(.46,.87,.52))));
       if(tone.r< -1.5){
-        vec2 tile=vec2(mod(tone.g,4.),6.-floor(tone.g/4.));
-        tone=texture2D(artSheet,(tile+.012+boardUV*.976)/vec2(4.,7.)).rgb*1.22;
+        vec2 tile=vec2(mod(tone.g,4.),${rows-1}.-floor(tone.g/4.));
+        tone=texture2D(artSheet,(tile+.012+boardUV*.976)/vec2(4.,${rows}.)).rgb*1.22;
       }else if(tone.r<0.){
         vec2 f=localP.xz;
         bool wood=tone.g>.5;

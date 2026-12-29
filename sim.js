@@ -1,4 +1,4 @@
-import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=173';
+import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=176';
 import {aperture} from './city-lod.js?v=172';
 // =====================================================================
 // SİMÜLASYON İŞ PARÇACIĞI (Web Worker)
@@ -78,7 +78,7 @@ class DataMesh {
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
 import {facadeDetail} from './district-facade.js?v=166';
-import { neighborhood, groundOpening, districtPlan, districtZone, spawns, safeRadius, circle } from './neighborhood.js?v=166';
+import { neighborhood, groundOpening, districtPlan, districtZone, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=176';
 import {trainingMap,rangeZone,rangeStart,rangeCamera,rangeAim,stations,targetHP,trainingMeter} from './training.js?v=166';
 const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye', 'antrenman'].includes(m) ? m : 'gorev'; })();
 const BLOCK=MODE==='mahalle', TRAINING=MODE==='antrenman';
@@ -183,9 +183,13 @@ const CB = CITY.bounds;
 const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
 world.timestep = 1 / 60;
 
-const HN = TRAINING?2:BLOCK?256:288, HSIZE = TRAINING?200:BLOCK?128:fieldSize;
 let groundHandle = -1;
-{
+if(BLOCK){
+  const {vertices,indices}=districtFloor();
+  const floor=RAPIER.ColliderDesc.trimesh(vertices,indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
+  groundHandle=world.createCollider(floor.setFriction(1)).handle;
+}else{
+  const HN=TRAINING?2:288, HSIZE=TRAINING?200:fieldSize;
   const heights = new Float32Array((HN + 1) * (HN + 1));
   for (let col = 0; col <= HN; col++) for (let row = 0; row <= HN; row++)
     heights[col * (HN + 1) + row] = terrainH(-HSIZE / 2 + (col * HSIZE) / HN, -HSIZE / 2 + (row * HSIZE) / HN);
@@ -1760,7 +1764,7 @@ function flushRetire(budget = 90) {
     if (!r.cols.length) retireQ.shift();
   }
 }
-let BUILD_R = 160, UNBUILD_R = 215;
+let BUILD_R = BLOCK?85:160, UNBUILD_R = BUILD_R+55;
 // Aynı anda ayrıntılı kurulu parça (eleman) sınırı: aşılırsa en uzaktaki hasarsız binalar sökülür
 const ELEM_BUDGET = 260000;
 let builtElems = 0;
@@ -2984,7 +2988,7 @@ function wakeArea(center, r) {
 const START = MAP === 'istanbul' ? { p: [-610, 42, -235], yaw: -1.62 } : MAP === 'manhattan' ? { p: [-399, 15, -285], yaw: Math.PI } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
 // İlk arena çatışmasını çatıların altına, sokağa yaklaştır.
 if (ARENA) START.p[1] = MAP === 'hollywood' ? 7.5 : MAP === 'manhattan' ? 11 : 12;
-if(BLOCK){START.p=[0,1.1,spawns[0][1]];START.yaw=0;}
+if(BLOCK){START.p=[spawns[0][0],1.1,spawns[0][1]];START.yaw=0;}
 if(TRAINING){START.p=rangeStart;START.yaw=0;}
 const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: TRAINING?0:BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
 // ---------------------------------------------------------------------
@@ -2993,7 +2997,8 @@ const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), y
 // ---------------------------------------------------------------------
 const bots = [];
 let peerId=null,peers = [], spawnSlot = 0, botSerial = 0;
-const arena = { wave: 0, waves: BLOCK?1:3, radius:86, feed:[], waveT: 0, kills: 0, counters: 0 };
+const arena = { wave: 0, waves: BLOCK?1:3, radius:BLOCK?circle.initial:86, feed:[], waveT: 0, kills: 0, counters: 0 };
+if(BLOCK)Object.assign(arena,{phase:0,countdown:circle.start,outside:false});
 if(STORY)arena.waves=2;
 if(RIVAL)arena.waves=1;
 const history = Array.from({ length: 18 }, () => ({ t: -1, pos: new THREE.Vector3() }));
@@ -4286,9 +4291,9 @@ function closeCircle(dt){
   arena.countdown=Math.max(0,Math.ceil(circle.start-game.elapsed));
   const phase=game.elapsed>=circle.final?3:arena.radius<=15?2:arena.countdown?0:1;
   if(phase && phase!==arena.phase){arena.phase=phase;Sfx.circle(phase);}
-  if(arena.radius>85)return;
+  if(!phase)return;
   for(const a of [...bots,player]){
-    const d=Math.hypot(a.pos.x,a.pos.z,a.pos.y-2);
+    const d=Math.hypot(a.pos.x,a.pos.z,a.pos.y-circle.centerY);
     const outside=d>arena.radius;
     if(a===player)arena.outside=outside;
     if(outside||phase===3){
@@ -4384,7 +4389,7 @@ function updateBot(b, dt) {
     if((b.hook.left-=dt)<0||b.hook.anchor.state!=='static')b.hook=null;
     else travel.addScaledVector(b.hook.point.clone().sub(b.pos).normalize(),26);
   }
-  if(BLOCK && arena.radius<65){
+  if(BLOCK && arena.phase){
     const r=Math.hypot(b.pos.x,b.pos.z);
     if(r>arena.radius*.72)travel.lerp(V3(-b.pos.x,0,-b.pos.z).normalize().multiplyScalar(18),Math.min(.94,(r-arena.radius*.72)*.16));
     if(b.pos.y>arena.radius*.6)travel.y=-14;

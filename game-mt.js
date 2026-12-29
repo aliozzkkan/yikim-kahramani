@@ -1,4 +1,4 @@
-import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=173';
+import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=176';
 import {createFacadeLod} from './facade-lod.js?v=172';
 import {sections,detailStep,aerialNear} from './city-lod.js?v=172';
 import {titanScale} from './titan-kit.js?v=171';
@@ -21,7 +21,7 @@ import { createGameWorker, resource } from './resources.js';
 // GÖRSEL STİL: 'toon' (stilize: üç bantlı ışık, ressamsı zemin, sıcak palet) ya da 'real' (gerçekçi PBR).
 // Yalnızca çizimi etkiler; fizik ve oyun kuralları aynıdır. Ayar değişince sayfa yeniden yüklenir.
 // =====================================================================
-import {neighborhood,districtZone} from './neighborhood.js?v=166';
+import {neighborhood,districtZone} from './neighborhood.js?v=176';
 import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
 const rangeVisuals=TRAINING?await import('./training-view.js?v=167'):null;
@@ -32,7 +32,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=171';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=175';
+import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=176';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -127,7 +127,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:175, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:176, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -459,7 +459,7 @@ const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX
   brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
-import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=173';
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=176';
 const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){
   STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial();
@@ -490,7 +490,7 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=166';
+import { setupCityMap } from './city-map.js?v=176';
 import { expandCity } from './districts.js?v=166';
 import { parkTypes } from './park-props.js?v=166';
 import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=166';
@@ -1980,7 +1980,7 @@ const QUALITY = [
   { name: 'Çok düşük', pr: software ? .58 : .72, shadow: 512, shR: 65, shEvery: 5, pieces: 95, buildR: 95, prop: 90, fog: [170, 850] },
 ];
 if(TRAINING)QUALITY.forEach(q=>{q.shR=38;q.fog=[110,280];});
-if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=105;q.fog=[54,315];});
+if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=[105,96,85,76][i];q.fog=[54,315];});
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
 import {frameBudget} from './frame-budget.js?v=175';
 const budget=frameBudget();
@@ -2020,7 +2020,7 @@ function applyQuality(level) {
   camera.far=Math.max(600,far+100);camera.updateProjectionMatrix();
   propDist = q.prop * k;
   updatePropViews(true);
-  worker.postMessage({ t: 'set', touch:IS_TOUCH,maxFreePieces: q.pieces, buildR: Math.max(95, Math.round(q.buildR * k)) });
+  worker.postMessage({ t: 'set', touch:IS_TOUCH,maxFreePieces: q.pieces, buildR: Math.max(BLOCK?72:95, Math.round(q.buildR * k)) });
 }
 // Kamera matrisini prop, kat ve şehir görünürlüğünden önce güncelle.
 // Kulelerin ve çatıların dibinde eller, kahraman ve duvarlar kesilmesin.
@@ -4011,7 +4011,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:175,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:176,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});

@@ -1,14 +1,16 @@
 import * as T from './vendor/three.module.min.js';
-import {shops,addresses} from './neighborhood.js?v=166';
+import {shops,addresses,circle,routes,garageRise} from './neighborhood.js?v=176';
 import {heroById} from './roster.js?v=171';
 
-// Tek atlas, tek malzeme. Satır indisi örnek renginin kırmızı kanalında.
+// Tek atlas, tek malzeme. Tabela indisi örnek renginin kırmızı kanalında.
 // Panel ile aynı blok matrisini aldığı için tabela da döşemeyle devrilir.
 export function signMaterial(){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
-  canvas.width=512;canvas.height=shops.length*96;
+  const rows=Math.ceil(shops.length/2);
+  canvas.width=1024;canvas.height=rows*96;
   shops.forEach((title,i)=>{
-    const y=i*96;
+    c.save();c.translate(512*(i%2),0);
+    const y=Math.floor(i/2)*96;
     c.fillStyle='#'+addresses[i][3].toString(16).padStart(6,'0');
     c.fillRect(0,y,512,96);
     c.fillStyle=['#ffd592','#fff4da','#ffc0aa','#8dfaff'][i%4];
@@ -22,14 +24,15 @@ export function signMaterial(){
     for(const x of [26,486])for(let v=24;v<80;v+=16){
       c.beginPath();c.arc(x,y+v,3,0,Math.PI*2);c.fill();
     }
-    c.shadowBlur=0;
+    c.restore();
   });
   const tex=new T.CanvasTexture(canvas);
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   const m=new T.MeshBasicMaterial({map:tex,color:0xffffff});
   m.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-      vMapUv.y = 1. - (instanceColor.r + 1. - clamp(uv.y,.035,.965)) / ${shops.length}.;
+      vMapUv.x = (mod(instanceColor.r,2.) + clamp(uv.x,.004,.996)) * .5;
+      vMapUv.y = 1. - (floor(instanceColor.r*.5) + 1. - clamp(uv.y,.035,.965)) / ${rows}.;
       if(abs(normal.z)<.5)vMapUv=vec2(.006,.999);`)
       .replace('#include <color_vertex>','vColor=vec3(1.45);');
   };
@@ -55,10 +58,10 @@ export function districtView(scene){
       gl_FragColor=vec4(mix(vec3(.1,.79,1.),vec3(1.,.25,.07),danger),.073+.23*line+.13*beam+.5*base);
     }`
   }));
-  wall.position.y=2;wall.visible=false;scene.add(wall);
+  wall.position.y=circle.centerY;wall.visible=false;scene.add(wall);
   let last='';
   return g=>{
-    wall.visible=g.radius<84 && g.state==='play';
+    wall.visible=g.phase>0 && g.state==='play';
     wall.scale.setScalar(g.radius);
     wall.material.uniforms.time.value=g.elapsed;
     wall.material.uniforms.danger.value=g.outside?1:0;
@@ -167,7 +170,6 @@ export function tireShadows(scene,source){
   };
 }
 
-import {routes,garageRise} from './neighborhood.js?v=166';
 function routeSurfaces(scene){
   for(const {id,x,z,w,l,ink,name} of routes){
     const canvas=document.createElement('canvas');

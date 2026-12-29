@@ -1,7 +1,7 @@
 // İç mekânlar da cephelerle aynı 4 metrelik aksları kullanır. +Z dükkânın
 // vitrini, +X vitrine bakarken sağ taraf. Kareler yerel eksende döndürülür.
 import {Color,Vector3,Quaternion} from './vendor/three.module.min.js';
-import {addresses,groundOpening} from './neighborhood.js?v=166';
+import {addresses,groundOpening,artBase} from './neighborhood.js?v=176';
 
 const V=(x,y,z)=>new Vector3(x,y,z),up=V(0,1,0),across=V(1,0,0);
 const ankle=0x242426,brass=0xcf9b5e,oak=0x995f39,birch=0xe1bd89,porcelain=0xf4e3c9;
@@ -55,7 +55,10 @@ const warm=new Color().setRGB(2.52,1.48,.58);
 // geri çekilmesini ve açık avluyu izler. Koridor ve sahanlıklar açık kalır.
 export function furnish(B,b,floors,attach,fixture){
   const {id,spec}=B;
-  const [,style,,accent]=addresses[id],axis=Math.abs(Math.sin(b.front))>.5;
+  const [business,style,,accent]=addresses[id];
+  const bakery=['KAHVE','FIRIN','PASTANE','KAFE','BÜFE','LOKANTA','ÇAY EVİ'].includes(business);
+  const stage=style==='cinema';
+  const axis=Math.abs(Math.sin(b.front))>.5;
   const forward=new Quaternion().setFromAxisAngle(up,b.front);
   const right=V(1,0,0).applyQuaternion(forward),front=V(0,0,1).applyQuaternion(forward);
   const nx=axis?b.nz:b.nx,nz=axis?b.nx:b.nz;
@@ -94,7 +97,7 @@ export function furnish(B,b,floors,attach,fixture){
       function shelf(stock){
         shadow(3.16,1.1,-.85);
         block(0,-1.12,2.97,2.34,.49,style==='mill'?ankle:oak);
-        box(0,1.2,-.71,2.89,2.16,.36,new Color().setRGB(-2,24+stock,0));
+        box(0,1.2,-.71,2.89,2.16,.36,new Color().setRGB(-2,artBase+4+stock,0));
         for(let n=0;n<5;n++){
           const h=.134+n*.435;
           box(0,h,-.736,2.99,.057,.49,birch);
@@ -125,9 +128,9 @@ export function furnish(B,b,floors,attach,fixture){
         box(-.91,1.185,0,.23,.22,.18,ankle);
         box(-.91,1.37,.04,.48,.3,.09,ankle);
         box(-.91,1.372,.09,.418,.25,.012,0x679e9f);
-        if([0,9,12].includes(id)){
+        if(bakery){
           box(.57,1.365,-.04,1.31,.51,.29,oak);
-          box(.57,1.365,.12,1.26,.48,.05,new Color().setRGB(-2,25,0));
+          box(.57,1.365,.12,1.26,.48,.05,new Color().setRGB(-2,artBase+5,0));
           box(.57,1.653,0,1.37,.056,.5,brass);
         }else for(let m=0;m<3;m++)box(.25+m*.26,1.19,.06,.16,.2,.17,porcelain);
       }
@@ -149,7 +152,7 @@ export function furnish(B,b,floors,attach,fixture){
           block(0,-1.71,2.82,2.69,.15,seed%2?0x637b73:0xd5c7aa);
           box(0,1.66,-1.61,1.61,1.005,.08,ankle);
           box(0,1.66,-1.56,1.48,.91,.03,0xe4ba74);
-          box(0,1.66,-1.535,1.37,.755,.03,new Color().setRGB(-2,20+seed%4,0));
+          box(0,1.66,-1.535,1.37,.755,.03,new Color().setRGB(-2,artBase+seed%4,0));
           parent=base;
           sofa();
         }else if(seed%4===0)table();
@@ -160,15 +163,15 @@ export function furnish(B,b,floors,attach,fixture){
           for(const s of [-1,1])box(.56*s,.67,-.9,.91,.18,.65,0xefe5d3);
         }
       }else if(v===nz-1||v===2&&u===0){
-        if(id===16||id===19||u===nx-1){
+        if(stage||u===nx-1){
           block(0,-1.45,3.45,2.67,.24,accent);
           sign(1.62,-1.3,3.08,1.49);
           box(0,2.51,-1.1,3,.042,.23,glow);
           box(0,.47,-1.05,3,.74,.57,oak);
-        }else shelf([0,9,12].includes(id)?1:[4,5,6,10].includes(id)?0:[7,13].includes(id)?3:2);
+        }else shelf(bakery?1:[4,5,6,10].includes(id)?0:[7,13].includes(id)?3:2);
       }else if(v===1&&u===nx-1||v===1&&u===0)counter();
-      else if(v===0&&(id===16||id===19||u===0))sofa();
-      else if([0,3,9,12,16,17,19].includes(id))table();
+      else if(v===0&&(stage||u===0))sofa();
+      else if(bakery||stage||['OTEL','ANTİKA','PANSİYON','KONAK'].includes(business))table();
       else if(v>0&&u===1)shelf([4,5].includes(id)?0:2);
       else if(v===0){
         block(0,-.85,2.68,.71,.83,oak);

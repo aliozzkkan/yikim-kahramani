@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
+import {districtZone,circle,neighborhood} from '../neighborhood.js';
 import { zones, contains } from '../flight-zone.js';
 import { HEROES, playableHeroes, skillRules } from '../roster.js?v=171';
 import { bridgeApproaches } from '../terrain.js';
@@ -643,7 +644,7 @@ if (isMainThread) {
       if(tick%25===0 && dist(target)<5)act.push('punch');
       await step({focus:target.id,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),heat:!['hukum','titan'].includes(hero)||tick%63<54},act);
       peak=Math.max(peak,state.stats.chunks);broken=Math.max(broken,state.game.destroyed);
-      for(const b of state.bots)assert.ok(b.pos.every(Number.isFinite)&&Math.abs(b.pos[0])<=60&&Math.abs(b.pos[2])<=60&&b.pos[1]<=38);
+      for(const b of state.bots)assert.ok(b.pos.every(Number.isFinite)&&contains(districtZone,b.pos[0],b.pos[2])&&b.pos[1]<=districtZone.ceiling);
     }
     assert.ok(state.game.end);
     assert.equal(state.game.end.place,state.game.leftBots+1);
@@ -699,18 +700,37 @@ if (isMainThread) {
     assert.equal(state.dr,null);
     assert.equal(state.game.waves,1);
     await run('return [S.buildings.length,S.residents.length,S.bots.filter(b=>b.target&&b.target!==S.player).length]');
-    assert.deepEqual(probe.slice(0,2),[20,0]);
+    assert.deepEqual(probe.slice(0,2),[neighborhood().buildings.length,0]);
     assert.ok(probe[2]>=4,JSON.stringify(probe));
+    // Eski 128 m genişliğindeki fizik zemininin dışında, dört yolun sonunda.
+    await run(`return [[82,62],[-82,-62],[-62,82],[62,-82]].map(([x,z])=>{
+      const ray=new S.RAPIER.Ray({x,y:2,z},{x:0,y:-1,z:0});
+      const hit=S.world.castRay(ray,4,true);
+      return hit?.timeOfImpact??hit?.toi;
+    })`);
+    for(const distance of probe)assert.ok(Math.abs(distance-2)<.05,JSON.stringify(probe));
     for(let i=0;i<360;i++)await step();
     assert.ok(state.bots.some(b=>b.hp<b.maxHp));
     assert.equal(state.game.kills,0);
     await run('const [a,b]=S.bots;S.hurt(a,b,500); return [b.ko,S.arena.kills]');
     assert.deepEqual(probe,[1,0]);
-    await run('S.player.pos.set(70,50,72);S.player.vel.set(100,100,100);S.game.elapsed=56;');
+    await run('S.player.pos.set(100,50,105);S.player.vel.set(100,100,100);S.game.elapsed=23;');
     await step();
+    assert.ok(state.player.pos[0]>80 && state.player.pos[2]>80);
+    assert.ok(!state.game.outside && state.game.countdown===2);
+    const safeHP=state.player.hp;
+    await run('S.game.elapsed=56;S.player.invuln=0;');
+    await step();
+    assert.ok(state.player.hp<safeHP);
     const [x,y,z]=state.player.pos;
-    assert.ok(x<=60 && y<=38 && z<=60);
-    assert.ok(state.game.outside);
+    assert.ok(contains(districtZone,x,z) && y<=districtZone.ceiling);
+    assert.ok(state.game.radius>85 && state.game.outside);
+    assert.equal(state.game.phase,1);
+    await run('S.player.pos.set(0,1.1,0);S.player.vel.setScalar(0);S.game.elapsed=120;');
+    await step();
+    assert.equal(state.game.radius,5);
+    assert.equal(state.game.phase,2);
+    assert.equal(state.game.outside,false);
     if(win){
       await run('for(const b of S.bots) S.hurt(b,null,500);');
       await step();
@@ -719,7 +739,7 @@ if (isMainThread) {
       assert.ok(state.game.kills>0 && state.game.kills<=6);
     }else{
       const place=state.game.leftBots+1;
-      await run('S.player.hp=.01;S.player.invuln=0;S.game.elapsed=76;');
+      await run('S.player.hp=.01;S.player.invuln=0;S.game.elapsed='+circle.final+';');
       await step();
       assert.equal(state.game.end.place,place);
       assert.equal(state.game.end.won,false);
