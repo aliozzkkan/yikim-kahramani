@@ -28,15 +28,9 @@
   #touch { position: fixed; inset: 0; z-index: 4; display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
   body.touch:not(.menu) #touch { display: block; }
   body.touch #cross { display: none; }
-  #tStick { position: absolute; left: 26px; bottom: 34px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.28); }
-  #tStick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255,255,255,.55); }
-  #tBtns { position: absolute; right: 14px; bottom: 26px; width: 250px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-  #tBtns button { height: 58px; border-radius: 14px; border: 1px solid rgba(255,255,255,.3); background: rgba(10,14,26,.5); color: #fff; font-weight: 800; font-size: 11.5px; letter-spacing: .04em; }
-  #tBtns button.on { background: var(--acc); }
-  #tBtns button[data-k=pause] { position: fixed; right: 14px; top: 12px; width: 46px; height: 40px; }
   body.touch #energy { bottom: 10px; width: 220px; margin-left: -110px; }
   body.touch #hud, body.touch #osm { display: none; }
-  @media (max-width: 560px) { #tBtns { width: 200px; right: 10px; bottom: 190px; gap: 7px; } #tBtns button { height: 48px; font-size: 10.5px; } #tStick { left: 18px; bottom: 44px; width: 120px; height: 120px; } #score .n { font-size: 30px; } }
+  @media (max-width: 560px) { #score .n { font-size: 30px; } }
   #osm { position: fixed; right: 8px; bottom: 6px; color: rgba(255,255,255,.6); font-size: 10.5px; text-shadow: 0 1px 2px #000; pointer-events: none; }
 
 /* Oyun ekranında yalnızca etkileşime açık alanlara giriş gönder. */
@@ -87,12 +81,8 @@ body.touch #vitals{bottom:auto;top:8px;left:8px;transform:scale(.78);transform-o
 body.touch #readout{display:none}
 body.touch #hud{display:block;left:9px;top:70px;font-size:.68rem;padding:.2rem .5rem}
 body.touch #mp-board{top:62px;font-size:.59rem}
-body.touch #tBtns{bottom:18px;width:min(48vw,230px);gap:.4rem}
-body.touch #tBtns button{height:clamp(33px,8.8vh,52px);border-radius:5px}
-body.touch #tBtns [data-k=power]{background:#b04a13cc}
-@media(max-width:600px){body.touch #tStick{width:94px;height:94px}body.touch #tBtns button{font-size:9px}#score{top:100px}#hud{max-width:66vw}}
+@media(max-width:600px){#score{top:100px}#hud{max-width:66vw}}
 .target span{white-space:nowrap}
-body.touch #tBtns button.cool{opacity:.75;background:#171b26c4}
 body.touch #cross{display:block}
 @media(max-width:640px){
   #vitals,#readout{transform:scale(.74)}
@@ -106,15 +96,12 @@ body.touch #cross{display:block}
   body:not(.touch) #readout{bottom:calc(4vh + 52px);left:3vw;right:auto;transform-origin:bottom left}
   #mp-toast,#roundMsg{width:max-content;max-width:88vw;text-align:center;font-size:1.1rem}
   body.touch #hud{max-width:47vw}
-  body.touch #tBtns [data-k='pause']{top:8px;right:8px}
 }
 @media(max-width:680px) {
   body.touch #score{left:auto;transform:none;right:3vw;top:69px}
   body.touch #score .t{font-size:9px;letter-spacing:.18em}
   body.touch #score .n{font-size:26px}
   body.touch #hud{max-width:54vw;line-height:1.4}
-  body.touch #tBtns{width:min(44vw,208px)}
-  body.touch #tBtns button{height:clamp(36px,5.7vh,46px)}
   body.touch #roundMsg{top:19%}
 }
 #hitmarker{position:absolute;top:50%;left:50%;width:32px;height:32px;transform:translate(-50%,-50%) rotate(45deg);opacity:0;transition:opacity .11s;color:#fff;filter:drop-shadow(0 0 2px #390b00)}
@@ -128,7 +115,7 @@ body.touch #cross{display:block}
 .target.threat small{display:block;position:absolute;top:100%;left:50%;transform:translateX(-50%);background:#151923eb;font:700 13px Barlow;white-space:nowrap;padding:3px 8px 5px;min-width:74px}
 .target.threat small::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:#ff8460;transform-origin:left;transform:scaleX(var(--windup))}
 .target.imminent small::after{background:#72f5e1}
-#parry.ready kbd,body.touch #tBtns [data-k=parry].ready{color:#081722;background:#72f5e1;box-shadow:0 0 14px #72f5e188}
+#parry.ready kbd{color:#081722;background:#72f5e1;box-shadow:0 0 14px #72f5e188}
 #roundMsg.counter{border-color:#72f5e1;color:#a8ffec}
 @media(max-width:770px){
   #readout{gap:.85rem;padding:.6rem}
@@ -178,9 +165,6 @@ body.touch #cross{display:block}
 body.touch #combatHint{bottom:3%;font-size:.75rem}
 body.touch #chapterIntro{bottom:15%;width:38vw;padding:.45rem}
 body.touch #streak{top:23%;right:3%}
-body.touch #tBtns:has([data-k=lock]){grid-template-columns:repeat(4,1fr);width:min(41vw,304px)}
-body.touch #tBtns:has([data-k=lock]) button{font-size:clamp(8px,1.4vw,11px);letter-spacing:0}
-body.touch #tBtns [data-k=lock]{background:#115456cf}
 @media(max-width:1050px),(max-height:610px){
   #directive,#bossBar{font-size:1.02rem;padding:.45rem .75rem;max-width:45vw}
   #chapterIntro p{font-size:.78rem}
@@ -190,7 +174,6 @@ body.touch #tBtns [data-k=lock]{background:#115456cf}
 @media(max-width:640px) and (orientation:portrait){
   #directive,#bossBar{top:16%;max-width:95vw;width:max-content}
   body.touch #chapterIntro{bottom:33%;width:94vw}
-  body.touch #tBtns:has([data-k=lock]){width:62vw;grid-template-columns:repeat(3,1fr)}
   body.touch #combatHint{bottom:28%}
   #danger{bottom:31%;max-width:74vw}
 }
@@ -212,7 +195,6 @@ body:not(.touch) #readout{display:grid;grid-template-columns:repeat(3,auto);row-
   body:not(.touch) #parry{grid-column:1 / -1;display:flex;gap:.5rem}
 }
 @media(max-width:620px){body:not(.touch) #readout{grid-template-columns:repeat(2,auto)}}
-body.touch #tBtns button:is([data-k=dash],[data-k=heat],[data-k=power]){overflow-wrap:anywhere;line-height:1.06;padding:1px}
 @media(min-width:551px) and (max-width:1180px){
   body:not(.touch) #mapOpen{bottom:calc(4vh + 116px)}
 }
@@ -249,7 +231,6 @@ body.touch #rangeStats b{font-size:20px}
 body.touch #rangeStats small{font-size:10px}
 body.touch .mannequin{width:58px;font-size:11px}
 body.touch .mannequin b{font-size:19px}
-body.touch #tBtns :is([data-k=reset],[data-k=home]){background:#1e617dcc}
 @media(max-width:650px){
   body.touch #rangeStats{top:62px;left:8px;right:auto}
   body.training:not(.touch) #hud{display:none}
@@ -282,25 +263,13 @@ body.touch #rangeBreakdown{top:104px;right:10px;font-size:10px;max-width:30vw;pa
 #rangeTools button{position:relative;font-size:10px;background:#143b55da;border:1px solid #b0def159;min-height:36px}
 #rangeTools button.holding{background:linear-gradient(#4b806e 0 0) left/0 100% no-repeat #11283a;animation:resetHold .6s linear forwards}
 @keyframes resetHold{to{background-size:100% 100%}}
-body.touch:not(.fullPad) #tBtns:has(button){grid-template-columns:repeat(3,minmax(0,1fr));width:min(37vw,239px);gap:6px}
-body.touch:not(.fullPad) #tBtns:not(.expanded) .secondary,body.fullPad [data-k=more],body.training.onlineRules #tBtns :is([data-k=kick],[data-k=lock]){display:none}
-body.touch #tBtns [data-k=more]{color:#ecbd75;background:#151e29e0;order:-1}
-body.touch #tBtns :is([data-k=punch],[data-k=heat],[data-k=power]){order:2}
-body.touch #tBtns :is([data-k=dash],[data-k=up]){order:1}
-body.touch #tBtns button[data-k=up]{font-variant-numeric:tabular-nums;line-height:1.07;white-space:normal}
-body.touch #tBtns button[data-k=up].empty{color:#ffbd8a;border-color:#ee966a}
-body.touch #tBtns button[data-low]::after{content:'⚡ AZ';display:block;font-size:9px;color:#ffd589}
-body.leftHand #touch #tBtns{left:12px;right:auto}
-body.leftHand #touch #tStick{right:18px;left:auto}
 @media(max-width:650px) and (orientation:portrait){
- body.touch:not(.fullPad) #tBtns:has(button){width:59vw}
  body.touch #rangeTools{top:67px;right:8px}
  body.touch #rangeBreakdown{left:8px;top:118px;right:auto;max-width:75vw}
  body.touch #coach{left:50%;transform:translateX(-50%);top:182px}
  body.touch #rangeStats{transform-origin:top left}
 }
 @media(max-height:500px){
- body.touch:not(.fullPad) #tBtns.expanded:has(button){grid-template-columns:repeat(4,minmax(0,1fr));width:min(43vw,290px)}
  body.touch #coach{top:62px;left:6px}
 }
 #cross.speedRing{width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%}

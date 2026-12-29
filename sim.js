@@ -124,7 +124,7 @@ function placeholder(kind, data) {
   meshProps.push(o);
   return o;
 }
-const inp = { keys: new Set(), locked: false, heat: false, xray: false };
+const inp = { keys: new Set(), strafe:0, forward:0, locked: false, heat: false, xray: false };
 
 // =====================================================================
 // Ölçüler
@@ -5599,8 +5599,7 @@ function mobility(){
     return;
   }
   if(id==='vega'){
-    const strafe=Number(inp.keys.has('KeyD'))-Number(inp.keys.has('KeyA'));
-    const along=Number(inp.keys.has('KeyW'))-Number(inp.keys.has('KeyS'));
+    const {strafe,forward:along}=inp;
     dir.multiplyScalar(along||(!strafe?1:0)).addScaledVector(right,strafe).normalize();
     if(a.charges--===3)a.moveCd=3;
     a.invuln=Math.max(.22,a.invuln);
@@ -5660,24 +5659,22 @@ function steerPlayer(f, dt) {
   a.thrust=jet&&flying&&inp.keys.has('Space');
   if(jet&&!dash.on&&!supported(a)&&!a.suppressed)drainEnergy(a.thrust?6:2,dt);
   if(walkMode)f=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
-  else if(inp.focus && inp.keys.has('KeyW') && !pound.on && !dash.on){
+  else if(inp.focus && inp.forward>0 && !pound.on && !dash.on){
     const aim=focusTarget();
     if(aim)f=aim.clone().sub(player.pos).normalize();
   }
   const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-  const want = new THREE.Vector3();
-  if (inp.keys.has('KeyW')) want.add(f);
-  if (inp.keys.has('KeyS')) want.sub(f);
-  if (inp.keys.has('KeyD')) want.add(right);
-  if (inp.keys.has('KeyA')) want.sub(right);
+  const want = new THREE.Vector3().addScaledVector(f,inp.forward).addScaledVector(right,inp.strafe);
+  const vertical=!walkMode && (inp.keys.has('Space')!==inp.keys.has('KeyC'));
+  const throttle=vertical?1:Math.min(1,Math.hypot(inp.forward,inp.strafe));
   if (!walkMode && inp.keys.has('Space')) want.y += 1;
   if (!walkMode && inp.keys.has('KeyC')) want.y -= 1;
   const boost = inp.keys.has('ShiftLeft') || inp.keys.has('ShiftRight');
   if (player.stun || player.respawn || !inp.locked) want.set(0, 0, 0);
-  if (want.lengthSq() > 0) want.normalize().multiplyScalar(boost ? player.spec.boost : player.spec.speed);
+  if (want.lengthSq() > 0) want.setLength(throttle*(boost ? player.spec.boost : player.spec.speed));
   // Kilitliyken rakibin yanından sekmeden yakın dövüş mesafesinde dur.
   // Hız takviyesi, yan kaçış ve halkalardan geçiş serbest kalır.
-  if(!boost && inp.focus && inp.keys.has('KeyW') && want.dot(f)>0 && (inp.focus>0 || chapterIndex===1)){
+  if(!boost && inp.focus && inp.forward>0 && want.dot(f)>0 && (inp.focus>0 || chapterIndex===1)){
     const aim=focusTarget();
     if(aim){
       const remaining=player.pos.distanceTo(aim)-(inp.focus===-1?7:3.05);
@@ -5685,7 +5682,7 @@ function steerPlayer(f, dt) {
       want.addScaledVector(f, Math.min(0,Math.max(0,remaining*2.7)-speed));
     }
   }
-  if(flying&&['volta','esik','pulse','hukum'].includes(a.hero)&&want.lengthSq())want.setLength(a.flight?50:a.spec.boost);
+  if(flying&&['volta','esik','pulse','hukum'].includes(a.hero)&&want.lengthSq())want.setLength(throttle*(a.flight?50:a.spec.boost));
   if(a.hero==='volta'&&a.ult)want.multiplyScalar(1.4);
   if(player.slowed)want.multiplyScalar(.58);
   if(a.suppressed)want.multiplyScalar(.5);
@@ -7340,8 +7337,16 @@ self.onmessage = async (e) => {
     if(!m.locked){inp.tap=inp.trigger=false;player.leap=player.rock=0;}
     if(m.locked && m.keys.includes('Space') && !inp.keys.has('Space'))inp.tap=true;
     inp.keys = new Set(m.keys); inp.locked = m.locked; inp.heat = m.heat; inp.xray = m.xray;
+    // Klavye ve oyun kolu eksenleri öncelikli. Geri sayımda veya menüde çubuğu sıfırla.
+    const analog=m.locked&&!inp.waitForDraw;
+    inp.strafe=Number(inp.keys.has('KeyD'))-Number(inp.keys.has('KeyA'));
+    inp.forward=Number(inp.keys.has('KeyW'))-Number(inp.keys.has('KeyS'));
+    if(analog&&!inp.strafe&&!inp.forward){
+      inp.strafe=Number.isFinite(m.moveX)?THREE.MathUtils.clamp(m.moveX,-1,1):0;
+      inp.forward=Number.isFinite(m.moveY)?THREE.MathUtils.clamp(m.moveY,-1,1):0;
+    }
     player.yaw = m.yaw; player.pitch = m.pitch;
-    if(inp.introShield&&(m.heat||m.act.length||m.keys.length||!player.invuln)){
+    if(inp.introShield&&(m.heat||m.act.length||m.keys.length||inp.strafe||inp.forward||!player.invuln)){
       inp.introShield=false;player.invuln=0;
     }
     inp.focus=ARENA&&!practice?.stats.online ? m.focus || 0 : 0;
@@ -7397,7 +7402,7 @@ self.onmessage = async (e) => {
     if ('hidden' in m) {
       hidden = !!m.hidden;
       if (hidden && MP) {
-        inp.keys.clear(); inp.heat = inp.xray = inp.locked = false;
+        inp.keys.clear(); inp.strafe=inp.forward=0; inp.heat = inp.xray = inp.locked = false;
         endDash();
       }
     }

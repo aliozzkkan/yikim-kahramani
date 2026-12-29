@@ -121,6 +121,7 @@ def training():
 def mobile():
     p=new('antrenman','volta',(390,844),True)
     play(p)
+    p.wait_for_function('()=>__game.countdown===0&&__game.st.game.elapsed>0')
     p.tap('#skipCoach')
     assert not p.locator('#coach').is_visible()
     p.tap('[data-k=power]')
@@ -128,17 +129,26 @@ def mobile():
     for w,h in [(390,844),(844,390)]:
         p.set_viewport_size({'width':w,'height':h})
         p.wait_for_timeout(450)
-        assert p.locator('#tBtns button:visible').count()<=9
+        for key in ['up','down','heat','slam','dash','grab','pound','power','lock','punch']:
+            assert p.locator(f'#tBtns [data-k={key}]').is_visible(),key
         assert not p.locator('[data-k=kick]').is_visible()
         p.tap('[data-k=more]')
         assert p.locator('[data-k=kick]').is_visible()
         p.tap('[data-k=more]')
+        # Dairelerin temas alanı köşelerdeki saydam boşluğu içermez.
         rects=p.evaluate("""()=>[...document.querySelectorAll('#touch button,#tStick')].filter(b=>b.offsetWidth)
-          .map(b=>{const {x,y,right,bottom}=b.getBoundingClientRect();return [x,y,right,bottom,b.dataset.k||b.id]})""")
-        for i,(x,y,r,b,k) in enumerate(rects):
-            assert min(x,y)>=0 and r<=w+1 and b<=h+1,rects
-            for l,t,u,v,key in rects[:i]:
-                assert r<=l or u<=x or b<=t or v<=y,(k,key,rects)
+          .map(b=>{
+            const {x,y,width:w,height:h}=b.getBoundingClientRect();
+            const hit=document.elementFromPoint(x+w/2,y+h/2);
+            return [x+w/2,y+h/2,w/2,h/2,b.dataset.k||b.id,b.contains(hit)];
+          })""")
+        for i,(x,y,r,t,k,ok) in enumerate(rects):
+            assert ok and x>=r and y>=t and x+r<=w+1 and y+t<=h+1,(k,rects)
+            for u,v,a,b,key,_ in rects[:i]:
+                if k in ('reset','home','pause') or key in ('reset','home','pause'):
+                    assert abs(x-u)>=r+a or abs(y-v)>=t+b,(k,key)
+                else:
+                    assert (x-u)**2+(y-v)**2 >= (r+a-1)**2,(k,key)
         screen(p,'mobile'+str(w))
     p.tap('[data-k=reset]')
     p.wait_for_timeout(700)
@@ -148,7 +158,35 @@ def mobile():
     cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=btn['x']+5,y=btn['y']+5)]))
     p.wait_for_function('()=>__game.st.training.total===0')
     cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
-    print('İki mobil yön, geniş panel, basılı tutma geçti')
+    def touch(kind,*points):
+        cdp.send('Input.dispatchTouchEvent',dict(type='touch'+kind,
+            touchPoints=[dict(id=i,x=x,y=y) for i,x,y in points]))
+    def center(selector):
+        rect=p.locator(selector).bounding_box()
+        return rect['x']+rect['width']/2,rect['y']+rect['height']/2
+    x,y=center('#tStick')
+    u,v=center('[data-k=heat]')
+    yaw=p.evaluate('__game.player.yaw')
+    touch('Start',(1,x,y))
+    move=(1,x+22,y-25)
+    touch('Move',move)
+    p.wait_for_function('()=>__game.st.player.pos[0]>.1')
+    touch('Start',move,(2,u,v))
+    drag=(2,u-48,v-16)
+    touch('Move',move,drag)
+    p.wait_for_function('y=>__game.player.yaw>y+.1',arg=yaw)
+    axes='return [S.inp.strafe,S.inp.forward,S.inp.heat]'
+    dx,dz,firing=sim(p,axes)
+    assert .1<dx<dz<1 and firing,(dx,dz,firing)
+    touch('End',drag)
+    assert sim(p,axes)==[dx,dz,False]
+    touch('Cancel')
+    assert sim(p,axes)==[0,0,False]
+    p.set_viewport_size({'width':390,'height':844})
+    p.tap('[data-k=pause]')
+    p.wait_for_function("()=>document.body.classList.contains('menu')")
+    assert not p.locator('#panel').is_visible(), 'Duraklatma menüdeki ayarları da açtı'
+    print('Dikey ve yatay düzen, basılı tutma, joystick, hareketli atış, bırakma ve duraklatma geçti')
     p.close()
 
 def field():
@@ -294,7 +332,7 @@ def movement():
         assert control.is_visible()
         screen(p,hero+'-mobil')
         if hero=='pulse':
-            sim(p,'S.player.jet=.38;S.player.pos.y=70;S.player.vel.setScalar(0)')
+            sim(p,'S.energy.v=38;S.energy.idle=-10;')
             p.wait_for_function("()=>document.querySelector('#tBtns [data-k=up]').textContent==='JET %38'")
         else:
             sim(p,'S.player.jumps=1;S.player.pos.y=70;S.player.vel.setScalar(0)')

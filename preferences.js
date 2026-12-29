@@ -42,6 +42,7 @@ export function practiceHints(spec,settings,touch){
   const el=document.getElementById('coach'),progress=document.getElementById('coachText');
   let step=0;
   const k=key=>settings.bind[key]||key;
+  const weapon=touch?document.querySelector('#tBtns [data-k=heat]').dataset.label:k('F')+' · '+spec.weapon.name;
   const done=()=>{el.hidden=true;step=4;};
   const skip=document.getElementById('skipCoach');
   skip.onclick=done;
@@ -61,10 +62,10 @@ export function practiceHints(spec,settings,touch){
     if(step===2&&s.training.skills.F)step++;
     if(step===3&&(s.training.skills.B||p.powerCd>0)){done();return;}
     const text=[
-      (touch?'Çubuk':[k('W'),k('A'),k('S'),k('D')].join(' '))+' ile hareket et',
+      (touch?'Joystick':[k('W'),k('A'),k('S'),k('D')].join(' '))+' ile hareket et',
       (touch?'KİLİT':k('L'))+' ile mankeni seç',
-      (touch?'':k('F')+' · ')+spec.weapon.name+' ile vur',
-      (touch?'':k('B')+' · ')+spec.power+' kullan'
+      weapon+' ile vur',
+      (touch?'Ulti':k('B')+' · '+spec.power)+' kullan'
     ][step];
     const line=(settings.onlineRules?'':(step+1)+' / 4    ')+text;
     if(progress.textContent!==line)progress.textContent=line;

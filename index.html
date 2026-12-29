@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Yıkım Kahramanı</title>
 <meta name="description" content="Kül Meydanı’nda yedi kahramandan birini seç. Dükkânlardan geç, merdivenlerden saldır, taşıyıcıları parçala ve daralan çemberde hayatta kal. Tarayıcıda oyna." />
 <meta property="og:type" content="website" />
@@ -13,8 +13,9 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
 <link rel="stylesheet" href="menu.css?v=174">
-<link rel="stylesheet" href="hud.css?v=175">
+<link rel="stylesheet" href="hud.css?v=178">
 <link rel="stylesheet" href="city-map.css?v=166">
+<link rel="stylesheet" href="touch.css?v=178">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
 {
@@ -98,6 +99,7 @@
   <section id="modes"><div id="modeCards"></div></section>
   <section id="pKeys">
       <div class="keys">
+        <div class="k">Mobil</div><div>Joystick ile yön ve hız ayarla. Boş alanda veya saldırı düğmesine basılıyken sürükleyerek nişan al. Kilit ile rakibi takip et.</div>
         <div class="k"><kbd>Fare</kbd></div><div>Etrafa bak, yön ver</div>
         <div class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Hareket et</div>
         <div class="k"><kbd>Boşluk</kbd><kbd>C</kbd></div><div id="keyMove"></div>
@@ -151,6 +153,8 @@
         </div>
         <div class="row"><span>Gösterge boyutu</span><select id="setHud"><option value="85">%85</option><option value="100">%100</option><option value="115">%115</option></select></div>
         <div class="row"><span>Parlamayı azalt</span><label class="sw"><input type="checkbox" id="setSoft"><i></i></label></div>
+        <div class="row"><span>Mobil joystick<small>Serbest modda hareket çubuğu parmağının altında açılır.</small></span><select id="setStick"><option value="auto">Otomatik</option><option value="floating">Serbest</option><option value="fixed">Sabit</option><option value="off">Kapalı</option></select></div>
+        <div class="row"><span>Dokunmatik nişan hassasiyeti</span><input type="range" id="setTouchSens" min="35" max="200" step="5"></div>
         <div class="row"><span>Mobilde tüm tuşları göster</span><label class="sw"><input type="checkbox" id="setFull"><i></i></label></div>
         <div class="row"><span>Mobilde eylem tuşları solda</span><label class="sw"><input type="checkbox" id="setLeft"><i></i></label></div>
         <div class="row"><span>Sıfırlamak için basılı tut · 0,6 sn</span><label class="sw"><input type="checkbox" id="setHold"><i></i></label></div>
@@ -243,5 +247,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=177"></script>
+<script type="module" src="menu.js?v=178"></script>
 </body></html>

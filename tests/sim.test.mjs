@@ -29,6 +29,7 @@ if (isMainThread) {
   for(const reverse of [false,true])
     scenario('Şehirde iki eşzamanlı çöküş · '+(reverse?'B → A':'A → B'),'serbest',{dual:true,reverse,hero:'titan'});
   scenario('Şehirde yakın binanın katları ayrı zamanlarda kopar','serbest',{cityStages:true,hero:'titan'});
+  for(const h of playableHeroes)scenario('Mobil joystick · '+h.name,'antrenman',{stick:true,hero:h.id});
   scenario('Fizik saati 50 ms ve kesirli adımları korur','antrenman',{clock:true});
   scenario('Çevrimiçi prova · gerçek yumruk bedeli ve kilit sınırı','antrenman',{online:true,hero:'titan'});
   for(const hero of ['vega','titan','hukum'])scenario('Kül Meydanı · iç mekânlar ve yaya merdiven çıkışı · '+hero,'mahalle',{rooms:true,hero});
@@ -503,6 +504,30 @@ if (isMainThread) {
     assert.ok(Math.abs(state.training.total-42*.89)<.001,state.training.total);
     await send({t:'eval',src:'return S.inp.focus'});
     assert.equal(probe,0);
+  }else if(workerData.stick){
+    const h=HEROES.find(v=>v.id===hero);
+    const speed=['volta','esik','pulse'].includes(hero)?h.boost:h.speed;
+    await send({t:'set',touch:true});
+    const move={pitch:0,yaw:0,moveX:.3,moveY:.4};
+    for(let i=0;i<48;i++)await step(move);
+    const [x,,z]=state.player.vel;
+    assert.ok(Math.abs(x/speed-.3)<.015&&Math.abs(z/speed+.4)<.015,JSON.stringify({hero,x,z,speed}));
+    if(hero==='solar'){
+      await step({...move,heat:true});
+      assert.ok(state.laser.on&&state.player.vel[0]>0);
+    }
+    if(hero==='vega'){
+      await step({...move,moveX:-.3},['dash']);
+      assert.ok(state.player.vel[0]<0 && state.player.vel[2]<0);
+      assert.ok(Math.abs(state.player.vel[0]/state.player.vel[2]-.75)<.01);
+    }
+    for(let i=0;i<80;i++)await step();
+    assert.ok(Math.hypot(state.player.vel[0],state.player.vel[2])<.2);
+    for(let i=0;i<45;i++)await step({...move,moveX:1,moveY:1});
+    assert.ok(Math.hypot(...state.player.vel)<=speed+.01);
+    await step({...move,locked:false});
+    await send({t:'eval',src:'return [S.inp.strafe,S.inp.forward]'});
+    assert.deepEqual(probe,[0,0]);
   }else if(workerData.clock){
     await send({t:'eval',src:'return S.SSUM.steps'});
     const start=probe;

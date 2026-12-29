@@ -1,7 +1,7 @@
 import {missingEnergy} from './combat.js?v=171';
 import * as THREE from 'three';
 import {chapterFor} from './campaign.js?v=171';
-import {kits,heroById,skillRules} from './roster.js?v=171';
+import {kits,heroById,skillRules} from './roster.js?v=177';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -75,7 +75,7 @@ export function battleView(scene,camera,heroId,mode,map){
   el('callsign').textContent=roster.name;
   const kit=kits[heroId];
   const touchGrab=document.querySelector('[data-k=grab]'),touchDive=document.querySelector('[data-k=pound]');
-  const grabName=kit.g.toLocaleUpperCase('tr-TR');
+  const touchLabel=(button,label)=>write(button.lastElementChild,label||button.dataset.label);
   dive.children[1].textContent=kit.x;
   grab.children[1].textContent=kit.g;
   slam.children[1].textContent=kit.e;
@@ -83,7 +83,7 @@ export function battleView(scene,camera,heroId,mode,map){
   weapon.children[1].textContent=roster.weapon.name;
   dash.children[1].textContent=roster.dash;
   const touchWeapon=document.querySelector('[data-k=heat]');
-  const touchDash=document.querySelector('[data-k=dash]'),dashText=touchDash?.textContent;
+  const touchDash=document.querySelector('[data-k=dash]');
   hp.hidden=life.hidden=!active;
   function cooldown(row,t){
     row.classList.toggle('cool',t>.01);
@@ -143,7 +143,7 @@ export function battleView(scene,camera,heroId,mode,map){
     if(P.pound)write(dive.lastElementChild,'İnişte');
     if(useGrab)write(grab.lastElementChild,useGrab);
     if(touchGrab){
-      write(touchGrab,useGrab||(gCd>.01?Math.ceil(gCd)+' sn':grabName));
+      touchLabel(touchGrab,useGrab||(gCd>.01?Math.ceil(gCd)+' sn':''));
       touchGrab.classList.toggle('cool',gCd>.01);
     }
     const rapid=roster.weapon.period>0&&roster.weapon.period<.1;
@@ -161,14 +161,17 @@ export function battleView(scene,camera,heroId,mode,map){
         write(row.lastElementChild,'Bekle');
       }
     }
-    if(touchWeapon)touchWeapon.classList.toggle('cool',!!blocked||(!P.hook&&!shooting&&P.shotCd>0));
+    if(touchWeapon){
+      touchLabel(touchWeapon,P.hook?'Bağlı':P.shotCd>.15&&!shooting?P.shotCd.toFixed(1)+' sn':'');
+      touchWeapon.classList.toggle('cool',!!blocked||(!P.hook&&!shooting&&P.shotCd>.15));
+    }
     if(touchDash){
-      write(touchDash,status||(P.moveCd?P.moveCd.toFixed(1)+' sn':dashText));
+      touchLabel(touchDash,P.returnT?'Dön '+Math.ceil(P.returnT):status||(P.moveCd?P.moveCd.toFixed(1)+' sn':''));
       touchDash.classList.toggle('cool',!!blocked||!!P.moveCd&&!status);
     }
     if(touchPower) {
-      write(touchPower,P.powerCd>.01?Math.ceil(P.powerCd)+' sn':roster.power.toLocaleUpperCase('tr-TR'));
-      write(touchSlam,collapse?'YERE ÇARP':P.slamCd>.01?Math.ceil(P.slamCd)+' sn':kit.e.toLocaleUpperCase('tr-TR'));
+      touchLabel(touchPower,P.powerCd>.01?Math.ceil(P.powerCd)+' sn':'');
+      touchLabel(touchSlam,collapse?'Çarp':P.slamCd>.01?Math.ceil(P.slamCd)+' sn':'');
       touchPower.classList.toggle('cool',!!blocked||P.powerCd>.01);
       touchSlam.classList.toggle('cool',!!blocked||!collapse&&P.slamCd>.01);
       touchDive.classList.toggle('cool',!!blocked);
@@ -202,7 +205,7 @@ export function battleView(scene,camera,heroId,mode,map){
     const unavailable=!!(P.held||P.grip||P.dash||P.pound||P.knock||P.stun||st.energy.lock||st.energy.v<8);
     if(!P.parryCd && unavailable) write(parry.lastElementChild,st.energy.v<8?'Enerji az':'Bekle');
     if(touchParry){
-      write(touchParry,P.parryCd?P.parryCd.toFixed(1)+' sn':'KONTRA');
+      touchLabel(touchParry,P.parryCd?P.parryCd.toFixed(1)+' sn':'');
       touchParry.classList.toggle('cool',P.parryCd>0||unavailable);
     }
     let alert=false;

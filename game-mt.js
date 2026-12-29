@@ -29,10 +29,10 @@ document.body.classList.toggle('training',TRAINING);
 const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=171';
 import { encounters } from './encounter-view.js?v=171';
-import {mappedKey,practiceHints} from './preferences.js?v=171';
+import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=177';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=178';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -127,7 +127,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:177, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:178, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -3292,7 +3292,7 @@ let vHeat = false;
 const playing = () => locked || altPlay;
 function setPlaying(on, keepMenuHidden) {
   altPlay = on;
-  if (!on) { vkeys.clear(); vHeat = false; }
+  if (!on) { vkeys.clear(); vHeat = false; touchPad?.reset(); }
   if (keepMenuHidden) return;
   overlay.style.display = on ? 'none' : 'flex';
   document.body.classList.toggle('menu', !on);
@@ -3304,8 +3304,9 @@ function setPlaying(on, keepMenuHidden) {
 function duelControls(){return DUEL&&!(TRAINING&&settings.onlineRules);}
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
-  worker.postMessage({ t: 'in', cam: camMode, syncStart:!!opening?.active, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
-    heat: heatMouse || vHeat || keys.has('KeyF') || !!window.__forceHeat, xray: keys.has('KeyQ') || vkeys.has('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
+  if(touchPad)for(const code of touchPad.keys)k.push(code);
+  worker.postMessage({ t: 'in', moveX:touchPad?.x||0, moveY:touchPad?.y||0, cam: camMode, syncStart:!!opening?.active, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
+    heat: heatMouse || vHeat || k.includes('KeyF') || !!window.__forceHeat, xray: k.includes('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
 }
 // --- oyun kolu: sol çubuk uçuş, sağ çubuk bakış ---
 const padPrev = [];
@@ -3361,83 +3362,23 @@ function pollPad(dt) {
   if (edge(13)) actions.push('grab');
   if (edge(12)) cycleCam();
 }
-// --- dokunmatik: solda uçuş çubuğu, sağda sürükleyerek bakış, düğmeler ---
-const IS_TOUCH = matchMedia('(pointer: coarse)').matches && 'ontouchstart' in window;
-function buildTouch() {
-  const spec=heroById(HERO_ID);
-  const label=text=>text.toLocaleUpperCase('tr-TR');
-  const root = document.createElement('div'); root.id = 'touch';
-  root.innerHTML = '<div id="tStick"><i></i></div><div id="tBtns">' +
-    [['punch', 'YUMRUK'], ['heat', label(spec.weapon.name)], ['slam',label(kits[HERO_ID].e)], ['dash',label(spec.dash)], ['pound',label(kits[HERO_ID].x)], ['up', spec.jump?(HERO_ID==='pulse'?'JET':'ZIPLA'):'▲'], ['down', '▼'], ['fast', 'HIZLI'], ['power',label(spec.power)],
-      ['grab',label(kits[HERO_ID].g)],...(TRAINING?[]:[['xray','RÖNTGEN']]),
-      ...(DUEL&&!TRAINING?[['parry','KONTRA']]:[]),
-      ...(DUEL?[['kick','TEKME'],['lock','KİLİT']]:[]),
-      ...(BLOCK||TRAINING?[['cam','KAMERA']]:[]),['more','DİĞER'],['pause', 'II']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '</div>';
-  if(TRAINING)root.insertAdjacentHTML('beforeend','<div id="rangeTools"><button data-k="reset">SIFIRLA</button><button data-k="home">BAŞA DÖN</button></div>');
-  const group=root.querySelector('#tBtns');
-  for(const b of group.children){
-    if(['pound','down','fast','cam','xray','kick'].includes(b.dataset.k))b.classList.add('secondary');
+import { createTouchPad } from './touch-controls.js?v=178';
+const IS_TOUCH=useTouchPad();
+const touchPad=IS_TOUCH?createTouchPad({
+  spec:heroById(HERO_ID),kit:kits[HERO_ID],settings,duel:DUEL,training:TRAINING,
+  camera:BLOCK||TRAINING,playing,starting:()=>opening?.active,send:sendInput,
+  look(dx,dy){
+    player.yaw-=dx;
+    player.pitch=THREE.MathUtils.clamp(player.pitch-dy,-1.45,1.45);
+  },
+  action(k){
+    if(k==='pause')pauseGame();
+    else if(k==='cam')cycleCam();
+    else if(k==='home')returnToStart();
+    else if(k==='lock')fightView.toggle(st);
+    else actions.push(k);
   }
-  document.body.appendChild(root);
-  const stick = root.querySelector('#tStick'), knob = stick.firstChild;
-  let sid = null, lid = null, lx = 0, ly = 0;
-  const setStick = (dx, dy) => {
-    const m = Math.hypot(dx, dy) || 1, k = Math.min(1, m / 50); dx = (dx / m) * k; dy = (dy / m) * k;
-    knob.style.transform = `translate(${dx * 40}px, ${dy * 40}px)`;
-    const on = (c, v) => { if (v) vkeys.add(c); else vkeys.delete(c); };
-    on('KeyW', dy < -0.3); on('KeyS', dy > 0.3); on('KeyA', dx < -0.3); on('KeyD', dx > 0.3);
-  };
-  root.addEventListener('touchstart',e=>{
-    if(opening?.active && e.target.dataset.k!=='pause'){
-      e.preventDefault();e.stopImmediatePropagation();
-    }
-  },{capture:true,passive:false});
-  stick.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; e.preventDefault(); }, { passive: false });
-  root.addEventListener('touchstart', (e) => {
-    for (const t of e.changedTouches) if (t.target === root && lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; }
-    e.preventDefault();
-  }, { passive: false });
-  root.addEventListener('touchmove', (e) => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === sid) { const r = stick.getBoundingClientRect(); setStick(t.clientX - (r.left + r.width / 2), t.clientY - (r.top + r.height / 2)); }
-      else if (t.identifier === lid) { player.yaw -= (t.clientX - lx) * 0.006; player.pitch = THREE.MathUtils.clamp(player.pitch - (t.clientY - ly) * 0.006, -1.45, 1.45); lx = t.clientX; ly = t.clientY; }
-    }
-    e.preventDefault();
-  }, { passive: false });
-  const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === sid) { sid = null; setStick(0, 0); knob.style.transform = ''; ['KeyW', 'KeyS', 'KeyA', 'KeyD'].forEach((c) => vkeys.delete(c)); } if (t.identifier === lid) lid = null; } };
-  root.addEventListener('touchend', end); root.addEventListener('touchcancel', end);
-  const HOLD = { slam:'KeyE',dash:'KeyV',grab:'KeyG',heat: null, xray:'KeyQ', up: 'Space', down: 'KeyC', fast: 'ShiftLeft' };
-  for (const b of root.querySelectorAll('button')) {
-    const k = b.dataset.k;
-    let hold;
-    b.addEventListener('touchstart', (e) => {
-      e.preventDefault(); e.stopPropagation();
-      if(k==='more')b.textContent=group.classList.toggle('expanded')?'KAPAT':'DİĞER';
-      else if(k==='pause')pauseGame();
-      else if(settings.holdReset&&(k==='reset'||k==='home')){
-        b.classList.add('holding');
-        hold=setTimeout(()=>{
-          if(playing()&&b.classList.contains('holding')){
-            if(k==='home')returnToStart();
-            else {actions.push(k);sendInput();}
-          }
-          b.classList.remove('holding');
-        },600);
-      }
-      else if(k==='cam')cycleCam();
-      else if(k==='home')returnToStart();
-      else if(k==='lock') fightView.toggle(st);
-      else if (k === 'heat') vHeat = true;
-      else if(k in HOLD){vkeys.add(HOLD[k]);if(['slam','dash','grab'].includes(k))actions.push(k);}
-      else actions.push(k);
-      if(playing())sendInput();
-      b.classList.add('on');
-    }, { passive: false });
-    const up = (e) => { clearTimeout(hold);b.classList.remove('holding');e.preventDefault(); if (k === 'heat') vHeat = false; else if (k in HOLD) vkeys.delete(HOLD[k]); b.classList.remove('on'); if(playing())sendInput(); };
-    b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
-  }
-}
-if (IS_TOUCH) { buildTouch(); document.body.classList.add('touch'); }
+}):null;
 function lookDir() {
   const cp = Math.cos(player.pitch);
   return camForward.set(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp);
@@ -3935,11 +3876,9 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=171';
+import { battleView } from './battle-view.js?v=178';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const coach=TRAINING?practiceHints(heroById(HERO_ID),settings,IS_TOUCH):null;
-const jumpControl=document.querySelector('#tBtns [data-k=up]');
-const grabControl=document.querySelector('#tBtns [data-k=grab]');
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
 const hud = document.getElementById('hud');
 import {frameMeter} from './telemetry.js';
@@ -4011,7 +3950,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:177,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:178,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -4029,11 +3968,6 @@ function updateHud(dt) {
   const timing=hudDebug?metrics():null;
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   const P=st.player,spec=heroById(P.hero);
-  if(jumpControl&&['vega','titan','hukum'].includes(P.hero)){
-    const value=P.flight?'YÜKSEL':'ZIPLA ×'+(P.jumps??0);
-    if(jumpControl.textContent!==value)jumpControl.textContent=value;
-    jumpControl.classList.toggle('empty',!P.flight&&!P.jumps);
-  }
   const move=P.slowed?'Yavaşladı':P.dash||P.flight||P.ram?spec.dash:P.hero==='vega'?'Sıçrayış ×'+P.jumps:spec.move;
   const velocity=`${Math.round(sp)} m/sn · ${move}${st.player.held?' · Fırlat [G]':''}`;
   const title=TRAINING?'TEST SAHASI':BLOCK?'KÜL MEYDANI   /   '+(G.leftBots+1)+' KİŞİ\n'+G.kills+' nakavt · '+fmtTime(G.elapsed)+' · '+(G.countdown?'Çember '+G.countdown+' sn':G.phase===3?'Son düello':Math.ceil(G.radius)+' m'):
@@ -4265,7 +4199,7 @@ function frame(now) {
     battle.step(st,dt,nowS(),motionGuard);
     drawTraining?.(st,fightView.lock);
     coach?.(st,fightView.lock);
-    if(grabControl)grabControl.hidden=!settings.touchFull&&!st.player.canGrab;
+    touchPad?.update(st.player,fightView?.lock,st.energy);
     updateLaserView();
     lightFighters(sun,SUN_DIR,hemi,climate);
     contacts.begin();
