@@ -34,7 +34,8 @@ if (isMainThread) {
   scenario('Kül Meydanı · betonda biriken darbe ve hücum sınırı','mahalle',{frame:true});
   scenario('Kül Meydanı · düşen döşeme ve boşluğun altında kalma','mahalle',{falling:true});
   scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vega'});
-  scenario('Meydan ilk çizime kadar bekler','mahalle',{draw:true});
+  for(const mode of ['mahalle','arena','antrenman','gorev','hikaye','serbest','yaris'])
+    scenario('Geri sayım · '+mode+' sahne hazır olana kadar bekler',mode,{draw:true});
   scenario('Eşit düelloda zorluk can ve hasar çarpanı eklemez','arena',{rival:'vega',fair:true,hero:'solar'});
   const matchHeroes=process.env.YIKIM_TUM_KAHRAMANLAR==='1'?playableHeroes.map(h=>h.id):['hukum'];
   for(const id of matchHeroes)
@@ -135,7 +136,41 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.oldLink){
+  if(workerData.draw){
+    const start=state.player.pos;
+    const bots=state.bots.map(b=>b.pos);
+    for(let i=0;i<75;i++)await step({keys:['KeyW','Space'],heat:true},['punch','power','dash']);
+    assert.equal(state.staged,true);
+    assert.equal(state.game.elapsed,0);
+    assert.equal(state.player.hp,state.player.maxHp);
+    assert.deepEqual(state.player.pos,start);
+    assert.deepEqual(state.bots.map(b=>b.pos),bots);
+    await send({t:'eval',src:'return [S.inp.keys.size,S.inp.heat,S.inp.waitForDraw,S.player.powerCd]'});
+    assert.deepEqual(probe,[0,false,true,0]);
+    await step({locked:false});
+    await step();
+    assert.equal(state.game.elapsed,0);
+    await send({t:'set',drawn:true});
+    for(let i=0;i<60;i++)await step();
+    assert.equal(state.staged,false);
+    if(mode!=='serbest')assert.ok(state.game.elapsed>.9);
+    if(mode==='mahalle'){
+      assert.equal(state.player.hp,state.player.maxHp);
+      const elapsed=state.game.elapsed;
+      // Çizim iş parçacığı takılırsa simülasyon arkada devam etmesin.
+      for(let i=0;i<60 && scheduled;i++){
+        time+=1000/60;
+        const tick=scheduled;
+        scheduled=null;tick();
+      }
+      assert.equal(scheduled,null);
+      const parked=state.game.elapsed;
+      assert.ok(parked>elapsed && parked-elapsed<.28);
+      time+=5000;
+      await step();
+      assert.ok(state.game.elapsed>parked && state.game.elapsed-parked<.05);
+    }
+  }else if(workerData.oldLink){
     assert.equal(state.player.hero,'solar');
     assert.equal(state.game.waves,3);
     assert.ok(state.bots.every(b=>b.hero!=='vortex'));
@@ -430,12 +465,6 @@ if (isMainThread) {
       for(let i=0;i<90&&state.game.state==='play';i++)await step({yaw:0,keys:['KeyW']});
       assert.ok(state.player.pos[2]<z-8,JSON.stringify([x,z,state.player.pos]));
     }
-  }else if(workerData.draw){
-    assert.equal(state.game.elapsed,0);
-    await send({t:'set',drawn:true});
-    for(let i=0;i<60;i++)await step();
-    assert.ok(state.game.elapsed>.9);
-    assert.equal(state.player.hp,state.player.maxHp);
   }else if(workerData.online){
     await send({t:'set',practice:{profile:'armor',online:true}});
     await step({focus:1,yaw:0,pitch:0},['kick']);

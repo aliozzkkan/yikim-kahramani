@@ -1736,6 +1736,7 @@ function processActivation() {
       }
     }
   }
+  return budget<=0;
 }
 function deactivate(B) {
   actList.delete(B);
@@ -1803,6 +1804,7 @@ function streamBuildings() {
     if (!constructStep(curBuild, until)) break;
     curBuild = null;
   } while (performance.now() < until);
+  return cand.length>0;
 }
 
 // =====================================================================
@@ -2675,13 +2677,15 @@ function propStaticCollider(p, on) {
 let propIdx = 0;
 function streamProps() {
   let changes = 0;                       // karede en fazla ~30 kutu ekle/sil (fizik adımı takılmasın)
-  for (let n = 0; n < 500 && props.length && changes < 30; n++) {
+  let n=0;
+  for (; n < Math.min(500,props.length) && changes < 30; n++) {
     const p = props[(propIdx = (propIdx + 1) % props.length)];
     if (p.state !== 'static') continue;
     const d = Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z);
     if (d < 110) { if (!p.col) { propStaticCollider(p, true); changes++; } }
     else if (d > 150 && p.col) { propStaticCollider(p, false); changes++; }
   }
+  return n;
 }
 function propToDynamic(p, vel, ang) {
   if (p.state !== 'static') return;
@@ -7149,7 +7153,7 @@ function postState() {
   for (const { pool } of Object.values(KINDS)) hw.push(pool.mesh.id, pool.high + 1);
   for (const c of cells.values()) for (const t in c.sm) hw.push(c.sm[t].mesh.id, c.sm[t].alloc.high);
   postMessage({
-    t: 'state', tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), layouts: takeLayouts(), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
+    t: 'state', staged:!!inp.waitForDraw && !preparing, tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), layouts: takeLayouts(), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
     zones:zonesActive.map(z=>[z.type,...z.p.toArray(),z.t,z.radius,...(z.dir?.toArray()||[])]),
     shots:shots.filter(s=>!(s.delay>0)).map(s=>[s.id,s.spec.id,...s.p.toArray(),...s.v.toArray(),...s.origin.toArray(),s.by===null,s.w.radius,!!s.missile]),
     fields:fields.map(g=>[g.spec.id,...g.p.toArray(),g.t,g.index]),
@@ -7179,6 +7183,19 @@ const STEP = 1 / 60;
 let acc = 0, last = performance.now(), supportIdx = 0;
 let hidden = false, sleeping = false, timer = null, previewTicks = 0;
 let frameRequested = true, lastSent = 0, inGame = false;
+let preparing=false,prepTicks=0,scannedProps=0;
+let followFrames=false,inputAt=0;
+// Bina, eşya ve çarpışma kutularını dilimler halinde kur. Oyuncuyu,
+// rakipleri, görev saatini ve dinamik cisimleri bu sırada ilerletme.
+function prepareSpawn(){
+  const building=streamBuildings();
+  scannedProps+=streamProps();
+  const activating=processActivation();
+  flushRetire();flushRemovals();flushStatic();
+  // Büyük şehirde uzak yapılar oyun sırasında da yüklenebilir.
+  preparing=++prepTicks<64 && (building||activating||scannedProps<props.length);
+  if(preparing)timer=setTimeout(tick,16);
+}
 function wakeSimulation() {
   if (!sleeping) return;
   clearTimeout(timer);
@@ -7195,12 +7212,22 @@ function tick() {
     // Duraklatmada zaman, düşmanlar ve fizik ilerlemez. Yeni girdi anında uyandırır.
     sleeping = true;
     if (laserWas) updateHeat(0, false);
-    if (!hidden && !inGame && previewTicks++ < 36) {
+    if(!hidden && inp.locked && preparing){
+      prepareSpawn();
+      if(preparing && prepTicks>1 && prepTicks%4!==0)return;
+    }else if (!hidden && !inGame && previewTicks++ < 36) {
       streamBuildings(); streamProps(); processActivation(); flushRetire(); flushRemovals();
       world.step();
       updateCamera(); flushStatic();
       timer = setTimeout(tick, 110);
     }
+    postState();
+    return;
+  }
+  // Uzun çizim takılmalarında görünmeyen bir maç ilerlemesin.
+  // Çevrimiçi odaların saati ve normal kare hızları bundan etkilenmez.
+  if(followFrames && now-inputAt>250){
+    sleeping=true;
     postState();
     return;
   }
@@ -7293,8 +7320,15 @@ self.onmessage = async (e) => {
   const m = e.data;
   if (m.t === 'in') {
     frameRequested = true;
-    if (m.locked !== inp.locked || m.act.length) wakeSimulation();
+    inputAt=performance.now();
+    if (m.locked !== inp.locked || m.act.length || (followFrames && sleeping && m.locked)) wakeSimulation();
+    if(!MP && !inGame && m.syncStart && m.act.includes('start')){
+      inp.waitForDraw=preparing=true;
+    }
     if (m.locked) inGame = true;
+    if(inp.waitForDraw){
+      m.keys=[];m.heat=m.xray=false;m.focus=0;
+    }
     if(m.locked && m.heat && !inp.heat)inp.trigger=true;
     if(!m.locked){inp.tap=inp.trigger=false;player.leap=player.rock=0;}
     if(m.locked && m.keys.includes('Space') && !inp.keys.has('Space'))inp.tap=true;
@@ -7310,15 +7344,13 @@ self.onmessage = async (e) => {
       if (a === 'start') {
         if (game.state === 'intro') {
           game.state = 'play';
-          // Çizim derlenirken ilk rakipler oyun saatini ilerletmesin.
-          if(BLOCK&&m.syncStart)inp.waitForDraw=true;
           if (STORY) { arena.wave=1; startChapter(); }
           else if (TRAINING) spawnTargets();
           else if (ARENA) spawnWave();
         }
         continue;
       }
-      if (!inp.locked || game.endInfo || hidden) continue;
+      if (!inp.locked || inp.waitForDraw || game.endInfo || hidden) continue;
       if(TRAINING && (a==='reset'||a==='home') && game.state==='play'){
         resetPractice(a==='home');
         continue;
@@ -7342,9 +7374,10 @@ self.onmessage = async (e) => {
     }
     curActor = 'env';
   } else if (m.t === 'set') {
-    if(m.drawn&&inp.waitForDraw){
+    if(m.drawn&&inp.waitForDraw&&!preparing){
       inp.waitForDraw=false;
-      inp.introShield=true;player.invuln=3.4;
+      followFrames=true;inputAt=performance.now();
+      if(BLOCK){inp.introShield=true;player.invuln=3.4;}
     }
     if('touch' in m)inp.touch=m.touch;
     if(TRAINING&&m.practice){

@@ -30,8 +30,9 @@ const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(location.href);
 import { chapterFor,chapters } from './campaign.js?v=171';
 import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=171';
+import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=174';
+import { setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=175';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -126,7 +127,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:175, harita: MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -136,7 +137,11 @@ worker.onerror = worker.onmessageerror = e => {
   const err=startupError('worker',e.error);
   if(simReady) loadError(err); else failed(err);
 };
-document.addEventListener('visibilitychange', () => worker.postMessage({t:'set', hidden:document.hidden}));
+let skipSample=true;
+document.addEventListener('visibilitychange', () => {
+  skipSample=true;
+  worker.postMessage({t:'set', hidden:document.hidden});
+});
 const adapter = gl.getExtension('WEBGL_debug_renderer_info');
 const software = !!adapter && /SwiftShader|llvmpipe|Software Rasterizer/i.test(gl.getParameter(adapter.UNMASKED_RENDERER_WEBGL));
 const cinema=cinemaPass(renderer,!software && !TOON && !compactScreen);
@@ -1591,6 +1596,9 @@ const Sfx = (() => {
     init,
     get ready() { return !!ctx; },
     get stats() { return {...field?.stats, synthCount, volume:masterLevel, state:ctx?.state}; },
+    startSignal(n){
+      tone({f0:n?490:870,f1:n?480:920,dur:n?.12:.32,type:'sine',gain:.14});
+    },
     circle(phase){
       noise({type:'bandpass',freq:1100,sweep:215,dur:.55,gain:.2,attack:.015});
       tone({f0:phase===1?360:650,f1:135,dur:.42,type:'triangle',gain:.16});
@@ -1974,7 +1982,7 @@ const QUALITY = [
 if(TRAINING)QUALITY.forEach(q=>{q.shR=38;q.fog=[110,280];});
 if(BLOCK)QUALITY.forEach((q,i)=>{q.shR=[72,60,44,32][i];q.buildR=105;q.fog=[54,315];});
 const VIEW_MUL = [0.75, 1, 1.3];       // Görüş mesafesi: Kısa / Orta / Uzak
-import {frameBudget} from './frame-budget.js?v=166';
+import {frameBudget} from './frame-budget.js?v=175';
 const budget=frameBudget();
 const qual={level:-1,view:-1,ema:16.67,scale:1,shEvery:1};
 addEventListener('resize', () => {
@@ -2857,25 +2865,9 @@ function updatePropViews(force) {
     if(pv.far)flushPropView(pv.far);
   }
 }
-// Tüm çizim programlarını (gölge varyantları dahil) yükleme ekranındayken derle:
-// yoksa ilk enkaz/patlama/lazer/ses duvarı anında tek seferlik donma olur.
-function warmUpShaders() {
-  const restore = [];
-  scene.traverse((o) => {
-    if (!o.visible) { restore.push([o, 'visible', false]); o.visible = true; }
-    if (o.isInstancedMesh && o.instanceMatrix.count && o.count !== 1) { restore.push([o, 'count', o.count]); o.count = 1; }
-  });
-  const fc = [];
-  scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { fc.push(o); o.frustumCulled = false; } });
-  renderer.shadowMap.needsUpdate = true;
-  // Yazılım çiziminde ısınma turunda bütün şehri gölgelendirmek çok pahalı.
-  // Programları derle, ilk görünür karede yalnız kamera alanını çiz.
-  if(software)renderer.compile(scene,camera);
-  else renderer.render(scene, camera);
-  for (const o of fc) o.frustumCulled = true;
-  for (let i = restore.length - 1; i >= 0; i--) { const [o, k, v] = restore[i]; o[k] = v; }
-}
-function onInit(m) {
+// Three.js görünmeyen modellerin malzemelerini de derler. Bütün şehri
+// ve her parçacığı tek karede çizmek yerine ilk gerçek görünümü bekle.
+async function onInit(m) {
   buildMs = m.buildMs;
   const civR = makeCivMeshes();
   for (const d of m.meshes) {
@@ -2958,7 +2950,8 @@ function onInit(m) {
 
   if(!TRAINING)cityVisuals?.refreshLight(renderer, SUN_DIR, performance.now());
   selectCityLayers(camera);
-  warmUpShaders();
+  if(BLOCK)arms=viewArms(scene,hero);
+  await renderer.compileAsync(scene,camera);
   loaded();
   simReady = true;
 }
@@ -3147,7 +3140,7 @@ let evalId = 0;
 const evalWait = new Map();
 worker.onmessage = (e) => {
   const m = e.data;
-  if (m.t === 'init') { try { onInit(m); } catch (err) { worker.terminate(); failed(startupError('scene',err)); } }
+  if (m.t === 'init') onInit(m).catch(err=>{worker.terminate();failed(startupError('scene',err));});
   else if (m.t === 'pick' || m.t === 'snap') mpOnWorker(m);
   else if (m.t === 'state') {
     if(MODE === 'cok') mpOnState(m);
@@ -3190,6 +3183,11 @@ export function resumeGame(usingPad = false) {
   Sfx.init(); Sfx.music(settings.music);
   if (!started) {
     started = true;
+    if(opening){
+      countdown.hidden=false;
+      document.body.classList.add('starting');
+      countdown.querySelector('small').textContent=BLOCK?'Kül Meydanı':document.querySelector('#loading h2').textContent;
+    }
     updateSettings.civ = settings.civilians;
     actions.push('start');
     if (MODE === 'cok') startMultiplayer();
@@ -3210,7 +3208,7 @@ function returnToStart(){
   sendInput();
 }
 function toggleMap(usingPad=false) {
-  if(!started || endShown || TRAINING)return;
+  if(!started || endShown || TRAINING || opening?.active)return;
   if(mapDialog.open){mapDialog.close();play(usingPad);return;}
   if(!playing())return;
   pauseGame(true);
@@ -3232,7 +3230,7 @@ document.addEventListener('pointerlockchange', () => {
 addEventListener('blur',()=>{keys.clear();heatMouse=false;if(playing() && !locked && !endShown) pauseGame();});
 addEventListener('keydown', (e) => {
   const code=mappedKey(e.code,settings.bind);
-  if(!code)return;
+  if(!code || (opening?.active && code!=='Escape'))return;
   if(code==='KeyM' && !e.ctrlKey && !e.metaKey && (mapDialog.open || playing())){
     e.preventDefault();
     if(!e.repeat){
@@ -3273,13 +3271,14 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => {if(keys.delete(mappedKey(e.code,settings.bind)) && playing()) sendInput();});
 addEventListener('mousemove', (e) => {
-  if (!locked && !freeMouse) return;
+  if (opening?.active || (!locked && !freeMouse)) return;
   player.yaw -= e.movementX * 0.0022 * settings.sensitivity / 100;
   player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0022 * settings.sensitivity / 100, -1.45, 1.45);
 });
 addEventListener('mousedown', (e) => {
   if ((!locked && !freeMouse) || (!locked && e.target.closest?.('#mapOpen'))) return;
   if(freeMouse && document.body.requestPointerLock) document.body.requestPointerLock()?.catch(()=>{});
+  if(opening?.active)return;
   if (e.button === 0) actions.push('punch');
   if (e.button === 2) heatMouse = true;
   sendInput();
@@ -3305,7 +3304,7 @@ function setPlaying(on, keepMenuHidden) {
 function duelControls(){return DUEL&&!(TRAINING&&settings.onlineRules);}
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
-  worker.postMessage({ t: 'in', cam: camMode, syncStart:BLOCK, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
+  worker.postMessage({ t: 'in', cam: camMode, syncStart:!!opening?.active, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
     heat: heatMouse || vHeat || keys.has('KeyF') || !!window.__forceHeat, xray: keys.has('KeyQ') || vkeys.has('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
 }
 // --- oyun kolu: sol çubuk uçuş, sağ çubuk bakış ---
@@ -3321,6 +3320,11 @@ function pollPad(dt) {
   if(mapDialog.open){
     if(start||select||edge(1))toggleMap(true);
     else navigatorMap.padMove(Number(edge(13))-Number(edge(12)),edge(0));
+    return;
+  }
+  if(playing() && opening?.active){
+    if(start)pauseGame();
+    for(let i=0;i<16;i++)padPrev[i]=B(i);
     return;
   }
   if(playing() && select){
@@ -3383,6 +3387,11 @@ function buildTouch() {
     const on = (c, v) => { if (v) vkeys.add(c); else vkeys.delete(c); };
     on('KeyW', dy < -0.3); on('KeyS', dy > 0.3); on('KeyA', dx < -0.3); on('KeyD', dx > 0.3);
   };
+  root.addEventListener('touchstart',e=>{
+    if(opening?.active && e.target.dataset.k!=='pause'){
+      e.preventDefault();e.stopImmediatePropagation();
+    }
+  },{capture:true,passive:false});
   stick.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; e.preventDefault(); }, { passive: false });
   root.addEventListener('touchstart', (e) => {
     for (const t of e.changedTouches) if (t.target === root && lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; }
@@ -3935,7 +3944,59 @@ const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
 const hud = document.getElementById('hud');
 import {frameMeter} from './telemetry.js';
 const times=frameMeter();
-let skipSample=true,firstBattleDraw=BLOCK;
+// Çevrimiçi odanın saati başka bir oyuncunun bilgisayarını bekleyemez.
+const opening=MODE==='cok'?null:matchStart();
+const countdown=document.getElementById('matchStart');
+const startLabel=countdown.querySelector('strong');
+let graphicsWait=0,calibrated=false,warmFence=null;
+// Sürücü komutları kuyruğa alabilir. Isınma sırasında önceki karenin
+// tamamlandığını beklemeden yenisini yollama. Ana iş parçacığını kilitleme.
+function waitingForGpu(){
+  if(!warmFence)return false;
+  if(gl.clientWaitSync(warmFence,0,0)===gl.TIMEOUT_EXPIRED)return true;
+  gl.deleteSync(warmFence);warmFence=null;
+  return false;
+}
+function showNumber(n){
+  countdown.dataset.step=n;
+  startLabel.textContent=n?String(n):'BAŞLA';
+  Sfx.startSignal(n);
+  if(n)return;
+  document.body.classList.remove('starting');
+  worker.postMessage({t:'set',drawn:true});
+  skipSample=true;
+  setTimeout(()=>{countdown.hidden=true;},650);
+}
+// İlk tam görüntülerle maliyeti ölç. Yavaş cihazda sayaç boyunca aynı
+// kareyi koru, rakamları tarayıcı çizsin. Fizik yalnız BAŞLA ile uyanır.
+function waitForStart(now,ms){
+  if(!st?.staged)return true;
+  if(opening.number===null){
+    if(!graphicsWait){
+      graphicsWait=now;
+      startLabel.textContent='Görüntü hazırlanıyor';
+    }
+    if(graphics.stats.pending && now-graphicsWait<4000)return true;
+    const cost=opening.sample(ms);
+    if(!cost)return false;
+    const change=!calibrated && settings.autoQuality && openingQuality(cost,qual.level,software);
+    if(change){
+      calibrated=true;
+      budget.reset(change.scale);
+      qual.scale=change.scale;
+      if(change.tier!==qual.level)applyQuality(change.tier);
+      else fitViewport();
+      return false;
+    }
+    opening.begin();
+    showNumber(3);
+  }else{
+    const previous=opening.number;
+    opening.advance(ms);
+    if(opening.number!==previous)showNumber(opening.number);
+  }
+  return software||opening.slow||!opening.active;
+}
 function metrics(){
   const m=performance.memory;
   return {...times.read(),tier:QUALITY[qual.level].name,software,buffer:[renderer.domElement.width,renderer.domElement.height],
@@ -3950,7 +4011,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:174,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:175,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -4124,7 +4185,11 @@ function frame(now) {
   }
   if(endShown && document.getElementById('endscreen').style.display==='flex')return;
   const rawMs = Math.max(0,now - last);
-  if(!skipSample&&playing()&&!document.hidden&&!firstBattleDraw)times.sample(rawMs);
+  if(opening?.active && (document.hidden || waitingForGpu())){
+    requestAnimationFrame(frame);return;
+  }
+  const startMs=skipSample?0:rawMs;
+  if(!skipSample&&playing()&&!document.hidden&&!opening?.active)times.sample(rawMs);
   skipSample=!playing()||document.hidden;
   const dt = Math.min(0.05, rawMs / 1000);
   last = now;
@@ -4136,6 +4201,10 @@ function frame(now) {
     for (const m of pending) applyState(m);
     prof.apply = Math.max(prof.apply, performance.now() - tA); prof.msgs = Math.max(prof.msgs, pending.length);
     pending.length = 0;
+    if(opening?.active && waitForStart(now,startMs)){
+      if(opening.active)pollPad(dt);
+      requestAnimationFrame(frame);return;
+    }
     if (st) {
       player.pos.fromArray(st.player.pos);
       punchAnim = hero.motion.contactPending?1-5*contactTime(hero.id,false):st.player.punchAnim;
@@ -4242,10 +4311,10 @@ function frame(now) {
     updateTrail(speed, !!(st && st.player.dash));
     Sfx.wind(st && st.player.dash ? 120 : speed);
     Sfx.listener(camera);
-    if(playing()) updateQuality(rawMs);
+    if(playing()&&!opening?.active) updateQuality(rawMs);
     updateHud(rawMs/1000);
     pollPad(dt);
-    sendInput();
+    if(!opening?.active)sendInput();
   }
   if (!playing() && !endShown) { requestAnimationFrame(frame); return; }
   if (cityVisuals && simReady && !TRAINING) {
@@ -4269,9 +4338,9 @@ function frame(now) {
   }
   const tR = performance.now();
   graphics.render(scene,camera,qual.level,Math.min(.095,rawMs*.001),rawMs,climate,SUN_DIR,hero);
-  if(firstBattleDraw&&st?.game.state==='play'){
-    firstBattleDraw=false;skipSample=true;
-    requestAnimationFrame(()=>worker.postMessage({t:'set',drawn:true}));
+  if(opening?.number===null){
+    warmFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    gl.flush();
   }
   const rMs = performance.now() - tR;
   prof.render = Math.max(prof.render, rMs);
@@ -4285,7 +4354,7 @@ requestAnimationFrame(frame);
 
 window.__game = {
   metrics,resetMetrics:times.reset,remoteHealth:id=>remotes.get(id)?.hp,
-  prof, battle, hero, rays, signature, skills, impacts, cinema, graphics, software, debris, masonryFX, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
+  get countdown(){return opening?.number;},prof, battle, hero, rays, signature, skills, impacts, cinema, graphics, software, debris, masonryFX, get climate(){return climate;}, THREE, camera, renderer, scene, worker, player, pRender, staticMeshes, allB, get builtCount() { return builtCount; }, settings, qual, applyQuality, Sfx, keys, actions,
   fxStep: (dt) => { updatePounds(dt); updateDust(dt); updateBolts(dt); fragments.step(dt,renderer.domElement.height); updateDrones(st && st.dr, dt); }, dusts, droneObjs,
   cycleCam, get camMode() { return camMode; }, get st() { return st; }, get lois() { return lois; }, render: () => renderer.render(scene, camera),
   // simülasyon iş parçacığında kod çalıştır (test için): __game.sim('return S.pieces.size')

@@ -308,3 +308,27 @@ body.leftHand #touch #tStick{right:18px;left:auto}
 #cross.speedRing::after{top:13px;left:13px;width:6px;height:6px;border-radius:50%}
 #buried{position:fixed;z-index:5;top:23%;left:50%;transform:translateX(-50%);padding:7px 16px;white-space:nowrap;pointer-events:none;color:#fff3d9;background:#411c13e8;border-bottom:2px solid #ffa854;font:800 clamp(11px,1.2vw,15px) system-ui;letter-spacing:.05em}
 .menu #buried,.finished #buried{display:none}
+
+/* Maç başlamadan önce gösterge ve nişangâhı geri sayımdan ayır. */
+body.menu #matchStart,body.starting :is(#cockpit,#cross,#score,#hud,#energy,#mapOpen,#readout,#destination){display:none!important}
+body.starting #touch :is(#tStick,#rangeTools,button:not([data-k=pause])){visibility:hidden}
+#matchStart{position:fixed;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:clamp(10px,2vh,22px);
+  pointer-events:none;text-align:center;text-shadow:0 3px 16px #020910a6;background:radial-gradient(ellipse,#07111d8f,#080e1752 42%,#050b17a8)}
+#matchStart small{font:700 clamp(16px,2.7vmin,26px) Barlow,sans-serif;letter-spacing:.19em;text-indent:.19em;
+  text-transform:uppercase;color:#fff;display:flex;align-items:center;gap:1rem}
+#matchStart small::before,#matchStart small::after{content:"";width:clamp(22px,6vmin,55px);height:2px;background:var(--acc)}
+#matchStart strong{font:900 clamp(96px,22vmin,220px)/1 Barlow,sans-serif;transform:skew(-8deg);color:white}
+#matchStart>div{display:flex;gap:5px;transform:skew(-16deg)}
+#matchStart i{width:clamp(28px,6vmin,60px);height:6px;background:#ffffff40}
+#matchStart[data-step="3"] i:first-child,#matchStart[data-step="2"] i:nth-child(-n+2),#matchStart[data-step="1"] i{background:var(--acc)}
+#matchStart:not([data-step]){background:#070e18}
+#matchStart:not([data-step]) strong{font-size:clamp(26px,6vmin,56px)}
+#matchStart:not([data-step]) i{background:var(--acc);animation:startPulse 1.2s infinite alternate}
+#matchStart:not([data-step]) i:nth-child(2){animation-delay:.2s}
+#matchStart:not([data-step]) i:last-child{animation-delay:.4s}
+#matchStart[data-step="0"]{background:none;animation:startFade .65s forwards}
+#matchStart[data-step="0"] strong{font-size:clamp(50px,12vmin,125px);color:var(--acc2);-webkit-text-stroke:1px #291707}
+#matchStart[data-step="0"] :is(div,small){display:none}
+@keyframes startPulse{from{opacity:.2}to{opacity:1}}
+@keyframes startFade{60%{opacity:1}to{opacity:0;transform:translateY(-4vh)}}
+@media(prefers-reduced-motion:reduce){#matchStart,#matchStart i{animation:none!important}}

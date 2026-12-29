@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a0e1b" />
 <link rel="stylesheet" href="menu.css?v=174">
-<link rel="stylesheet" href="hud.css?v=173">
+<link rel="stylesheet" href="hud.css?v=175">
 <link rel="stylesheet" href="city-map.css?v=166">
 <link rel="icon" href="assets/mark.svg">
 <script type="importmap">
@@ -171,6 +171,11 @@
   <small id="loadInfo" hidden></small>
   <div id="loadActions" hidden><button id="retryLoad">Tekrar dene</button><button id="backToMenu">Menüye dön</button></div>
 </div>
+<div id="matchStart" hidden>
+  <small></small>
+  <strong role="status" aria-live="assertive" aria-atomic="true">Çevre hazırlanıyor</strong>
+  <div aria-hidden="true"><i></i><i></i><i></i></div>
+</div>
 <div id="endscreen"><div class="box"><h1></h1><div class="why"></div><div class="stats"></div><button id="again">TEKRAR OYNA</button><button id="exitGame">ANA MENÜ</button></div></div>
 <dialog id="cityMap" aria-labelledby="cityTitle">
   <div class="mapContent">
@@ -238,5 +243,5 @@
   <div id="damage"></div><div id="hitmarker"></div><div id="roundMsg"></div><div id="targets"></div>
 </div>
 <div id="xray"></div><div id="cross"></div>
-<script type="module" src="menu.js?v=174"></script>
+<script type="module" src="menu.js?v=175"></script>
 </body></html>
