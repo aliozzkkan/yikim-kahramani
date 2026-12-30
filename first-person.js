@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {makeHero} from './fighters.js';
 import {buildViewMesh} from './pov-gloves.js?v=174';
 
-export function viewArms(scene,hero){
+export function viewArms(scene,hero,drawFirst=false){
   const h=makeHero(hero.id),mesh=h.mesh;
   mesh.geometry=buildViewMesh(h);
   // Bileği ayrı taşı. Öne uzanırken dirsekteki boyuna ölçek avucu,
@@ -11,7 +11,7 @@ export function viewArms(scene,hero){
   const shin=h.knees[0],boot=h.body.limbs[0].ankle;
   mesh.add(shin);
   mesh.castShadow=false;mesh.frustumCulled=false;
-  mesh.name='Birinci şahıs';mesh.renderOrder=4;
+  mesh.name='Birinci şahıs';mesh.renderOrder=drawFirst?-9:4;
   // Yakın derinlik aralığı. Parmaklar birbirini örter, duvar dibinde bile
   // silahın namlusu kesilmez. İkinci bir ekran geçişi gerekmez.
   const compile=mesh.material.onBeforeCompile;

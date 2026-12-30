@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>İstiklal • Beş meydan tasarımı</title>
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="sergi.css">
+</head>
+<body>
+<header>
+  <a href="../../?mod=mahalle&v=179"><img src="../../assets/mark.svg" alt="">YIKIM KAHRAMANI</a>
+  <span>İSTANBUL <b>/</b> BEYOĞLU</span>
+</header>
+<main>
+  <div class="headline">
+    <div><p class="label">YENİ ARENA &nbsp; / &nbsp; KONSEPT ÇALIŞMASI</p>
+    <h1>İstiklal Caddesi</h1></div>
+    <div class="step"><span id="number">01</span> / 05
+      <button id="back" aria-label="Önceki tasarım">←</button>
+      <button id="next" aria-label="Sonraki tasarım">→</button>
+    </div>
+  </div>
+  <section>
+    <a id="photo" target="_blank" rel="noopener" href="01-galatasaray.png">
+      <img id="mainImage" src="01-galatasaray.webp" alt="Galatasaray Lisesi kapısı ve tramvay">
+      <span>Tam boy</span>
+    </a>
+    <aside>
+      <div aria-live="polite">
+        <p class="label" id="light"></p>
+        <h2 id="title">Galatasaray Meydanı</h2>
+        <p id="story"></p>
+      </div>
+      <div class="map">
+        <canvas id="district" aria-label="Gerçek bina tabanları, sokaklar ve T2 tramvay hattı"></canvas>
+        <span id="planStatus">Bina planı yükleniyor…</span>
+        <button id="mode">Üstten bak</button>
+        <button id="route">Tüm hat kesiti</button>
+        <button class="key" id="ride" hidden>T2 · Tramvayı izle</button>
+      </div>
+      <a id="coord" target="_blank" rel="noopener">OpenStreetMap</a>
+    </aside>
+  </section>
+  <nav aria-label="Beş tasarım" id="thumbs"></nav>
+  <footer>
+    <div><h3>Maketin dayanağı</h3>
+    <p>Galatasaray, Tünel ve Hüseyin Ağa çevresinde T2’nin yaklaşık 1.027 metrelik kesiti, iki yan hattı ve 716 bina tabanı. Kırmızı çizgi tramvay güzergâhını gösterir. Maketi parmağınla çevirebilirsin. Tramvayı izle düğmesi seçili konumdan Hüseyin Ağa yönüne doğru bir tur başlatır. Vagon ve hızı temsilidir.</p></div>
+    <div><h3>Doğruluk ve kaynak</h3>
+    <p>Görseller yapay zekâyla üretilmiş konseptlerdir. Cepheler, yükseklikler, eğim ve tabelalar için yerinde doğrulama gerekir. Maket düz bir zemin kullanır.</p>
+    <p><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap katkıcıları</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a> · <a href="https://github.com/yakupekncii/istanbul-3d/tree/1a040f3aa71d17c1550743f5964fff3c234b6d59/public/harita">Kaynak</a> · <a href="plan.json" download>Kesit verisi</a></p></div>
+  </footer>
+</main>
+<script type="module" src="sergi.js"></script>
+</body>
+</html>

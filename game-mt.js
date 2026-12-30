@@ -1,3 +1,4 @@
+import {frontIndices,facingBox,districtCut} from './mobile-district.js?v=179';
 import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=176';
 import {createFacadeLod} from './facade-lod.js?v=172';
 import {sections,detailStep,aerialNear} from './city-lod.js?v=172';
@@ -32,7 +33,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=178';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=179';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -114,7 +115,9 @@ function paintSurface(mat, kind) {
 // =====================================================================
 // Renderer / sahne / gökyüzü
 // =====================================================================
-const compactScreen = matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4;
+const mobileScreen=matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints>0&&matchMedia('(hover: none)').matches);
+const compactScreen = mobileScreen || navigator.hardwareConcurrency <= 4;
+const mobileDistrict=BLOCK&&mobileScreen;
 let renderer;
 try {
   const transfer=!!navigator.gpu&&window.isSecureContext&&
@@ -255,7 +258,7 @@ function canvasTex(size, draw, repeat = 1) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat, repeat);
-  t.anisotropy = 8;
+  t.anisotropy = mobileDistrict&&initialTier>=2?4:8;
   return t;
 }
 function noise(x, n, amp) {
@@ -351,7 +354,7 @@ GEO.roof = ROOF_GEO;
 //    gölgelendiricide türevlerden birebir aynı hesaplanabildiği için köşeler paylaşılır; köşe işleme yükü üçte bire iner.
 //  * Doku koordinatı kutunun yerel konumundan üretilir (her yüz dokunun tamamını gösterir: eski görünümle aynı).
 // ---------------------------------------------------------------------
-function box8(w, h, d) {
+function box8(w, h, d, full=false) {
   const g = new THREE.BufferGeometry(), P = [], N = [];
   for (let i = 0; i < 8; i++) {
     const v = new THREE.Vector3(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5);
@@ -361,7 +364,7 @@ function box8(w, h, d) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(16), 2));
-  g.setIndex([1, 3, 7, 1, 7, 5, 0, 4, 6, 0, 6, 2, 2, 6, 7, 2, 7, 3, 0, 1, 5, 0, 5, 4, 4, 5, 7, 4, 7, 6, 0, 2, 3, 0, 3, 1]);
+  g.setIndex(mobileDistrict&&!full?frontIndices:[1, 3, 7, 1, 7, 5, 0, 4, 6, 0, 6, 2, 2, 6, 7, 2, 7, 3, 0, 1, 5, 0, 5, 4, 4, 5, 7, 4, 7, 6, 0, 2, 3, 0, 3, 1]);
   g.computeBoundingSphere(); g.computeBoundingBox();
   return g;
 }
@@ -456,7 +459,9 @@ function disposeChunkGeo(g) {   // ortak tamponlara dokunmadan yalnızca havuza 
 }
 const SBOX = { col: box8(COLW, CLEAR, COLW), beam: box8(PW, BEAMH, BEAMW), slab: box8(S - BEAMW, SLABT, S - BEAMW), unit: box8(1, 1, 1) };
 const STATIC_GEO = { col: SBOX.col, beam: SBOX.beam, slab: SBOX.slab, colI: SBOX.col, beamI: SBOX.beam, slabI: SBOX.slab,
-  brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
+  brick: SBOX.unit, stucco: SBOX.unit, metal: SBOX.unit, glass: mobileDistrict?box8(1,1,1,true):SBOX.unit, deco: SBOX.unit, roof: ROOF_GEO };
+const boxTypes=new Set(['brick','stucco','col','beam','slab','metal','deco','colI','beamI','slabI']);
+const boxDepth=mobileDistrict?facingBox(chunkPatch(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})),true):null;
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
 import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=176';
@@ -472,6 +477,7 @@ const cityLod=createFacadeLod();
 const isAccent=type=>type==='deco'||type==='marquee';
 for(const k in STATIC_MAT)cityLod.patch(chunkPatch(STATIC_MAT[k]),isAccent(k)?'accent':'panel');
 STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = urban ? cityLod.patch(chunkPatch(flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW])),'panel') : STATIC_MAT.slab;
+if(mobileDistrict)for(const mat of new Set([...boxTypes].map(key=>STATIC_MAT[key])))facingBox(mat);
 
 // Gerçek harita (OpenStreetMap) + arazi (simülasyonla aynı formül: terrain.js)
 async function loadCity() {
@@ -917,7 +923,7 @@ function stripTex(w, h, draw, rep = true) {
   draw(c.getContext('2d'), w, h);
   noise(c.getContext('2d'), Math.max(w, h), 10);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16;
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = mobileDistrict&&initialTier>=2?4:16;
   return t;
 }
 const ROAD_TEX = {
@@ -1227,7 +1233,9 @@ function buildGround() {
   // Manhattan'ın eski kıyı maskesi, yeni rıhtımın altında delik açmasın.
   cityVisuals?.shade(base.material);
   // Özellikle eğik bakışta derinlik eşitliğini yakın katman kazanır.
-  base.renderOrder=-6;
+  // Meydanda opak cephe ve yollar derinlik tamponunu önce doldursun.
+  // Arkalarında kalan kaldırım, zemin ve arazi piksellerini boyamaya gerek yok.
+  base.renderOrder=mobileDistrict?6:-6;
   base.receiveShadow = true;
   scene.add(base);
   buildVenues(scene,CITY.sites,software);
@@ -1246,7 +1254,7 @@ function buildGround() {
     if (!geos.length) continue;
     const mesh = new THREE.Mesh(mergeGeometries(geos), kind === 'grass' ? grassMat : lotMat);
     if (urban) urban.shade(mesh.material);
-    mesh.renderOrder=-5;
+    mesh.renderOrder=mobileDistrict?5:-5;
     mesh.position.y = 0.015; mesh.receiveShadow = true;
     scene.add(mesh);
   }
@@ -1255,7 +1263,7 @@ function buildGround() {
   const walks = [];
   const streets = outlook ? CITY.roads.filter(r => !r.name?.includes('Tunnel')) : CITY.roads;
   for (const r of streets) if (r.c === 'major' || r.c === 'minor') walks.push({ pts: r.pts, w: r.w + 6.4 });
-  const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.userData.roadClass='walk'; wm.renderOrder=-4; wm.receiveShadow = true; scene.add(wm);
+  const wm = new THREE.Mesh(ribbon(walks, 0.03, 3), groundMat(ROAD_TEX.walk, 2)); wm.userData.roadClass='walk'; wm.renderOrder=mobileDistrict?3:-4; wm.receiveShadow = true; scene.add(wm);
   // yollar (türe göre doku)
   for (const c of ['service', 'minor', 'major', 'foot']) {
     const list = streets.filter((r) => r.c === c);
@@ -1301,7 +1309,7 @@ function buildGround() {
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
   const terr = new THREE.Mesh(indexTerrain(geo), paintSurface(stdMat({ vertexColors: true, roughness: 1 }), 'terrain'));
-  terr.renderOrder=-7;
+  terr.renderOrder=mobileDistrict?7:-7;
   terr.receiveShadow = true;
   scene.add(terr);
   if(BLOCK){plaza(scene);buildHillCity();return;}
@@ -2140,7 +2148,7 @@ function buildImposters() {
   });
   shellRest=imposters.instanceMatrix.array.slice();
   allB.forEach((B, i) => { if (B.spec.lm) { buildLandmarkFar(i); if (lmFar[i]) setImposter(i, true); } });
-  imposters.renderOrder=-2;
+  imposters.renderOrder=mobileDistrict?2:-2;
   imposters.castShadow = imposters.receiveShadow = !software;
   imposters.frustumCulled = false;
   addCityLayer(scene,imposters,software?58:CITY.water?235:110);
@@ -2657,7 +2665,9 @@ function readLayouts(m){
 }
 // Aynı hücrede sağlam bir gökdelen, yıkılan komşusu yüzünden binlerce
 // parça olarak çizilmez. Aralık seçimi sadece LOD değişiminde yenilenir.
+const cut=mobileDistrict?districtCut():null;
 function updateInteriorVis(dt){
+  const viewRevision=cut?.update(camera,SUN_DIR);
   const pos=camera.position;
   const radius=BLOCK?[52,41,32,24][qual.level]:[115,72,45,26][qual.level];
   for(const c of drawCells.values()) {c.blocks.length=0;c.interior=false;}
@@ -2704,7 +2714,10 @@ function updateInteriorVis(dt){
     m.visible=!!c?.blocks.length && (!u.interior||c.interior);
     if(!m.visible)continue;
     const src=meshById[id], a=src.geometry.attributes.aChunk;
-    if(u.layout===c.revision && u.mv===src.instanceMatrix.version && u.cv===src.instanceColor.version && u.kv===a.version)continue;
+    const sameSource=u.mv===src.instanceMatrix.version && u.cv===src.instanceColor.version && u.kv===a.version;
+    if(u.layout===c.revision && sameSource && (!u.slots || u.viewRevision===viewRevision))continue;
+    u.viewRevision=viewRevision;
+    let dirtyStart=sameSource&&u.slots?m.count:0;
     u.layout=c.revision;u.mv=src.instanceMatrix.version;u.cv=src.instanceColor.version;u.kv=a.version;
     let n=0;
     for(const b of c.blocks){
@@ -2721,6 +2734,13 @@ function updateInteriorVis(dt){
           if(transforms[off]===0 && transforms[off+1]===0 && transforms[off+2]===0) continue;
           if(BLOCK&&a.array[k]===0&&skipPart(b,u,transforms,off))continue;
           if(a.array[k]===0 && ((u.interior && b.hideInner) || transforms[off+13]<b.low || transforms[off+13]>b.high))continue;
+          if(u.slots){
+            // Kopmuş parçaların matrisi shader'da değişir. Eski konuma bakarak eleme.
+            if(!a.array[k]&&cut.outside(transforms,off,u.halfSq,m.castShadow&&renderer.shadowMap.enabled))continue;
+            if(n<dirtyStart&&u.slots[n]===k&&m.geometry.attributes.aLot.array[n]===b.lot){n++;continue;}
+            dirtyStart=Math.min(dirtyStart,n);
+            u.slots[n]=k;
+          }
           for(let p=0;p<16;p++)m.instanceMatrix.array[n*16+p]=transforms[off+p];
           for(let p=0;p<3;p++)m.instanceColor.array[n*3+p]=colors[k*3+p];
           m.geometry.attributes.aChunk.array[n++]=a.array[k];
@@ -2735,8 +2755,10 @@ function updateInteriorVis(dt){
       n+=count;
     }
     m.count=n;
-    if(n)for(const attr of [m.instanceMatrix,m.instanceColor,m.geometry.attributes.aChunk,m.geometry.attributes.aLot]){
-      attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true;
+    if(n>dirtyStart)for(const attr of [m.instanceMatrix,m.instanceColor,m.geometry.attributes.aChunk,m.geometry.attributes.aLot]){
+      // Gölge veya kamera dışında kalan hücrede önceki aktarım henüz gerçekleşmemiş olabilir.
+      const from=Math.min(dirtyStart*attr.itemSize,attr.updateRanges[0]?.start??Infinity);
+      attr.clearUpdateRanges();attr.addUpdateRange(from,n*attr.itemSize-from);attr.needsUpdate=true;
     }
   }
 }
@@ -2747,11 +2769,21 @@ function addStaticMesh(d) {
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(d.c.length),3).setUsage(THREE.DynamicDrawUsage);
   mesh.geometry.setAttribute('aLot',new THREE.InstancedBufferAttribute(new Uint16Array(cap),1).setUsage(THREE.DynamicDrawUsage));
-  mesh.customDepthMaterial = CHUNK_DEPTH;
+  mesh.customDepthMaterial = mobileDistrict&&boxTypes.has(info.type)?boxDepth:CHUNK_DEPTH;
   const interior = info.type.endsWith('I');
   mesh.userData = { cell: info.cell, type:info.type, interior,accent:isAccent(info.type),trim:info.type==='deco'||info.type==='metal' };
   mesh.castShadow = info.type !== 'glass' && !interior;
+  if(cut&&info.type!=='roof'){
+    const geo=STATIC_GEO[info.type];
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    const half=geo.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    mesh.userData.halfSq=half.multiply(half);
+    mesh.userData.slots=new Uint32Array(cap);
+  }
 
+  if(mobileDistrict && !mesh.material.transparent){
+    mesh.renderOrder=interior?0:mesh.userData.trim?-2:-1;
+  }
   mesh.count = 0;                       // havuzun doluluğu kadar çizilir
   mesh.frustumCulled = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(info.bs[0], info.bs[1], info.bs[2]), info.bs[3]);
@@ -2950,7 +2982,7 @@ async function onInit(m) {
 
   if(!TRAINING)cityVisuals?.refreshLight(renderer, SUN_DIR, performance.now());
   selectCityLayers(camera);
-  if(BLOCK)arms=viewArms(scene,hero);
+  if(BLOCK)arms=viewArms(scene,hero,mobileDistrict);
   await renderer.compileAsync(scene,camera);
   loaded();
   simReady = true;
@@ -3950,7 +3982,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:178,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:179,mode:MODE,map:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -4052,7 +4084,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=174';
+import {viewArms} from './first-person.js?v=179';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
