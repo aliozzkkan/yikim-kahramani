@@ -176,5 +176,5 @@ export function heroSweep(grid,storyHeight) {
     center.set(0,H/2-draft,0).applyQuaternion(sh.q).add(sh.pos);
     cuboid(center,size.set(L/2,H/2,W/2),sh.q,sh);
   }
-  return {begin,building,pending,fighter,ship};
+  return {begin,building,pending,fighter,ship,cuboid};
 }

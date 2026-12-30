@@ -1,4 +1,4 @@
-import {bridgeApproaches} from './terrain.js?v=8';
+import {bridgeApproaches} from './terrain.js?v=180';
 import {zones,areaLabel,contains} from './flight-zone.js?v=166';
 import {paintSite} from './recreation.js?v=166';
 
@@ -22,6 +22,14 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   }else if(map==='manhattan'){
     add('Times Square',-399,-285);
     add('Bryant Park',-28,42);
+  }else if(city.istiklal){
+    add('Galatasaray Meydanı',4,33);
+    add('T2 · Galatasaray Lisesi',1.12,19);
+    add('Çiçek Pasajı',-7,-26.6);
+    add('Sahne Sokağı',-17,-12.5);
+    add('Tokatlıyan Oteli',-12,-64);
+    add('Yeni Çarşı Caddesi',22,51);
+    add('Hamalbaşı Caddesi',-20,53);
   }else if(city.neighborhood){
     add('Kül Meydanı',0,0);
     for(const b of city.buildings.slice(16,20))add(b.name,b.x0+b.nx*2,b.z0+b.nz*2);
@@ -106,6 +114,11 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
       g.fillStyle=b.touched?'#fa644b':lm?'#e99855':ny>12?'#637887':ny>5?'#465a6a':'#324553';
       g.fillRect(x0,z0,nx*4,nz*4);
     }
+    if(city.istiklal){
+      for(const track of city.rails)line(track,.85,'#ef9f73');
+      line([[-31,-26.6],[-7,-26.6]],2.6,'#cda367');
+      g.fillStyle='#284337';g.fillRect(12,12,26,33);
+    }
     if(city.bridge){
       const road=[...ramps[0].slice().reverse(),...ramps[1]];
       line(road,city.bridge.width+11,'#091c2e');line(road,city.bridge.width,'#d4dee6');
@@ -166,6 +179,12 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     if(city.neighborhood&&match){
       ctx.save();
       ctx.beginPath();ctx.rect(u(minX),v(minZ),(maxX-minX)*scale,(maxZ-minZ)*scale);ctx.clip();
+      if(city.istiklal){
+        const t=city.tramAt(match.game.elapsed);
+        ctx.save();ctx.translate(u(t.x),v(t.z));ctx.rotate(-t.yaw);
+        ctx.fillStyle='#bd291e';ctx.strokeStyle='#ffe2b0';ctx.lineWidth=1.4;
+        ctx.fillRect(-3,-7,6,14);ctx.strokeRect(-3,-7,6,14);ctx.restore();
+      }
       if(match.game.phase){
         ctx.beginPath();ctx.arc(u(0),v(0),scale*match.game.radius,0,Math.PI*2);
         ctx.lineWidth=2;ctx.strokeStyle='#58e3ee';ctx.stroke();
@@ -204,7 +223,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     goal=p;dest.hidden=!goal;toggle(padActive);
     update();
   }
-  $('cityTitle').textContent=city.neighborhood?'Kül Meydanı':titles[map];
+  $('cityTitle').textContent=city.neighborhood?(city.name??'Kül Meydanı'):titles[map];
   $('onlineMap').hidden=!online;
   const list=$('cityStops');
   places.forEach((p,i)=>{
@@ -317,7 +336,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     const angle=Math.atan2(goal.x-player.pos.x,player.pos.z-goal.z)+player.yaw;
     arrow.style.transform=`rotate(${angle}rad)`;
     if(last!==d||target.dataset.name!==goal.name){
-      target.lang=map==='istanbul'||goal.type||goal.name==='İşaret'?'tr':'en';
+      target.lang=city.neighborhood||map==='istanbul'||goal.type||goal.name==='İşaret'?'tr':'en';
       target.dataset.name=goal.name;target.textContent=goal.name+'  ·  '+distance(d);last=d;
     }
   }

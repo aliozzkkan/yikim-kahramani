@@ -1,7 +1,7 @@
 // İç mekânlar da cephelerle aynı 4 metrelik aksları kullanır. +Z dükkânın
 // vitrini, +X vitrine bakarken sağ taraf. Kareler yerel eksende döndürülür.
 import {Color,Vector3,Quaternion} from './vendor/three.module.min.js';
-import {addresses,groundOpening,artBase} from './neighborhood.js?v=176';
+import {addresses,groundOpening,artBase} from './neighborhood.js?v=180';
 
 const V=(x,y,z)=>new Vector3(x,y,z),up=V(0,1,0),across=V(1,0,0);
 const ankle=0x242426,brass=0xcf9b5e,oak=0x995f39,birch=0xe1bd89,porcelain=0xf4e3c9;
@@ -55,7 +55,7 @@ const warm=new Color().setRGB(2.52,1.48,.58);
 // geri çekilmesini ve açık avluyu izler. Koridor ve sahanlıklar açık kalır.
 export function furnish(B,b,floors,attach,fixture){
   const {id,spec}=B;
-  const [business,style,,accent]=addresses[id];
+  const [business,style,,accent]=b.address??addresses[id];
   const bakery=['KAHVE','FIRIN','PASTANE','KAFE','BÜFE','LOKANTA','ÇAY EVİ'].includes(business);
   const stage=style==='cinema';
   const axis=Math.abs(Math.sin(b.front))>.5;
@@ -79,7 +79,7 @@ export function furnish(B,b,floors,attach,fixture){
       const block=(dx,dz,w,h,d,t)=>{
         parent=fixture(base,j,room(dx,h*.5,dz),forward,V(w,h,d),color(t));
       };
-      const lane=!j&&groundOpening(id,x,z);
+      const lane=!b.plot&&!j&&groundOpening(id,x,z);
       // Zemin kodu, dükkân afişi ve ışıklar tek malzemenin örnek renklerinde.
       if(!lane)box(0,.013,0,3.998,.024,3.998,new Color().setRGB(-1,j?1:0,id));
       parent=ceiling;
@@ -88,9 +88,25 @@ export function furnish(B,b,floors,attach,fixture){
         box(0,2.88,0,1.62,.08,.42,ankle);
         box(0,2.833,0,1.53,.024,.35,glow);
       }
+      if(!j&&b.plot===672&&entryBay(b,true,x,z)){
+        // Pasajdaki çapraz tonozun kemerleri, avizeleri ve zemin bordürü.
+        for(const s of [-1,1]){
+          box(s*1.76,1.25,0,.17,2.48,.18,brass);
+          box(s*1.76,2.44,0,.34,.21,.32,porcelain);
+          box(s*1.45,.036,0,.085,.022,4,brass);
+          box(s*1.31,.036,0,.048,.022,4,ankle);
+          box(s*.68,2.736,0,.076,.055,4,brass);
+          for(let m=0;m<3;m++)box(s*(1.64-.17*m),2.55+.095*m,0,.24,.134,.23,oak);
+        }
+        box(0,2.61,0,.064,.34,.061,brass);
+        box(0,2.43,0,.83,.078,.83,brass);
+        for(const s of [-1,1])for(const d of [-1,1])
+          box(.33*s,2.32,.33*d,.117,.19,.117,glow);
+        continue;
+      }
       if(lane||i===stairI&&k<=2)continue;
       if(!j&&((axis?k:i)===Math.floor((axis?b.nz:b.nx)*.5)))continue;
-      if(!j&&((id===1&&i===2)||(id===17&&i===2)||(id===7&&(k===2||i===2))))continue;
+      if(!b.plot&&!j&&((id===1&&i===2)||(id===17&&i===2)||(id===7&&(k===2||i===2))))continue;
       parent=base;
       const sign=(dy,dz,width,height)=>box(0,dy,dz,width,height,.048,new Color().setRGB(-2,id,0));
       const shadow=(w,d,dz=0)=>box(0,.029,dz,w,.006,d,0x49382e);

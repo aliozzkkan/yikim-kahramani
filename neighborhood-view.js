@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.min.js';
-import {shops,addresses,circle,routes,garageRise} from './neighborhood.js?v=176';
+import {shops as defaultShops,addresses as defaultAddresses,circle,routes,garageRise} from './neighborhood.js?v=180';
 import {heroById} from './roster.js?v=171';
 
 // Tek atlas, tek malzeme. Tabela indisi örnek renginin kırmızı kanalında.
 // Panel ile aynı blok matrisini aldığı için tabela da döşemeyle devrilir.
-export function signMaterial(){
+export function signMaterial(shops=defaultShops,addresses=defaultAddresses,clock=false){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
-  const rows=Math.ceil(shops.length/2);
+  const rows=Math.ceil((shops.length+Number(clock))/2);
   canvas.width=1024;canvas.height=rows*96;
   shops.forEach((title,i)=>{
     c.save();c.translate(512*(i%2),0);
@@ -26,6 +26,19 @@ export function signMaterial(){
     }
     c.restore();
   });
+  if(clock){
+    // Son hücre, pasaj kemerine takılı saatin kare kadranı.
+    c.save();c.translate(512*(shops.length%2)+256,Math.floor(shops.length/2)*96+48);
+    c.scale(512/96,1);c.fillStyle='#22211c';c.fillRect(-48,-48,96,96);
+    c.fillStyle='#fceac1';c.beginPath();c.arc(0,0,41,0,Math.PI*2);c.fill();
+    c.fillStyle='#29211d';
+    for(let i=0;i<12;i++){
+      c.fillRect(-1.5,-39,3,7);c.rotate(Math.PI/6);
+    }
+    c.rotate(-1.03);c.fillRect(-2,-24,4,24);
+    c.rotate(2.08);c.fillRect(-1.5,-31,3,36);
+    c.restore();
+  }
   const tex=new T.CanvasTexture(canvas);
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   const m=new T.MeshBasicMaterial({map:tex,color:0xffffff});
@@ -78,7 +91,7 @@ export function districtView(scene){
     for(const row of rows){
       const line=document.createElement('div'),killer=row.from?heroById(row.from):null;
       line.style.setProperty('--accent',killer?'#'+killer.color.toString(16).padStart(6,'0'):'#ff9944');
-      line.textContent=(killer?.name||(row.debris?'Enkaz':'Çember'))+'   ›   '+heroById(row.to).name;
+      line.textContent=(killer?.name||(row.tram?'Tramvay':row.debris?'Enkaz':'Çember'))+'   ›   '+heroById(row.to).name;
       feed.append(line);
     }
   };

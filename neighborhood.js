@@ -93,9 +93,9 @@ export const circle={
   start:25,end:120,final:135,minimum:5,centerY,
   initial:Math.ceil(Math.hypot(half,half,districtZone.ceiling-centerY))
 };
-export function safeRadius(seconds){
+export function safeRadius(seconds,initial=circle.initial){
   const t=Math.max(0,Math.min(1,(seconds-circle.start)/(circle.end-circle.start)));
-  return circle.initial+(circle.minimum-circle.initial)*t;
+  return initial+(circle.minimum-initial)*t;
 }
 
 // Kimlikler dükkân ve cephe atlasında ortak. Son iki alan çatı biçimi ve
@@ -124,7 +124,7 @@ export const addresses=[
   ...outer.map(row=>row.slice(1,7))
 ];
 export function districtPlan(b,id){
-  const [,style,wall,accent,top,setback]=addresses[id];
+  const [,style,wall,accent,top,setback]=b.address??addresses[id];
   const foot=Array.from({length:b.ny},(_,floor)=>{
     const n=floor>=b.ny-setback?1:0;
     const back=top==='crown'&&floor===b.ny-1?1:0;

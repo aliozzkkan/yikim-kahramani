@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.min.js';
-import {addresses,shops,artBase} from './neighborhood.js?v=176';
+import {addresses as defaultAddresses,shops as defaultShops,artBase} from './neighborhood.js?v=180';
 
 // Posterlerin tümü aynı atlası, mobilya, ışıklar ve parke aynı çizimi kullanır.
 const rows=artBase/4+2;
-function wallArt(){
+function wallArt(shops=defaultShops,addresses=defaultAddresses){
   const canvas=document.createElement('canvas');
   // Artan afiş sayısına rağmen atlası 2048 piksel sınırında tut.
   const tile=Math.min(256,Math.floor(2048/rows));
@@ -85,9 +85,9 @@ function wallArt(){
   sheet.anisotropy=4;
   return sheet;
 }
-export function roomMaterial(){
+export function roomMaterial(shops,addresses){
   const mat=new T.MeshBasicMaterial();
-  const posters=wallArt();
+  const posters=wallArt(shops,addresses);
   mat.onBeforeCompile=sh=>{
     sh.uniforms.artSheet={value:posters};
     const vary='varying vec3 localP,roomN; varying vec2 boardUV;';

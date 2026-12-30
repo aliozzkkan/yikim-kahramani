@@ -1,16 +1,22 @@
 # Yıkım Kahramanı
 
-Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
+İstiklal Caddesi’nde veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=179) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=180) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
-[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=179) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=179) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=180) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=180) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+
+**v180 · İstiklal Caddesi**
+
+[İstiklal’de oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=istiklal&v=180) · [Oyun içi görüntüler, kurallar ve harita kaynakları](docs/v180.md)
+
+Mahalle kapışmasında harita kartını aç ve İstiklal Caddesi’ni seç. Galatasaray Lisesi önündeki T2 tramvayını siper olarak kullanabilir, Çiçek Pasajı’ndan geçip Sahne Sokağı’na çıkabilirsin. Zili duyduğunda raydan çekil.
 
 **v179 · Kül Meydanı mobil optimizasyonu ve İstiklal tasarımları**
 
 [Beş İstanbul tasarımını aç](https://aliozzkkan.github.io/yikim-kahramani/docs/istiklal/) · [Çizim testi ve harita kaynakları](docs/v179.md)
 
-Kül Meydanı’nda görünmeyen yüzler ve sabit iç mekân parçaları mobilde daha erken eleniyor. İstiklal Caddesi için hazırlanan ayrı galeride bir görsel seçip T2 tramvayını gerçek ray güzergâhının maketi üzerinde izleyebilirsin. İstiklal henüz tasarım aşamasında.
+Kül Meydanı’nda görünmeyen yüzler ve sabit iç mekân parçaları mobilde daha erken eleniyor. İstiklal Caddesi için hazırlanan ayrı galeride bir görsel seçip T2 tramvayını gerçek ray güzergâhının maketi üzerinde izleyebilirsin.
 
 **v178 · Mobil kontroller**
 
@@ -88,7 +94,7 @@ Kendi bilgisayarında [Yıkım Kahramanı'nı aç](https://aliozzkkan.github.io/
 
 ### Kendi bilgisayarında tek dosyayla oyna
 
-Hazır paketteki **`Yikim-Kahramani.html`** dosyasını bilgisayarına kopyala. Dosyayı güncel Chrome veya Edge ile açıp **Oyna** düğmesine bas. Kurulum, yerel sunucu veya komut satırı gerekmez. Hollywood, İstanbul, Manhattan ve Kül Meydanı haritaları, fizik motoru, karakterler, dokular ve sesler dosyanın içinde. Hikâye ve Arena dahil tek oyunculu modlar çevrimdışı çalışır.
+Hazır paketteki **`Yikim-Kahramani.html`** dosyasını bilgisayarına kopyala. Dosyayı güncel Chrome veya Edge ile açıp **Oyna** düğmesine bas. Kurulum, yerel sunucu veya komut satırı gerekmez. Hollywood, İstanbul, Manhattan, İstiklal Caddesi ve Kül Meydanı haritaları, fizik motoru, karakterler, dokular ve sesler dosyanın içinde. Hikâye ve Arena dahil tek oyunculu modlar çevrimdışı çalışır.
 
 Kaynak koddan tek dosyalık paketi üretmek için Node.js ve npm bulunan makinede proje dizininden çalıştır.
 
@@ -167,12 +173,12 @@ Her özel güç 12 enerji harcar. Kahramanların hız, can, saldırı ve bekleme
 
 ## Oyun modları
 
-Antrenman Test Sahası’nda, mahalle kapışması Kül Meydanı’nda oynanır. Diğer modlarda üç büyük şehir arasından seçim yapabilirsin. Modu adres çubuğundaki `mod` parametresiyle de seçebilirsin.
+Antrenman Test Sahası’nda, mahalle kapışması Kül Meydanı’nda veya İstiklal Caddesi’nde oynanır. Diğer modlarda üç büyük şehir arasından seçim yapabilirsin. Modu adres çubuğundaki `mod` parametresiyle de seçebilirsin.
 
 | Mod | Adres | Hedef |
 |---|---|---|
 | **Kırılma Hattı** | `?mod=hikaye` | Üç şehirdeki görevleri tamamla, muhafızları ve bölüm sonu rakiplerini yen. |
-| **Mahalle kapışması** | `?mod=mahalle` | Kül Meydanı’nda altı botla mücadele et. Tek canın var. Çember daralırken hayatta kal. |
+| **Mahalle kapışması** | `?mod=mahalle` | Kül Meydanı’nda veya İstiklal Caddesi’nde altı botla mücadele et. Tek canın var. Çember daralırken hayatta kal. |
 | **Antrenman** | `?mod=antrenman` | Sabit hedeflerde silahları, özel güçleri ve yakın dövüş hareketlerini dene. |
 | **Arena** | `?mod=arena` | Tek bir rakip seçerek düello yap veya üç dalgada sırasıyla bir, iki ve üç botu yen. |
 | **Kurtarma görevi** | `?mod=gorev` | Lois'in yardım çağrısını takip et. Bulunduğu kat çökmeden ona yavaşça yaklaş. |
@@ -207,7 +213,7 @@ Antrenman Test Sahası’nda, mahalle kapışması Kül Meydanı’nda oynanır.
 
 **Enkaz.** Düşen betonun ilk darbesiyle can kaybedebilirsin. Birikmiş molozun içinde kaldığın sürece ekrandaki uyarı saniyelik can kaybını gösterir. Yığının kenarına ilerle, sıçra veya uçabilen bir kahramanla yüksel. Rakipler de aynı hasarı alır.
 
-28.800 m² büyüklüğündeki mahallede 36 yapı bulunur. Kopan katlar komşu binaya devrilebilir. Güvenli bölge 25. saniyede daralmaya başlar. 120. saniyede yarıçapı 5 metreye iner. Merkezin çok üzerinde uçarsan can kaybedersin. 135. saniyeden itibaren herkes can kaybeder. Dronlar, siviller ve otomatik can yenileme bu modda kapalıdır. En hızlı zafer her kahraman ve zorluk için ayrı tutulur.
+Kül Meydanı 28.800 m² ve 36 yapıdan, İstiklal Caddesi 13.172 m² ve 27 yapı bölümünden oluşur. Kopan katlar komşu binaya devrilebilir. Güvenli bölge 25. saniyede daralmaya başlar. 120. saniyede yarıçapı 5 metreye iner. Merkezin çok üzerinde uçarsan can kaybedersin. 135. saniyeden itibaren herkes can kaybeder. Dronlar, siviller ve otomatik can yenileme bu modda kapalıdır. En hızlı zafer her mahalle, kahraman ve zorluk için ayrı tutulur.
 
 ### Kırılma Hattı
 

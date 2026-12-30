@@ -1,4 +1,5 @@
-import {districtArea} from './neighborhood.js?v=176';
+import {istiklalArea} from './istiklal.js?v=180';
+import {districtArea} from './neighborhood.js?v=180';
 import {DEFAULT_FOV,povFov} from './pov-camera.js?v=174';
 import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=171';
 import { resource } from './resources.js';
@@ -14,7 +15,7 @@ const maps = {
   manhattan: ['Manhattan', 'New York · Midtown', 'manhattan-midtown'],
 };
 const modes = {
-  mahalle: ['Mahalle kapışması', `Kül Meydanı · ${playableHeroes.length} savaşçı. Dükkânları ve üst katları kullan, enkazdan uzaklaş ve daralan çemberde son ayakta kalan ol.`],
+  mahalle: ['Mahalle kapışması', `İstiklal Caddesi veya Kül Meydanı · ${playableHeroes.length} savaşçı. Dükkânları ve üst katları kullan, enkazdan uzaklaş ve daralan çemberde son ayakta kalan ol.`],
   hikaye:['Kırılma Hattı','Hikâye · Üç şehri karanlıktan kurtar. Bölüm sonu rakiplerini yen, kahramanını güçlendir.'],
   antrenman: ['Antrenman', 'Test sahası · Boş alandaki beş sabit mankene vur. Hasarını ölç, yeteneklerini yenile ve süresiz çalış.'],
   arena: ['Arena', 'Bire bir düello için rakibini seç veya üç dalgada altı kahramanı yen.'],
@@ -57,6 +58,13 @@ if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather
 if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'mahalle',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:playableHero(query.get('hero') || settings.hero).id};
+const districts={
+  istiklal:['İstiklal Caddesi','Beyoğlu · Galatasaray’da tramvaydan kaç, Çiçek Pasajı ve Sahne Sokağı üzerinden rakiplerinin arkasına geç.',istiklalArea,'istiklal/arena.jpg'],
+  kul:['Kül Meydanı','Dört kavşak, çatılar, dükkânlar ve otoparklar arasında savaş.',districtArea,'kul-meydani.jpg']
+};
+sel.district=query.get('harita')==='istiklal'?'istiklal':'kul';
+const selectedMap=()=>sel.mode==='mahalle'&&sel.district==='istiklal'?'istiklal':sel.map;
+const districtImage=id=>'url("'+resource('docs/'+districts[id][3])+'")';
 sel.rival=isPlayable(query.get('rakip'))?query.get('rakip'):'';
 for(const h of playableHeroes)$('rival').add(new Option('Düello · '+h.name,h.id));
 $('rival').onchange=()=>{sel.rival=$('rival').value;refreshMenu();};
@@ -99,7 +107,7 @@ export function useTouchPad(){
   return settings.touchStick==='auto' ? matchMedia('(pointer: coarse)').matches ||
     (navigator.maxTouchPoints>0 && matchMedia('(hover: none)').matches) : settings.touchStick!=='off';
 }
-const volatile = () => [useTouchPad(),sel.hero,sel.map,sel.mode,sel.diff,sel.mode==='arena'?sel.rival:'',sel.mode==='arena'&&sel.rival&&settings.fairDuel,settings.vstyle,settings.light,settings.weather,settings.drones,settings.graphics].join('/');
+const volatile = () => [useTouchPad(),sel.hero,selectedMap(),sel.mode,sel.diff,sel.mode==='arena'?sel.rival:'',sel.mode==='arena'&&sel.rival&&settings.fairDuel,settings.vstyle,settings.light,settings.weather,settings.drones,settings.graphics].join('/');
 const art = id => `url("${resource('assets/art/' + id + '.webp')}")`;
 const city = id => `url("${resource('docs/' + maps[id][2] + '.jpg')}")`;
 const focus = {solar:'69.5% 7%',titan:'69.3% 7%',vega:'69% 10%',volta:'76% 6%',
@@ -136,6 +144,14 @@ for (const [group,list] of [['map',maps],['mode',modes]]) {
     b.innerHTML=`${group==='map'?'':icon(id)}<span><b>${name}</b><small>${description}</small></span>`;
     b.onclick=()=>pick(group,id);$(group+'Cards').append(b);
   }
+}
+for(const [id,[name,desc]] of Object.entries(districts)){
+  const b=document.createElement('button');
+  b.className='card map';b.dataset.district=id;
+  b.style.setProperty('--map',districtImage(id));
+  b.innerHTML='<span><b>'+name+'</b><small>'+desc+'</small></span>';
+  b.onclick=()=>{sel.district=id;panel.close();refreshMenu();};
+  $('mapCards').append(b);
 }
 export function refreshMenu(){
   const h=playableHero(sel.hero);
@@ -205,17 +221,20 @@ export function refreshMenu(){
   }
   const badge=progress.badges & (1<<chapters.indexOf(chapter));
   $('mapTitle').textContent=story?(badge?'★ ':'')+chapter.title:maps[sel.map][0];$('mapSelect').style.setProperty('--map',city(sel.map));
-  $('mapSelect').disabled=sel.mode==='mahalle'||sel.mode==='antrenman';
+  $('mapSelect').disabled=sel.mode==='antrenman';
   if(sel.mode==='antrenman'){
     $('mapTitle').textContent='Test sahası';
     $('mapCaption').textContent='5 SABİT MANKEN  /  SÜRESİZ';
     $('mapSelect').style.setProperty('--map','url("'+resource('docs/test-sahasi.jpg')+'")');
   }else if(sel.mode==='mahalle'){
-    $('mapTitle').textContent='Kül Meydanı';
-    $('mapCaption').textContent=districtArea.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
-    $('mapSelect').style.setProperty('--map','url("'+resource('docs/kul-meydani.jpg')+'")');
+    const [name,,area]=districts[sel.district];
+    $('mapTitle').textContent=name;
+    $('mapCaption').textContent=area.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
+    $('mapSelect').style.setProperty('--map',districtImage(sel.district));
   }
-  for (const el of document.querySelectorAll('.card')) el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map);
+  for(const el of $('mapCards').children)el.hidden=el.hasAttribute('data-district')!==(sel.mode==='mahalle');
+  for(const el of document.querySelectorAll('.card'))
+    el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map||el.dataset.district===sel.district);
   for (const el of document.querySelectorAll('[data-d]')) el.classList.toggle('on',+el.dataset.d===sel.diff);
   $('diffRow').hidden=!['gorev','arena','hikaye','mahalle'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
   $('lobbyRow').hidden=sel.mode!=='cok';
@@ -376,7 +395,7 @@ export function loadError(err){
   screen.hidden=false;screen.classList.add('error');
   screen.querySelector('h2').textContent=title;
   screen.querySelector('b').textContent=hint;
-  $('loadInfo').textContent=[maps[sel.map][0],detail].filter(Boolean).join(' · ');
+  $('loadInfo').textContent=[$('mapTitle').textContent,detail].filter(Boolean).join(' · ');
   $('loadInfo').hidden=$('loadActions').hidden=false;
   $('retryLoad').focus();
 }
@@ -396,7 +415,7 @@ export async function play(usingPad=false){
   detailPage(false);
   settings.zorluk=sel.diff;settings.hero=sel.hero;save();
   // Dosya adreslerinde bazı tarayıcılar sorgu değişikliğini engeller.
-  const match = {mod:sel.mode, harita:sel.map, hero:sel.hero};
+  const match = {mod:sel.mode, harita:selectedMap(), hero:sel.hero};
   if(sel.mode==='arena'&&sel.rival)match.rakip=sel.rival;
   if(query.has('isik')) match.isik=settings.light;
   if(query.has('hava'))match.hava=settings.weather;
@@ -412,9 +431,9 @@ export async function play(usingPad=false){
   openAudio();
   if(game){game.resumeGame(usingPad);return;}
   loading=true;applied=volatile();
-  $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?'Kül Meydanı':maps[sel.map][0];
+  $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?districts[sel.district][0]:maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=179');
+    game=await import('./game-mt.js?v=180');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}
@@ -439,7 +458,7 @@ export function restorePractice(){
     if(!isPlayable(sel.rival))sel.rival='';
     beforePractice=null;
     const url=new URL(location.href),params=localFile?new URLSearchParams(url.hash.slice(1)):url.searchParams;
-    params.set('mod',sel.mode);params.set('harita',sel.map);params.set('hero',sel.hero);
+    params.set('mod',sel.mode);params.set('harita',selectedMap());params.set('hero',sel.hero);
     if(sel.rival)params.set('rakip',sel.rival);else params.delete('rakip');
     if(localFile)url.hash=params.toString();
     history.replaceState(null,'',url);

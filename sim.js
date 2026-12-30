@@ -1,4 +1,5 @@
-import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=176';
+import {passageArch,peraFront} from './pera-facade.js?v=180';
+import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=180';
 import {aperture} from './city-lod.js?v=172';
 // =====================================================================
 // SİMÜLASYON İŞ PARÇACIĞI (Web Worker)
@@ -21,10 +22,10 @@ import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
 import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=173';
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=173';
 import RAPIER from './vendor/rapier.es.js';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=8';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=180';
 import { contactTime,price,pressureRange } from './combat.js?v=171';
 import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=177';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=173';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=180';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
 await RAPIER.init();
@@ -78,7 +79,7 @@ class DataMesh {
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
 import {facadeDetail} from './district-facade.js?v=166';
-import { neighborhood, groundOpening, districtPlan, districtZone, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=176';
+import { neighborhood, groundOpening, districtPlan, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=180';
 import {trainingMap,rangeZone,rangeStart,rangeCamera,rangeAim,stations,targetHP,trainingMeter} from './training.js?v=166';
 const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye', 'antrenman'].includes(m) ? m : 'gorev'; })();
 const BLOCK=MODE==='mahalle', TRAINING=MODE==='antrenman';
@@ -88,6 +89,8 @@ const practice=TRAINING?trainingMeter():null;
 const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = TRAINING || BLOCK || MODE === 'arena' || STORY;
 // zorluk (z=0 kolay, 1 normal, 2 zor) ve düşman dronları (dr=0 kapalı)
 const _prm = new URL(import.meta.url).searchParams;
+import {istiklal,fixedParts,tramAt} from './istiklal.js?v=180';
+const ISTIKLAL=BLOCK&&_prm.get('harita')==='istiklal';
 const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(import.meta.url);
 const chapter=chapterFor(MAP), chapterIndex=chapters.indexOf(chapter);
 const rank=heroRank(STORY?_prm.get('xp'):0);
@@ -174,8 +177,8 @@ const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASS
 // Fizik dünyası + arazi
 // =====================================================================
 // Gerçek Hollywood haritası (OpenStreetMap verisinden üretilmiş city.json)
-const zone=TRAINING?rangeZone:BLOCK?districtZone:zones[MAP];
-const CITY = TRAINING?trainingMap():BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
+const CITY = ISTIKLAL?istiklal():TRAINING?trainingMap():BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
+const zone=TRAINING?rangeZone:BLOCK?CITY.bounds:zones[MAP];
 const TERR = makeTerrain(CITY);
 const approaches = bridgeApproaches(CITY);
 const terrainH = TERR.terrainH;
@@ -184,7 +187,9 @@ const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
 world.timestep = 1 / 60;
 
 let groundHandle = -1;
-if(BLOCK){
+if(ISTIKLAL){
+  groundHandle=world.createCollider(RAPIER.ColliderDesc.cuboid(160,.25,160).setTranslation(0,-.25,0).setFriction(1)).handle;
+}else if(BLOCK){
   const {vertices,indices}=districtFloor();
   const floor=RAPIER.ColliderDesc.trimesh(vertices,indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
   groundHandle=world.createCollider(floor.setFriction(1)).handle;
@@ -625,7 +630,7 @@ function* constructGen(B) {
     for (let i = i0; i <= i1; i++) for (let k = k0; k < k1; k++) beamAt(bz, K(i, k, L), new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, L, [i, k], [i, k + 1], i > i0 && i < i1);
     for (let i = i0; i < i1; i++) for (let k = k0; k < k1; k++) {
       const pos = new THREE.Vector3(x0 + (i + 0.5) * S, L * H - SLABT / 2, z0 + (k + 0.5) * S);
-      if(BLOCK&&B.id===7&&Math.abs(pos.x+46)<=2&&Math.abs(pos.z-46)<=2)continue;
+      if(BLOCK&&!ISTIKLAL&&B.id===7&&Math.abs(pos.x+46)<=2&&Math.abs(pos.z-46)<=2)continue;
       const e = makeElem(B, 'slab', pos, IDQ, slabHalf, L - 1);
       const isRoof = L === ny || !(i >= foot[L][0] && i < foot[L][1] && k >= foot[L][2] && k < foot[L][3]);
       if (!isRoof) e.pk = 'slabI';                                  // çatı / teras olmayan döşeme dışarıdan görünmez
@@ -660,9 +665,10 @@ function* constructGen(B) {
   }
   const panel = (pos, quat, out, j, styleKey, h, links, nA, nB, pw = PW) => {
     if(BLOCK&&!j){
-      if(groundOpening(B.id,pos.x,pos.z))return;
+      if(!ISTIKLAL&&groundOpening(B.id,pos.x,pos.z))return;
       if(entryBay(CITY.buildings[B.id],quat===Y90,pos.x,pos.z)){
-        doorway(B,links[1],pos,quat,out,attach);
+        if(ISTIKLAL&&CITY.buildings[B.id].plot===672)passageArch(B,links[1],pos,quat,out,attach,CITY.buildings.length);
+        else doorway(B,links[1],pos,quat,out,attach);
         return;
       }
     }
@@ -717,6 +723,7 @@ function* constructGen(B) {
           e.decos.push({m,slot:addInst(B,m,at,q,V3(w,dy,d),color)});
         };
         facadeDetail(part,B,j,bay,principal,out,quat,gw,gh);
+        const periodFront=ISTIKLAL&&principal&&peraFront(CITY.buildings[B.id],part,j,bay,quat,gw);
         if(!j){
           // İnce doğrama, kapı kolu, lambri ve kat boyunca uzanan saçak.
           for(const s of [-1,1]){
@@ -741,7 +748,7 @@ function* constructGen(B) {
             for(const s of [-1,1])part('metal',1.06+s*.29,.25,1.46,.045,3.2,.06,dark);
             for(let n=0;n<8;n++)part('metal',1.06,n*.4-1.16,1.46,.56,.04,.06,dark);
           }
-          else {
+          else if(!periodFront){
             // Daireler deterministik, kaplamalar yıkımda kendi panelleriyle ayrılır.
             const flat=(B.id*7+bay*3+j*11)%9;
             const fabric=C([0xe5d8bc,0x7e9b97,0x935954][flat%3]);
@@ -765,7 +772,7 @@ function* constructGen(B) {
               for(let k=0;k<3;k++)part('deco',k*.71-.77,-.62,1.16,.61,k===1?.82:.65,.04,k===1?fabric:C(0xe6dcca));
             }
           }
-          if(j===ny-1&&!spec.roof){
+          if(j===ny-1&&!spec.roof&&!periodFront){
             part('deco',0,1.66,.17,4,.36,.8,dark);
             part('metal',0,1.89,.21,4,.11,1.1,rim);
             if(B.id>=16&&bay===1)part('marquee',0,2.58,.63,4.8,1.23,.24,new THREE.Color().setRGB(B.id,0,0));
@@ -2988,16 +2995,17 @@ function wakeArea(center, r) {
 const START = MAP === 'istanbul' ? { p: [-610, 42, -235], yaw: -1.62 } : MAP === 'manhattan' ? { p: [-399, 15, -285], yaw: Math.PI } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
 // İlk arena çatışmasını çatıların altına, sokağa yaklaştır.
 if (ARENA) START.p[1] = MAP === 'hollywood' ? 7.5 : MAP === 'manhattan' ? 11 : 12;
-if(BLOCK){START.p=[spawns[0][0],1.1,spawns[0][1]];START.yaw=0;}
+if(BLOCK){const [x,z]=(CITY.spawns??spawns)[0];START.p=[x,1.1,z];START.yaw=ISTIKLAL?Math.PI:0;}
 if(TRAINING){START.p=rangeStart;START.yaw=0;}
-const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: TRAINING?0:BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
+const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: TRAINING?0:ISTIKLAL?.075:BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
 // ---------------------------------------------------------------------
 // Dövüş. Oyuncu ve bot aynı hasarı, zırhı, yetenekleri ve savrulmayı kullanır.
 // Ağda darbe, hedefin kendi bilgisayarında son konum geçmişiyle sınanır.
 // ---------------------------------------------------------------------
 const bots = [];
 let peerId=null,peers = [], spawnSlot = 0, botSerial = 0;
-const arena = { wave: 0, waves: BLOCK?1:3, radius:BLOCK?circle.initial:86, feed:[], waveT: 0, kills: 0, counters: 0 };
+const openingRadius=BLOCK?Math.ceil(Math.hypot(Math.max(-zone.minX,zone.maxX),Math.max(-zone.minZ,zone.maxZ),zone.ceiling-circle.centerY)):86;
+const arena = { wave: 0, waves: BLOCK?1:3, radius:openingRadius, feed:[], waveT: 0, kills: 0, counters: 0 };
 if(BLOCK)Object.assign(arena,{phase:0,countdown:circle.start,outside:false});
 if(STORY)arena.waves=2;
 if(RIVAL)arena.waves=1;
@@ -3095,7 +3103,7 @@ function logDamage(a,by,key,amount){
   if(a===player){
     if(by==='zone')matchStats.zone+=amount;
     else if(by?.hero)matchStats.last=by.hero;
-    const source=by==='rubble'?'Enkaz':by==='zone'?'Çember':by?.spec?.name||'Dron';
+    const source=by==='rubble'?'Enkaz':by==='tram'?'Tramvay':by==='zone'?'Çember':by?.spec?.name||'Dron';
     const top=matchStats.incoming[0];
     if(top&&top.source===source&&key===top.key&&game.elapsed-top.at<.35){
       top.amount+=amount;top.at=game.elapsed;
@@ -3227,7 +3235,7 @@ function deflect(bot, damage) {
 }
 function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
   if (a.hp <= 0 || a.invuln || game.state !== 'play') return false;
-  const debris=by==='rubble',environment=debris||by==='zone';
+  const debris=by==='rubble',tram=by==='tram',environment=debris||tram||by==='zone';
   const source=environment?null:caster(by);
   if(!environment){
     if(source?.domain||typeof by==='string'&&zonesActive.some(z=>z.type==='dome'&&z.by===by&&source&&source.pos.distanceTo(z.p)<=z.radius))damage*=1.4;
@@ -3327,10 +3335,10 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
     if(a.ram)stopRam(a);
     a.rageT=a.rock=a.leap=0;
     if(BLOCK){
-      const killer=debris?null:environment?(game.elapsed-a.attackedAt<4?a.attacker:null):by||player;
+      const killer=debris||tram?null:environment?(game.elapsed-a.attackedAt<4?a.attacker:null):by||player;
       if(killer)killer.ko++;
       if(killer===player){arena.kills++;addScore(600);}
-      arena.feed.unshift({from:killer?.hero,to:a.hero,at:game.elapsed,debris});
+      arena.feed.unshift({from:killer?.hero,to:a.hero,at:game.elapsed,debris,tram});
       arena.feed.length=Math.min(arena.feed.length,3);
     }
     if (melee.held===a) releaseRival(false);
@@ -3491,7 +3499,7 @@ function crosshair(range){
     if(d<best){best=d;target=a.pos;}
   }
   const hit=world.castRay(new RAPIER.Ray(o,f),best,true,undefined,undefined,undefined,playerBody,
-    c=>c.handle===groundHandle||!!colRef.get(c.handle));
+    c=>c.handle===groundHandle||streetHandles.has(c.handle)||!!colRef.get(c.handle));
   if(hit){best=hit.timeOfImpact??hit.toi;target=null;}
   for(const B of nearbyRay(o,f,best)){
     const span=rayBox(o,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,best);
@@ -4036,7 +4044,7 @@ function spawnWave() {
   const order = ['titan','solar','esik','hukum','vega','volta','vortex','pulse'].filter(isPlayable);
   if(BLOCK){
     order.filter(id=>id!==player.hero).forEach((id,i)=>{
-      const [x,z]=spawns[i+1];
+      const [x,z]=(CITY.spawns??spawns)[i+1];
       const b=opponent(id,V3(x,3,z),[.82,1,1.12][DIFF],i);
       b.wait=1.68+i*.14;
       b.powerCd=3+i*.97;
@@ -4239,7 +4247,7 @@ function playChapter(dt) {
 function clearShot(from, f, d) {
   if (d < 1e-3) return true;
   if (world.castRay(new RAPIER.Ray(from, f), d, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC,
-    undefined, undefined, undefined, col => col.handle === groundHandle || !!colRef.get(col.handle)?.ship)) return false;
+    undefined, undefined, undefined, col => col.handle === groundHandle || streetHandles.has(col.handle) || !!colRef.get(col.handle)?.ship)) return false;
   // Rapier kutuları oyuncuya yakın katlarla sınırlı. Daha uzaktaki binalar da
   // mermileri durdurur; hasarlı bir cephede açılan delik ise görüşü geri verir.
   for (const B of nearbyRay(from, f, d)) {
@@ -4287,7 +4295,7 @@ function chooseRival(b,dt){
   return b.target=next;
 }
 function closeCircle(dt){
-  arena.radius=safeRadius(game.elapsed);
+  arena.radius=safeRadius(game.elapsed,openingRadius);
   arena.countdown=Math.max(0,Math.ceil(circle.start-game.elapsed));
   const phase=game.elapsed>=circle.final?3:arena.radius<=15?2:arena.countdown?0:1;
   if(phase && phase!==arena.phase){arena.phase=phase;Sfx.circle(phase);}
@@ -4534,6 +4542,7 @@ function updateArena(dt) {
     return;
   }
   if(BLOCK){
+    if(ISTIKLAL)moveTram();
     updateBurial(dt);
     if(game.state!=='play')return;
     closeCircle(dt);
@@ -4578,9 +4587,46 @@ const playerCollider=world.createCollider(RAPIER.ColliderDesc.capsule(playerSize
 // Dar faz hem oyuncu hem botlar için aynı. Statik elemanlar doğrudan kat
 // dizininden alınır. Rapier dünya sorguları yüklemeyi bir adım geriden izleyebilir.
 const sweep = heroSweep(S, H);
+// Sabit çevre ve hareketli vagon, kahraman taraması ile Rapier ışınlarında
+// aynı kutuyu paylaşır. Bina elemanı olmadıkları için enkaz listesine girmezler.
+const streetSolids=[],streetHandles=new Set();
+function streetBox(x,y,z,w,h,d,moving=false){
+  const pos=V3(x,y,z),half=V3(w/2,h/2,d/2),quat=new THREE.Quaternion();
+  const body=moving?world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x,y,z)):null;
+  const desc=RAPIER.ColliderDesc.cuboid(half.x,half.y,half.z);
+  if(!body)desc.setTranslation(x,y,z);
+  const col=world.createCollider(desc,body??undefined);
+  streetHandles.add(col.handle);
+  const part={pos,half,quat,body};
+  streetSolids.push(part);
+  return part;
+}
+let tram;
+if(ISTIKLAL){
+  for(const part of fixedParts)streetBox(...part);
+  const start=tramAt(0);
+  tram=streetBox(start.x,1.8,start.z,2.22,3.48,8.56,true);
+}
+function moveTram(){
+  const {x,z,yaw,dir,speed}=tramAt(game.elapsed);
+  tram.pos.set(x,1.8,z);
+  tram.quat.setFromAxisAngle(UP,yaw);
+  tram.body.setNextKinematicTranslation(tram.pos);
+  tram.body.setNextKinematicRotation(tram.quat);
+  if(speed<2)return;
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  for(const a of [player,...bots]){
+    if(a.hp<=0||a.pos.y>4.1||a.tramUntil>game.elapsed)continue;
+    const dx=a.pos.x-x,dz=a.pos.z-z,lateral=dx*c-dz*s,along=dir*(dz*c+dx*s);
+    if(Math.abs(lateral)>1.52||along<3.6||along>4.88)continue;
+    if(hurt(a,'tram',speed*2.5,V3(lateral<0?-.85:.85,.28,dir),speed*2.55,.23))
+      a.tramUntil=game.elapsed+1.5;
+  }
+}
 function sweepCity(a, delta, pendingOnly) {
   const hit = sweep.begin(a, delta);
   const { low, high } = hit;
+  if(ISTIKLAL)for(const p of streetSolids)sweep.cuboid(p.pos,p.half,p.quat,p);
   for (const B of nearbyBounds(low.x, low.z, high.x, high.z)) {
     if (low.y > B.maxY + 1) continue;
     if (!B.built && !ensureBuilt(B)) sweep.pending(B);
@@ -4961,7 +5007,7 @@ function laserCast(o, d, seen, cut) {
   world.intersectionsWithRay(laserRay, LASER_RANGE, true, (h) => {
     const toi = h.timeOfImpact ?? h.toi;
     const ref = colRef.get(h.collider.handle);
-    if (!ref) { if (h.collider.handle === groundHandle && toi < end) end = toi; } else hits.push({ ref, toi });
+    if (!ref) { if ((h.collider.handle === groundHandle||streetHandles.has(h.collider.handle)) && toi < end) end = toi; } else hits.push({ ref, toi });
     return true;
   }, undefined, undefined, undefined, playerBody);
   analyticHits(o, d, end, hits);
@@ -5154,7 +5200,7 @@ function shotStep(s,dt){
   const ray=new RAPIER.Ray(p,f);
   const surface=world.castRay(ray,len,true,undefined,undefined,undefined,playerBody,col=>{
     const ref=colRef.get(col.handle);
-    return col.handle===groundHandle||!!(ref?.ship||ref?.prop||ref?.chunk);
+    return col.handle===groundHandle||streetHandles.has(col.handle)||!!(ref?.ship||ref?.prop||ref?.chunk);
   });
   if(surface)t=surface.timeOfImpact??surface.toi;
   // Yükseklik alanı üçgenlerinin ortak kenarında ışın aradan geçebilir.

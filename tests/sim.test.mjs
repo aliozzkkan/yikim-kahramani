@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import {districtZone,circle,neighborhood} from '../neighborhood.js';
+import {istiklalZone} from '../istiklal.js';
 import { zones, contains } from '../flight-zone.js';
 import { HEROES, playableHeroes, skillRules } from '../roster.js?v=177';
 import { bridgeApproaches } from '../terrain.js';
@@ -37,6 +38,9 @@ if (isMainThread) {
   scenario('Kül Meydanı · enkaz basıncı, kaçış ve nakavt','mahalle',{rubble:true,hero:'solar'});
   scenario('Kül Meydanı · betonda biriken darbe ve hücum sınırı','mahalle',{frame:true});
   scenario('Kül Meydanı · düşen döşeme ve boşluğun altında kalma','mahalle',{falling:true});
+  scenario('İstiklal · tramvay teması, Galatasaray kapısı ve Çiçek Pasajı','mahalle',{map:'istiklal',hero:'vega'});
+  scenario('İstiklal · vagon lazeri keser ve pasaj kat kat çöker','mahalle',{map:'istiklal',hero:'solar',passage:true});
+  scenario('İstiklal · tam maç ve sınırlar','mahalle',{map:'istiklal',hero:'solar',fullMatch:true});
   scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vega'});
   for(const mode of ['mahalle','arena','antrenman','gorev','hikaye','serbest','yaris'])
     scenario('Geri sayım · '+mode+' sahne hazır olana kadar bekler',mode,{draw:true});
@@ -483,6 +487,54 @@ if (isMainThread) {
       S.step(14);return [hp-p.hp,hb-bot.hp];`});
     assert.ok(probe[0]>0&&probe[0]<=42,JSON.stringify(probe));
     assert.equal(probe[1],0);
+  }else if(workerData.passage){
+    await send({t:'eval',src:`
+      for(const b of S.bots)b.stun=1e3;
+      S.player.pos.set(-.27,1.1,5);
+      S.player.vel.setScalar(0);
+    `});
+    for(let i=0;i<4;i++)await step({cam:'pov',yaw:Math.PI,pitch:0,heat:true});
+    assert.ok(state.laser.on);
+    assert.ok(Math.abs(state.laser.end[2]-14.73)<.16,JSON.stringify(state.laser));
+    await send({t:'eval',src:`
+      const B=S.buildings.find(a=>a.spec.name==='ÇİÇEK PASAJI');
+      S.constructBuilding(B);
+      const arch=B.elems.find(e=>e.type==='beam'&&e.decos.filter(d=>d.m==='marquee').length===2);
+      const intact=()=>B.elems.filter(e=>e.state==='static').length;
+      for(const e of B.elems.filter(e=>e.type==='col'&&e.story===0))S.breakElem(e,null,0,'stress');
+      S.updateSupport(B);
+      const before=intact(),waves=S.failing.get(B)?.queue.length;
+      S.step(18);
+      const during=intact();
+      S.step(260);
+      let peak=0;
+      for(let x=-30;x<-7;x++)for(let z=-40;z<-17;z++)peak=Math.max(peak,S.rubble.sample(x,z,.05,.33));
+      return {before,waves,during,end:intact(),arch:arch.state,peak};
+    `});
+    assert.ok(probe.waves>=4&&probe.during<probe.before&&probe.during>0,JSON.stringify(probe));
+    assert.equal(probe.end,0);
+    assert.notEqual(probe.arch,'static');
+    assert.ok(probe.peak>.3,JSON.stringify(probe));
+  }else if(map==='istiklal'&&!workerData.fullMatch){
+    assert.equal(state.bots.length,playableHeroes.length-1);
+    assert.ok(Math.abs(state.player.pos[0]-2.95)<.01);
+    await send({t:'eval',src:`
+      for(const b of S.bots){b.wait=1e3;b.stun=1e3;}
+      S.player.pos.set(-.27,1.1,25);
+      S.player.invuln=0;
+      S.game.elapsed=2.8;
+    `});
+    for(let i=0;i<75;i++)await step();
+    assert.ok(state.player.hp<state.player.maxHp&&state.player.hp>=state.player.maxHp-16,state.player.hp);
+    for(const [x,z,yaw,goal] of [[6,29,-Math.PI/2,14],[-4,-26.6,Math.PI/2,-31]]){
+      await send({t:'eval',src:`
+        S.player.pos.set(${x},1.1,${z});
+        S.player.vel.setScalar(0);
+        S.player.invuln=200;
+      `});
+      for(let i=0;i<118&&state.player.pos[0]*Math.sign(goal)<Math.abs(goal);i++)await step({yaw,keys:['KeyW']});
+      assert.ok(state.player.pos[0]*Math.sign(goal)>=Math.abs(goal),JSON.stringify([x,z,state.player.pos]));
+    }
   }else if(workerData.lanes){
     for(const [x,z] of [[-16,-44],[-46,46],[-48,0]]){
       await send({t:'eval',src:`
@@ -684,6 +736,7 @@ if (isMainThread) {
     await step({cam:'pov',yaw:0,pitch:0});
     assert.equal(state.camK,1);
   }else if(workerData.fullMatch){
+    const bounds=map==='istiklal'?istiklalZone:districtZone;
     let peak=0,broken=0;
     for(let tick=0;tick<9600&&!state.game.end;tick++){
       const p=state.player,dist=b=>Math.hypot(...b.pos.map((x,i)=>x-p.pos[i]));
@@ -696,7 +749,7 @@ if (isMainThread) {
       if(tick%25===0 && dist(target)<5)act.push('punch');
       await step({focus:target.id,yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),heat:!['hukum','titan'].includes(hero)||tick%63<54},act);
       peak=Math.max(peak,state.stats.chunks);broken=Math.max(broken,state.game.destroyed);
-      for(const b of state.bots)assert.ok(b.pos.every(Number.isFinite)&&contains(districtZone,b.pos[0],b.pos[2])&&b.pos[1]<=districtZone.ceiling);
+      for(const b of state.bots)assert.ok(b.pos.every(Number.isFinite)&&contains(bounds,b.pos[0],b.pos[2])&&b.pos[1]<=bounds.ceiling);
     }
     assert.ok(state.game.end);
     assert.equal(state.game.end.place,state.game.leftBots+1);
