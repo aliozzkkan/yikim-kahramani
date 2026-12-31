@@ -1,9 +1,9 @@
 // Kontrollü düello modeli. Harita, ağ gecikmesi ve insan davranışı ölçülmez.
 // Aynı rastgele dizileri iki tarafa da sırayla ver. Yüksek isabetli taraf
 // yer değiştirir, iki rakibin aynı anda vurabildiği adımlarda sıra avantajı yok.
-import {ringStats} from '../skill-zones.js';
+import {ringStats,electricFalloff} from '../skill-zones.js';
 import {playableHeroes as HEROES,skillRules} from '../roster.js';
-import {contactTime,price} from '../combat.js';
+import {contactTime,price,energyCost,sunlightRegen} from '../combat.js';
 import {pathToFileURL} from 'node:url';
 
 function random(seed){
@@ -28,8 +28,8 @@ function action(a,b,t,d){
     else if(id==='solar'&&rng()<chance*.5)hit(30,d/135);
     a.energy-=7;
   }
-  if(t>=a.power&&a.energy>=price.power){
-    a.energy-=price.power;a.power=t+h.cooldown;
+  if(t>=a.power&&a.energy>=energyCost(h,'power')){
+    a.energy-=energyCost(h,'power');a.power=t+h.cooldown;
     a.ult=t+8;
     if(id==='titan'||id==='hukum'||id==='volta')a.buff=a.ult;
     const pulses=(n,damage,interval,delay=0)=>{
@@ -37,30 +37,36 @@ function action(a,b,t,d){
     };
     if(id==='solar')pulses(25,21,.2,2);
     if(id==='vega')pulses(8,13,.5);
-    if(id==='volta'&&d<=46)pulses(10,10,.8);
+    if(id==='volta'&&d<=h.ranges.power)pulses(10,10*electricFalloff('storm',d),.8);
     if(id==='pulse')pulses(15,9,.4,2);
     if(id==='esik'){pulses(12,5,.5);hit(64,6);}
   }
-  if(t>=a.extra&&a.energy>=price.slam){
+  if(t>=a.extra&&a.energy>=energyCost(h,'slam')){
     a.extra=t+({solar:3,titan:3.2,vega:7,volta:10,pulse:10,esik:10,hukum:5})[id];
     if(rng()<chance){
       if(id==='solar'&&d<34)hit(18,.65);
       if(id==='titan'&&d<39)hit(32,d/60);
       if(id==='vega'&&d<6)hit(48,1.3);
-      if(id==='volta'&&d<15)hit(40,2);
+      if(id==='volta'&&d<=h.ranges.slam){
+        const tick=4*electricFalloff('magnet',d);
+        for(let i=0;i<10;i++)hit(tick,i*.4);
+      }
       if(id==='pulse')hit(63,.5+d/100);
       if(id==='esik')hit(47,1,.45);
       if(id==='hukum'&&d<16)hit(43*(1-d*.48/16));
     }
-    a.energy-=price.slam;
+    a.energy-=energyCost(h,'slam');
   }
   if(t<a.fire)return;
   const melee=d<=5&&rng()<.55,kick=melee&&rng()<.35;
   const period=melee?(kick?.48:.28):h.beam?.2:w.period;
   const cost=melee?(kick?price.kick:price.punch):h.beam?w.cost*period:w.cost;
-  if(a.energy<cost){a.fire=t+2;a.energy+=21;return;}
+  // Açık saha. İki saniyelik molanın ilk yarım saniyesi yenilenme beklemesidir.
+  if(a.energy<cost){
+    a.fire=t+2;a.energy+=1.5*(14+(id==='solar'?sunlightRegen:0));return;
+  }
   a.energy-=cost;a.fire=t+period;
-  if(id==='pulse'&&!melee&&++a.rounds%24===0)a.fire=t+2;
+  if(id==='pulse'&&!melee&&++a.rounds%h.burstLimit===0)a.fire=t+2;
   if(rng()>chance)return;
   if(melee)hit(h.damage*(kick?1.26:.8),contactTime(id,kick),kick?.14:.37);
   else if(h.beam){if(t>a.ult||!a.ult)hit(h.beam*period*(1+Math.min(.36,t*.18)));}

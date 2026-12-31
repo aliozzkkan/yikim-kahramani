@@ -93,3 +93,13 @@ test('Kare sürelerinde uç değerler ve sıfırlama',()=>{
   assert.deepEqual([p50,p95,p99,long,worst],[15,30,65,3,2800]);
   meter.reset();assert.equal(meter.read().count,0);
 });
+
+test('Pulse · mobil ve masaüstü enerji uyarıları yeni eşiklerde kapanır',()=>{
+  const pulse=heroById('pulse');
+  for(const [key,threshold] of Object.entries({weapon:.42,move:10,slam:8,power:6,dive:10})){
+    assert.ok(missingEnergy(pulse,{},{v:threshold-.001},key));
+    assert.equal(missingEnergy(pulse,{},{v:threshold},key),false);
+    assert.ok(missingEnergy(pulse,{},{v:threshold,lock:true},key));
+  }
+  assert.ok(missingEnergy(heroById('solar'),{},{v:19.9},'move'));
+});

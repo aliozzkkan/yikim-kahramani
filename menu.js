@@ -3,7 +3,7 @@ import {districtArea} from './neighborhood.js?v=182';
 import {DEFAULT_FOV,povFov} from './pov-camera.js?v=174';
 import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=171';
 import { resource } from './resources.js';
-import { kits, playableHeroes, playableHero, isPlayable } from './roster.js?v=177';
+import { kits, playableHeroes, playableHero, isPlayable } from './roster.js?v=185';
 import {zones,areaLabel} from './flight-zone.js?v=166';
 import { mapFromUrl } from './terrain.js?v=8';
 
@@ -436,7 +436,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?districts[sel.district][0]:maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=184');
+    game=await import('./game-mt.js?v=185');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

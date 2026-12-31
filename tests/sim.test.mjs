@@ -8,7 +8,7 @@ import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import {districtZone,circle,neighborhood} from '../neighborhood.js';
 import {istiklalZone} from '../istiklal.js';
 import { zones, contains } from '../flight-zone.js';
-import { HEROES, playableHeroes, skillRules } from '../roster.js?v=177';
+import { HEROES, playableHeroes, skillRules } from '../roster.js?v=185';
 import { bridgeApproaches } from '../terrain.js';
 
 if (isMainThread) {
@@ -19,6 +19,10 @@ if (isMainThread) {
       worker.once('exit', code => code === 0 ? resolve() : reject(Error('Worker exit ' + code)));
     }));
   }
+  for(const hero of ['volta','pulse'])scenario('Havadan nişan · çatı, cephe, zemin ve boş gökyüzü · '+hero,'mahalle',{map:'lab',hero,aimLab:true});
+  scenario('Volta · İstanbul’da eğimli çatının mahyasına isabet','serbest',{hero:'volta',map:'istanbul',roofAim:true});
+  scenario('Volta · uçarken rakibe yıldırım ve menzil dışı hedef','antrenman',{hero:'volta',aimBot:true});
+  scenario('Pulse · jet, plazma ısısı, sabit uçuş ve yeteneklerin enerji bedeli','antrenman',{hero:'pulse',fuel:true});
   scenario('Pasif kahraman · eski oyuncu ve düello bağlantısı','arena',{oldLink:true});
   for(const h of playableHeroes.filter(h=>h.id!=='titan'))
     scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
@@ -148,7 +152,140 @@ if (isMainThread) {
     await send({t:'eval',src:'return S.drivers.length'});
     assert.equal(probe,0);
   }
-  if(workerData.draw){
+  if(workerData.roofAim){
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings.find(b=>b.hip&&b.spec.nz>=3&&b.spec.nx>=3&&b.spec.ny>=3);
+    const {pos,top}=b.hip;
+    S.player.pos.set(pos.x,top+15,pos.z+5);
+    S.player.vel.setScalar(0);
+    for(let i=0;i<45;i++)await step();
+    assert.ok(b.hipRoot);
+    const root=b.hipRoot,initial=root.hp;
+    await step({cam:'pov',yaw:0,pitch:Math.atan2(-15.75,5)},['power']);
+    const [_,x,y,z]=state.fx.find(f=>f[0]==='storm');
+    assert.ok(Math.hypot(x-pos.x,y-top,z-pos.z)<.06,JSON.stringify({x,y,z,pos,top}));
+    assert.ok(root.hp<initial||root.state!=='static');
+  }else if(workerData.aimLab){
+    for(let j=0;j<75;j++)await step();
+    await send({t:'eval',src:'return S'});
+    const S=probe,volta=hero==='volta';
+    const point=(origin,target)=>{
+      const f=target.map((x,i)=>x-origin[i]);
+      return [...origin,...f.map(x=>x/Math.hypot(...f))];
+    };
+    const close=(actual,expected,tolerance=.045)=>{
+      assert.ok(Math.hypot(...actual.map((x,i)=>x-expected[i]))<tolerance,JSON.stringify({actual,expected}));
+    };
+    S.player.pos.set(2,34,30);S.player.vel.setScalar(0);
+    const sky={cam:'pov',yaw:0,pitch:.9};
+    await step(sky,volta?['power','slam']:['power']);
+    assert.equal(state.zones.length,0);
+    assert.equal(state.player.powerCd,0);
+    assert.equal(state.player.slamCd,0);
+    assert.equal(state.energy.v,100);
+    assert.ok(state.fx.some(f=>f[0]==='noTarget'));
+    // Gerçekte çizilen kamera, uzaktan takipte simülasyon kamerasından
+    // farklı olabilir. Aynı anda atılan B ve E farklı konumlara kaymamalı.
+    const roof=[2,16,4],eye=[4,37,33],aim={cam:'third',yaw:.13,pitch:-.5,sight:point(eye,roof)};
+    const action=volta?['slam','power']:['power'];
+    await step(aim,action);
+    const storm=state.zones.find(z=>z[0]===(volta?'storm':'orbit'));
+    close(storm.slice(1,4),roof);
+    if(volta){
+      close(state.zones.find(z=>z[0]==='magnet').slice(1,4),roof);
+      close(state.fx.find(f=>f[0]==='storm').slice(1,4),roof);
+    }
+    S.player.pos.x+=6;
+    for(let i=0;i<15;i++)await step(sky);
+    for(const z of state.zones)close(z.slice(1,4),roof);
+    await step({},['labReset']);
+    for(let i=0;i<40;i++)await step();
+    // POV ışını ilk kat kolonuna, aynı doğrultudaki arka duvardan önce çarpar.
+    S.player.pos.set(2,12,27);S.player.vel.setScalar(0);
+    const wall=[2,7.3,8.275],pov={cam:'pov',yaw:0,pitch:Math.atan2(7.3-12.75,27-8.275)};
+    await step(pov,['power']);
+    close(state.zones[0].slice(1,4),wall);
+    if(volta)close(state.fx.find(f=>f[0]==='storm').slice(1,4),wall);
+    await step({},['labReset']);
+    for(let i=0;i<40;i++)await step();
+    S.player.pos.set(-14,26,25);S.player.vel.setScalar(0);
+    const ground=[-14,0,14],down={cam:'pov',yaw:0,pitch:Math.atan2(-26.75,11)};
+    await step(down,['power']);
+    close(state.zones[0].slice(1,4),ground);
+    if(volta){
+      close(state.fx.find(f=>f[0]==='storm').slice(1,4),ground);
+      await step(down,['pound']);
+      for(let i=0;i<15&&state.player.pound;i++)await step(down);
+      close(state.player.pos,[-14,1,14],.15);
+      await step({},['labReset']);
+      for(let i=0;i<50;i++)await step();
+      S.player.pos.set(2,34,30);S.player.vel.setScalar(0);
+      await step(aim,['pound']);
+      for(let i=0;i<30&&state.player.pound;i++)await step(aim);
+      assert.equal(state.player.pound,false);
+      close(state.fx.find(f=>f[0]==='storm').slice(1,4),roof,.12);
+      // Çerçeve yerindeyken kırık camı hedef kabul etme.
+      await step({},['labReset']);
+      for(let i=0;i<50;i++)await step();
+      const wall=S.buildings[0].byStory[1].find(e=>e.mount&&e.pos.x===4&&e.pos.z===8);
+      S.player.pos.set(4,wall.glass.pos.y-.75,24);S.player.vel.setScalar(0);
+      const straight={cam:'pov',yaw:0,pitch:0};
+      await step({...straight,heat:true});
+      assert.ok(!wall.glass.alive);
+      await step(straight,['slam']);
+      const magnet=state.zones.find(z=>z[0]==='magnet');
+      assert.ok(magnet[3]<7.5,JSON.stringify(magnet));
+    }
+  }else if(workerData.aimBot){
+    await send({t:'eval',src:'return S'});
+    const S=probe;
+    S.player.pos.set(-16,30,25);S.player.vel.setScalar(0);
+    const b=S.bots.find(b=>b.pos.x===-16);
+    const aim={cam:'pov',yaw:0,pitch:Math.atan2(b.pos.y-30.75,25-b.pos.z)};
+    await step(aim,['power']);
+    assert.ok(state.training.skills.B>0);
+    const bolt=state.fx.find(f=>f[0]==='storm');
+    assert.deepEqual(bolt.slice(1,4),b.pos.toArray());
+    const start=b.pos.clone();
+    b.pos.x+=3;
+    for(let j=0;j<47;j++)await step({pitch:0});
+    const second=state.fx.find(f=>f[0]==='storm');
+    assert.deepEqual(second.slice(1,4),b.pos.toArray());
+    assert.deepEqual(state.zones[0].slice(1,4),start.toArray());
+    await step({},['home']);
+    S.player.pos.set(0,360,25);S.player.vel.setScalar(0);
+    await step({cam:'pov',yaw:0,pitch:-1.55},['power','slam']);
+    assert.equal(state.zones.length,0);
+    assert.ok(!state.player.powerCd&&!state.player.slamCd);
+    assert.equal(state.energy.v,100);
+  }else if(workerData.fuel){
+    await send({t:'eval',src:'return S'});
+    const S=probe,near=(v)=>assert.ok(Math.abs(state.energy.v-v)<.02,JSON.stringify([state.energy.v,v]));
+    S.player.pos.y=20;
+    for(let j=0;j<60;j++)await step({keys:['Space']});
+    near(97);
+    for(let j=0;j<60;j++)await step({keys:['KeyA']});
+    near(96);
+    for(let j=0;j<90;j++)await step();
+    near(100);
+    let shots=0;
+    for(let j=0;j<240;j++){
+      await step({heat:true,pitch:.8});
+      if(state.player.shotCd>1){shots++;break;}
+      if(Math.abs(state.player.shotCd-.085)<1e-6)shots++;
+    }
+    assert.equal(shots,36);near(100-36*.42);
+    await step({},['home']);
+    await step({keys:['KeyE']},['slam']);near(92);
+    await step({focus:state.bots[0].id},['power']);near(86);
+    await step({},['pound']);near(76);
+    await step({},['home']);
+    S.player.pos.set(0,50,50);
+    await step({keys:['KeyV'],pitch:0,yaw:0},['dash']);
+    near(98-9/60);
+    for(let i=1;i<24;i++)await step({keys:['KeyV'],pitch:0,yaw:0});
+    near(98-9*.4);
+  }else if(workerData.draw){
     const start=state.player.pos;
     const bots=state.bots.map(b=>b.pos);
     for(let i=0;i<75;i++)await step({keys:['KeyW','Space'],heat:true},['punch','power','dash']);
@@ -275,6 +412,8 @@ if (isMainThread) {
       await frames(105,{focus});
       assert.ok(state.training.skills.E>0&&state.training.targets[focus]<=63);
       await frames(120,{focus,heat:true});
+      assert.ok(state.player.shotCd<.1);
+      await frames(96,{focus,heat:true});
       assert.ok(state.player.shotCd>1);
       await step({keys:['KeyG']},['grab']);
       assert.equal(state.player.ward,100);
@@ -294,8 +433,14 @@ if (isMainThread) {
       assert.ok(state.zones.some(z=>z[0]==='magnet'&&z[5]===15));
       await frames(243);assert.ok(!state.zones.length&&state.training.skills.E>0);
       await home();
-      await step({},['dash']);
-      assert.ok(Math.abs(state.player.pos[2]+15)<.01);
+      // Yakında rakip varsa içinden geçmek yerine önünde durur.
+      await step({focus},['dash']);
+      assert.ok(state.player.pos[2]>20&&state.player.pos[2]<21);
+      await home();
+      // Engel ve hedef olmayan doğrultuda tam 40 m.
+      await step({cam:'pov',yaw:-Math.PI/2,pitch:0},['dash']);
+      assert.ok(Math.abs(state.player.pos[0]-40)<.01);
+      await home();
       await probeSim('S.player.pos.y=72;');
       await step({},['pound']);assert.ok(state.player.vel[1]<=-449);
     }
@@ -1562,7 +1707,7 @@ if (isMainThread) {
     assert.ok(state.player.powerCd > 7);
     await step({}, ['power']);
     assert.equal(state.fx.some(f => f[0] === 'power'), false);
-    assert.ok(Math.abs(state.energy.v-(hero==='pulse'?88-4/30:88))<.001);
+    assert.ok(Math.abs(state.energy.v-(hero==='pulse'?94:88))<.001);
     if(hero==='pulse'||hero==='solar'){
       assert.equal(state.zones[0][0],hero==='pulse'?'orbit':'star');
       for(let i=0;i<110;i++)await step();

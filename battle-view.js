@@ -1,7 +1,7 @@
-import {missingEnergy} from './combat.js?v=171';
+import {missingEnergy} from './combat.js?v=185';
 import * as THREE from 'three';
 import {chapterFor} from './campaign.js?v=171';
-import {kits,heroById,skillRules} from './roster.js?v=177';
+import {kits,heroById,skillRules} from './roster.js?v=185';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);

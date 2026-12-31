@@ -10,12 +10,15 @@ export function kickPhase(remaining){
 export const salvo={step:.056,life:.39,impact:.625};
 export const arcInterval=.042;
 export const pressureRange=2.4;
+export const sunlightRegen=6;
 export const price={dive:20,power:12,slam:15,parry:8,move:7,boost:20,punch:2,kick:5};
+// Dokunmatik düğmeler ve simülasyon aynı enerji eşiklerini kullanır.
+export const energyCost=(spec,key)=>spec.energy?.[key]??price[key];
 export function missingEnergy(spec,p,energy,key){
   if((key==='move'&&(p.returnT||p.dash||p.flight||p.ram))||(key==='weapon'&&p.hook))return false;
   if(key==='move'&&spec.id==='hukum')return !p.domain&&!!(energy.lock||energy.lockout||energy.v<=0);
-  const n=key==='move'?(spec.beam||spec.id==='pulse'?price.boost:price.move):
-    key==='weapon'?(spec.beam?0:spec.weapon.cost):price[key];
+  const slot=key==='move'&&(spec.beam||spec.id==='pulse')?'boost':key;
+  const n=key==='weapon'?(spec.beam?0:spec.weapon.cost):energyCost(spec,slot);
   return energy.lock||energy.lockout||energy.v<n||energy.v<=0;
 }
 export function lockScore(dot,meters,blocked,training){

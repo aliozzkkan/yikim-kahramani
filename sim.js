@@ -9,10 +9,10 @@ import {aperture} from './city-lod.js?v=172';
 // Çizim nesneleri yerine "veri modelleri" (DataMesh) kullanılır; değişen satırlar
 // her adımda ana iş parçacığına gönderilir.
 // =====================================================================
-import {area,areas,stepArea,ringStats,sphereStats} from './skill-zones.js?v=171';
+import {area,areas,stepArea,ringStats,sphereStats} from './skill-zones.js?v=185';
 import {titan,titanForce,titanScale,jumpInput,stone} from './titan-kit.js?v=171';
 import { legs } from './locomotion.js?v=166';
-import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=182';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor, contains } from './flight-zone.js?v=182';
 import { parkTypes, parkFurniture } from './park-props.js?v=166';
 import { expandCity } from './districts.js?v=166';
 import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=166';
@@ -25,8 +25,8 @@ import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorPropert
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=184';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
-import { contactTime,price,pressureRange } from './combat.js?v=171';
-import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=177';
+import { contactTime,price,energyCost,sunlightRegen,pressureRange } from './combat.js?v=185';
+import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=185';
 import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=182';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
@@ -3611,38 +3611,98 @@ function moveKinetic(a, dt) {
 function bolt(a,b,color,slot=-1,local=false) {
   out.fx.push(['bolt',a.x,a.y,a.z,b.x,b.y,b.z,color,slot,local]);
 }
-// Odak varsa kilide, yoksa kameranın gördüğü ilk yüzeye nişan al.
-// Atış gövdeden çıktığı için omzun önündeki duvar yine mermiyi durdurur.
-function crosshair(range){
-  const o=camera.position,f=camera.getWorldDirection(V3());
+// Tek ışın yalnızca en öndeki fiziksel teması döndürür. Katları
+// fizik motorunda kapalı olan uzaktaki binaları da yapı verisinden tara.
+function roofDistance(B,ray,limit){
+  const roof=B.hip;
+  if(!roof||B.built&&B.hipRoot?.state!=='static')return Infinity;
+  const d=roof.shape.castRay(ray,roof.pos,roof.quat,limit,true);
+  return d>=0?d:Infinity;
+}
+function pendingDistance(B,o,f,limit){
+  if(B.spec.bridge)return Infinity;
+  // Geniş arama kutusu cepheden 1 m, çatıdan 1,5 m dışarı taşar.
+  // Henüz ayrıntıları yüklenmeyen yapılarda çizilen kat planını kullan.
+  let best=Infinity;
+  const {foot,x0,z0}=B.spec;
+  for(let j=0;j<foot.length;j++){
+    const [l,r,a,b]=foot[j];
+    const span=rayBox(o,f,x0+l*S,j*H,z0+a*S,x0+r*S,(j+1)*H,z0+b*S,limit);
+    if(span)best=Math.min(best,span[0]);
+  }
+  return best;
+}
+function surfaceDistance(o,f,limit){
+  const ray=new RAPIER.Ray(o,f);
+  const hit=world.castRay(ray,limit,true,undefined,undefined,undefined,playerBody,c=>{
+    const ref=colRef.get(c.handle);
+    return c.handle===groundHandle||streetHandles.has(c.handle)||!!(ref?.ship||ref?.prop||ref?.chunk);
+  });
+  let best=hit?(hit.timeOfImpact??hit.toi):Infinity;
+  // Yükseklik alanının iki üçgeni arasına denk gelen ışın.
+  if(!hit&&f.y<0&&o.y+f.y*limit<=terrainH(o.x+f.x*limit,o.z+f.z*limit)){
+    let lo=0,hi=limit;
+    for(let i=0;i<16;i++){
+      const d=(lo+hi)*.5;
+      if(o.y+f.y*d>terrainH(o.x+f.x*d,o.z+f.z*d))lo=d;
+      else hi=d;
+    }
+    best=hi;
+  }
+  for(const B of nearbyRay(o,f,Math.min(limit,best))){
+    const maxT=Math.min(limit,best);
+    const span=rayBox(o,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,maxT);
+    if(!span)continue;
+    best=Math.min(best,roofDistance(B,ray,maxT));
+    if(!B.built&&!ensureBuilt(B)){
+      best=Math.min(best,pendingDistance(B,o,f,maxT));
+      continue;
+    }
+    const hits=[];
+    traceStructure(B,o,f,maxT,span,hits,false,true);
+    for(const h of hits)best=Math.min(best,h.toi);
+  }
+  return best;
+}
+function crosshair(range,requireHit=false){
+  const o=camera.position.clone(),f=camera.getWorldDirection(V3());
+  if(inp.sight){
+    const eye=V3().fromArray(inp.sight),dir=V3().fromArray(inp.sight,3);
+    if(eye.distanceToSquared(player.pos)<36**2&&dir.lengthSq()>.99&&dir.lengthSq()<1.01){
+      o.copy(eye);f.copy(dir).normalize();
+    }
+  }
   const lock=focusTarget();
-  if(lock&&player.pos.distanceTo(lock)<=range)return lock.clone();
-  let best=range+o.distanceTo(player.pos),target=null;
+  if(lock&&player.pos.distanceTo(lock)<=range){
+    const line=lock.clone().sub(o);
+    if(surfaceDistance(o,line.clone().normalize(),line.length())===Infinity)return lock.clone();
+  }
+  const limit=range+o.distanceTo(player.pos);
+  let best=surfaceDistance(o,f,limit),target=null;
   for(const a of [...bots,...peers]){
     if(a.hp<=0||a.hidden||a.pos.clone().sub(player.pos).dot(f)<=0)continue;
-    const d=rayCapsule(o,f,setHeroCapsule(hurtVolume,a),0,best);
+    const d=rayCapsule(o,f,setHeroCapsule(hurtVolume,a),0,Math.min(best,limit));
     if(d<best){best=d;target=a.pos;}
   }
-  const hit=world.castRay(new RAPIER.Ray(o,f),best,true,undefined,undefined,undefined,playerBody,
-    c=>c.handle===groundHandle||streetHandles.has(c.handle)||!!colRef.get(c.handle));
-  if(hit){best=hit.timeOfImpact??hit.toi;target=null;}
-  for(const B of nearbyRay(o,f,best)){
-    const span=rayBox(o,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,best);
-    if(!span)continue;
-    const hits=[];
-    if(B.built)traceStructure(B,o,f,best,span,hits);
-    else hits.push({toi:span[0]});
-    for(const h of hits)if(h.toi<best){best=h.toi;target=null;}
+  const point=target?.clone()||o.clone().addScaledVector(f,Math.min(best,limit));
+  if(!Number.isFinite(best)||point.clone().sub(player.pos).dot(f)<=0||
+     point.distanceTo(player.pos)>range+.001||requireHit&&!contains(zone,point.x,point.z)){
+    // Serbest mermi menzilinin sonuna gidebilir. Sabit bir alan ise
+    // boş havaya veya menzilin yapay bitiş noktasına bırakılamaz.
+    return requireHit?null:player.pos.clone().addScaledVector(f,range);
   }
-  const point=target?.clone()||o.clone().addScaledVector(f,best);
-  if(point.clone().sub(player.pos).dot(f)<=0)return player.pos.clone().addScaledVector(f,range);
-  return point.sub(player.pos).clampLength(0,range).add(player.pos);
+  return point;
+}
+function markPoint(range){
+  const point=crosshair(range,true);
+  if(!point)out.fx.push(['noTarget',range]);
+  return point;
 }
 const zonesActive=[];
 let raining=false;
-function spawnArea(type,p,owner,by,dir){
+function spawnArea(type,p,owner,by,dir,origin){
   if(zonesActive.length>=48)return;
-  const z=area(type,p,owner,by,dir,raining&&['magnet','storm'].includes(type)?1.2:1);
+  const z=area(type,p,owner,by,dir,raining&&['magnet','storm'].includes(type)?1.2:1,origin);
   if(type==='wire')for(const a of victimsFor(by))if(bodyDistance(a,p)<=z.radius)z.inside.add(a);
   zonesActive.push(z);
   return z;
@@ -3710,15 +3770,36 @@ function pulseZone(z,i){
   if(type==='orbit'){
     const ang=i*2.39996,offset=(i%4)*3.2;
     const q=p.clone().add(V3(Math.cos(ang)*offset,0,Math.sin(ang)*offset));
+    if(offset){
+      // Çatının dışına taşan bombardıman boşlukta patlamasın.
+      const above=q.clone().addScaledVector(UP,2);
+      const drop=surfaceDistance(above,V3(0,-1,0),Math.max(4,above.y+50));
+      if(!Number.isFinite(drop))return;
+      q.y=above.y-drop;
+    }
     out.fx.push(['skyfall',...q.toArray(),i]);
     burstAt(q,9,by,15,18,'B',0x6fffff,460);
     return;
   }
   const inside=victims.filter(a=>a.hp>0&&bodyDistance(a,p)<=r);
   if(type==='storm'){
-    const q=inside.length?inside[i%inside.length].pos.clone():p.clone().addScaledVector(z.dir,12);
+    // Doğrudan seçilen rakip alanı terk edene kadar önceliklidir.
+    // Bir yüzey seçildiyse ilk darbe oraya iner, sonraki darbeler
+    // yakındaki rakiplere sıçrar. Yıkılan cephe altında yeni temas ara.
+    if(!i)z.primary=inside.find(a=>bodyDistance(a,p)<.01);
+    let q=p;
+    if(i&&z.primary&&inside.includes(z.primary))q=z.primary.pos.clone();
+    else if(i&&inside.length&&i%2)q=inside[((i-1)/2)%inside.length].pos.clone();
+    else if(i){
+      const start=p.clone().addScaledVector(z.dir,-.35);
+      if(surfaceDistance(start,z.dir,.7)===Infinity){
+        const down=V3(0,-1,0),drop=surfaceDistance(p,down,Math.max(1,p.y+50));
+        if(!Number.isFinite(drop))return;
+        q=p.clone().addScaledVector(down,drop);
+      }
+    }
     out.fx.push(['storm',...q.toArray(),0]);
-    burstAt(q,5,by,10,0,'B',0xaf91ff,375);
+    burstAt(q,5,by,10*z.damageScale,0,'B',0xaf91ff,375);
     for(const a of inside)if(bodyDistance(a,q)<=5)electric(a,by);
     return;
   }
@@ -3734,7 +3815,7 @@ function pulseZone(z,i){
       case 'blades': hurt(a,by,6,null,0,0,'E');break;
       case 'magnet':
         a.slowed=.52;
-        if(hurt(a,by,4,null,0,0,'E'))electric(a,by);
+        if(hurt(a,by,4*z.damageScale,null,0,0,'E'))electric(a,by);
         break;
       case 'portal':
         if(hurt(a,by,15,null,0,0,'V'))out.fx.push(['nova',...p.toArray(),3,0x56ffbd]);
@@ -3800,8 +3881,8 @@ function applyPower(source,by,spec,o,f,points,victims,past){
     return;
   }
   const type={solar:'star',vega:'wire',volta:'storm',pulse:'orbit',esik:'void',hukum:'dome'}[hero];
-  const p=['wire','orbit','void'].includes(type)?points[0]||o:o;
-  spawnArea(type,p,source,by,f);
+  const p=['wire','orbit','void','storm'].includes(type)?points[0]||o:o;
+  spawnArea(type,p,source,by,f,o);
   if(source){
     source.ult=areas[type].duration;
     if(hero==='hukum')source.flight=true;
@@ -3811,11 +3892,12 @@ function applyPower(source,by,spec,o,f,points,victims,past){
 function castPower(a,f,aim=null){
   if(!canAttack(a)||a.powerCd)return;
   if(a===player){
-    if(!useEnergy(price.power))return;
+    updateCamera();
+    const range=a.spec.ranges?.power;
+    aim=range?markPoint(range):crosshair(125);
+    if(!aim||!useEnergy(energyCost(a.spec,'power')))return;
     if(['volta','esik'].includes(a.hero))mastery.reset();
     reveal(a);endDash();pound.on=false;
-    updateCamera();
-    aim=crosshair(a.hero==='pulse'?300:125);
     f=aim.clone().sub(a.pos).normalize();
   }
   a.burst=null;a.hook=null;a.volley=0;
@@ -3834,7 +3916,7 @@ function areaSkill(id,by,p,dir,point){
     burstAt(p,16,by,43,126,'E',0x46ff98,430);
     out.fx.push(['impact',...p.toArray(),0x67ffaf,11]);
   }else if(id==='vega')spawnArea('blades',p,owner,by);
-  else if(id==='volta')spawnArea('magnet',p,owner,by);
+  else if(id==='volta')spawnArea('magnet',point,owner,by,dir,p);
   else if(id==='esik'){
     const g=endsAt(by,'gravity');
     if(g){g.t=g.duration;g.index=Math.ceil(g.duration/g.interval);}
@@ -3864,13 +3946,17 @@ function doExtra(){
     areaSkill('esik',null,a.pos);
     mpEmit({k:'s',c:a.pos.toArray(),p:a.pos.toArray()});return;
   }
-  if(slamCd||!useEnergy(COST.slam))return;
-  reveal(a);updateCamera();
+  if(slamCd)return;
+  updateCamera();
+  const range=a.spec.ranges?.slam;
+  const mark=range?markPoint(range):null;
+  if((range&&!mark)||!useEnergy(energyCost(a.spec,'slam')))return;
+  reveal(a);
   slamCd=({hukum:5,vega:7,volta:10,esik:10,pulse:10,solar:3})[id];
   a.seismic=.5;
   if(id==='solar'){a.breath=3;a.gust=0;return;}
   if(id==='pulse'){a.marks=[];return;}
-  const p=crosshair(90),f=lookDir();
+  const p=mark||crosshair(90),f=p.clone().sub(a.pos).normalize();
   areaSkill(id,null,a.pos,f,p);
   mpEmit({k:'s',c:a.pos.toArray(),p:p.toArray(),f:f.toArray()});
   Sfx.crack(a.pos);
@@ -3981,16 +4067,18 @@ function channels(dt){
         if(obj.body&&obj.body.isValid())a.payload.push(obj);
       }
     }
+    const end=g?null:crosshair(60);
     for(const obj of a.payload){
       if(!obj.body?.isValid())continue;
-      const v=g?goal.clone().sub(obj.body.translation()).multiplyScalar(6).clampLength(0,55):lookDir().multiplyScalar(108);
+      const pos=obj.body.translation();
+      const v=g?goal.clone().sub(pos).multiplyScalar(6).clampLength(0,55):end.clone().sub(pos).setLength(108);
+      if(!g)v.y+=4.905*Math.min(.6,end.distanceTo(pos)/108);
       obj.body.setLinvel(v,true);
       if(!g&&obj.type==='car')Object.assign(obj,{thrown:true,thrownT:0,prevV:v.clone(),prevPos:propCenter(obj),thrownBy:'me',thrower:null,throwPower:1});
     }
     if(!g){
       if(ok&&(a.payload.length||TRAINING)){
-        const end=a.pos.clone().addScaledVector(lookDir(),60);
-        const dir=lookDir();
+        const dir=end.clone().sub(a.pos).normalize();
         const possible=bots.filter(b=>clearShot(a.pos,dir,a.pos.distanceTo(b.pos)));
         speedHits(possible,null,a.pos,end,34,60,2,null,'G');
         bolt(a.pos,end,a.spec.color);
@@ -4381,7 +4469,7 @@ function clearShot(from, f, d) {
     if (!span) continue;
     if (B.built) {
       if (B.spec.bridge && bridgeDist(B, from.x, from.z) > d + 6) continue;
-      if (traceStructure(B, from, f, d, span)) return false;
+      if (traceStructure(B,from,f,d,span,null,false,true))return false;
     } else if (!B.spec.bridge) {
       const { x0, z0, foot } = B.spec;
       const ya = from.y + f.y * span[0], yb = from.y + f.y * span[1];
@@ -4612,7 +4700,7 @@ function updateBot(b, dt) {
   }
   // Bot tek atışta 0,49 saniyelik ışın hasarı verir ve o kadar enerji harcar.
   const beamSeconds=.49;
-  if((power||strike||b.hero==='solar')&&!payBot(b,power?price.power:strike?price.punch:b.spec.weapon.cost*beamSeconds))return;
+  if((power||strike||b.hero==='solar')&&!payBot(b,power?energyCost(b.spec,'power'):strike?price.punch:b.spec.weapon.cost*beamSeconds))return;
   if (power) castPower(b, line, aim);
   else if (strike) {
     const center = b.pos.clone().addScaledVector(line, 2.4);
@@ -5152,7 +5240,7 @@ function elemRay(e, o, d, maxT, pad = 0) {
 }
 // Aynı kat taraması lazer, gecikmiş ağ darbesi ve bot görüşü için kullanılır.
 // Görüş sorgusunda ilk engelde dur, lazerde kesişen tüm parçaları sırala.
-function traceStructure(B, o, d, maxT, span, hits = null, skipColliders = false) {
+function traceStructure(B, o, d, maxT, span, hits = null, skipColliders = false, openings = false) {
   const ya = o.y + d.y * span[0], yb = o.y + d.y * span[1];
   const low = Math.min(ya, yb), high = Math.max(ya, yb);
   const s0 = B.spec.bridge ? 0 : Math.max(0, Math.floor(low / H) - 1);
@@ -5161,8 +5249,22 @@ function traceStructure(B, o, d, maxT, span, hits = null, skipColliders = false)
     if (!B.nStatic[st] || B.stHi[st] + B.stRad[st] < low || B.stLo[st] - B.stRad[st] > high) continue;
     for (const e of B.byStory[st]) {
       if (e.state !== 'static' || (skipColliders && e.colliders.size)) continue;
-      const hit = elemRay(e, o, d, maxT);
+      let hit = elemRay(e, o, d, maxT);
       if (!hit) continue;
+      // Kırık camın ya da kesilmiş duvarın tek parça sınır kutusu
+      // arkadaki oyuncunun önüne görünmez bir perde çekmesin.
+      if(openings&&e.st&&e.type==='panel'&&(e.refined||e.glass&&!e.glass.alive||e.items.some(it=>!it.alive))){
+        hit=null;
+        for(const it of e.items)if(it.alive){
+          const h=elemRay({pos:it.pos,half:it.hc,quat:e.quat},o,d,maxT);
+          if(h&&(!hit||h[0]<hit[0]))hit=h;
+        }
+        if(e.glass?.alive){
+          const h=elemRay({pos:e.glass.pos,half:glassHalf(e.glass),quat:e.quat},o,d,maxT);
+          if(h&&(!hit||h[0]<hit[0]))hit=h;
+        }
+        if(!hit)continue;
+      }
       if (!hits) return true;
       hits.push({ ref: { elem: e }, toi: hit[0] });
     }
@@ -5303,8 +5405,8 @@ function fireWeapon(a,dir,charge=0){
   reveal(a);
   a.shotCd=w.period;
   if(a.hero==='pulse'){
-    a.heat=Math.min(1,a.heat+.043);
-    if(a.heat>=1){a.shotCd=2;a.heat=0;Sfx.empty();}
+    a.heat=Math.min(1,a.heat+1/spec.burstLimit);
+    if(a.heat>=1-1e-8){a.shotCd=2;a.heat=0;Sfx.empty();}
   }
   a.shotT=.3;
   const f=dir.clone(),o=a.pos.clone();
@@ -5423,8 +5525,9 @@ function shotStep(s,dt){
   for(const B of nearbyRay(p,f,len)){
     const span=rayBox(p,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,len);
     if(!span)continue;
-    if(!B.built&&!ensureBuilt(B))t=Math.min(t,span[0]);
-    else traceStructure(B,p,f,len,span,hits);
+    t=Math.min(t,roofDistance(B,ray,len));
+    if(!B.built&&!ensureBuilt(B))t=Math.min(t,pendingDistance(B,p,f,len));
+    else traceStructure(B,p,f,len,span,hits,false,true);
   }
   if(spec.id==='esik'){
     // Çember zemine paralel uçarken alt kenarı zemine takılmamalı.
@@ -5595,14 +5698,24 @@ const waves = [];
 const poundRadius = (h) => BLOCK?Math.min(20,6+.5*Math.max(0,h)):Math.min(POUND_MAX,9+Math.max(0,h));
 function startPound() {
   if (player.ram || pound.on || (game.state !== 'play' && game.state !== 'free')) return;
-  if (energy.lockout || energy.v < price.dive) { Sfx.empty(); flashT = 0.5; return; }
+  const diveCost=energyCost(player.spec,'dive');
+  if (energy.lockout || energy.v < diveCost) { Sfx.empty(); flashT = 0.5; return; }
   if (dash.on) endDash();
-  energy.v -= price.dive; energy.idle = 0;
+  energy.v -= diveCost; energy.idle = 0;
   player.burst=null;
   reveal(player);player.hook=player.zip=null;
   pound.on = true; pound.y0 = player.pos.y; pound.prev.copy(player.pos);
   const a=player;
-  pound.goal=a.pos.clone();
+  pound.goal=a.pos.clone();pound.mark=null;pound.remaining=Infinity;
+  if(a.hero==='volta'){
+    updateCamera();
+    const target=crosshair(220,true);
+    // İniş için aşağıdaki ilk yüzeyi seç. Ufka bakarken dikey dalış korunur.
+    if(target&&target.y<a.pos.y-1){
+      pound.goal.copy(target);
+      if(target.y>terrainH(target.x,target.z)+.2)pound.mark=target;
+    }
+  }
   if(['solar','vega','pulse'].includes(a.hero)){
     const b=inReach(74,.87),p=focusTarget()||b?.pos;
     const range=Math.max(0,a.pos.y-terrainH(a.pos.x,a.pos.z)-1);
@@ -5611,7 +5724,7 @@ function startPound() {
     if(a.hero==='vega'&&p)pound.goal.addScaledVector(lookDir(),2.5);
   }
   confine(zone,pound.goal);
-  pound.goal.y=terrainH(pound.goal.x,pound.goal.z)+1;
+  pound.goal.y=(pound.mark?.y??terrainH(pound.goal.x,pound.goal.z))+1;
   if(a.hero==='esik'){
     out.fx.push(['gate',...a.pos.toArray(),...pound.goal.toArray()]);
     a.pos.copy(pound.goal);pound.prev.copy(a.pos);
@@ -5625,6 +5738,22 @@ function updatePound() {
   }
   pound.prev.copy(player.pos);
   const gy = Math.max(terrainH(player.pos.x, player.pos.z), TERR.hasWater && TERR.waterAt(player.pos.x, player.pos.z) > 0.5 ? WATER_Y - 1.5 : -1e9) + 1.0;
+  if(pound.mark){
+    // Çatıya isabet eden yıldırım zemin katından başlayan bir dalga üretmez.
+    const remaining=player.pos.distanceTo(pound.goal);
+    const close=remaining<.15||player.contact&&remaining<1.2;
+    const blocked=player.contact&&(player.vel.y>-.1||remaining>=pound.remaining-.005);
+    pound.remaining=remaining;
+    if(close||blocked){
+      const q=close?pound.mark:player.pos.clone().addScaledVector(UP,-.9);
+      const radius=Math.min(16,poundRadius(pound.y0-q.y));
+      pound.on=false;player.vel.setScalar(0);
+      out.fx.push(['storm',...q.toArray(),0]);
+      burstAt(q,radius,null,48,145,'X',0xaf91ff,310);
+      mpEmit({k:'g',c:q.toArray(),air:true,R:radius});
+      return;
+    }
+  }
   if (player.pos.y > gy + 0.05) {
     // Delinemeyen bir taşıyıcının üstünde dalış sonsuza dek tekrarlanmasın.
     if(BLOCK&&player.contact&&player.vel.y>-.1){
@@ -5851,7 +5980,11 @@ function mobility(){
   const dir=V3(right.z,0,-right.x);
   if(id==='volta'){
     const start=a.pos.clone();
-    const delta=lookDir().multiplyScalar(40),hit=sweepCity(a,delta,false);
+    updateCamera();
+    const mark=crosshair(40,true);
+    const delta=mark?mark.sub(start):lookDir().multiplyScalar(40);
+    const hit=sweepCity(a,delta,false);
+    sweepFighters(a);
     for(const sh of ships)sweep.ship(sh);
     a.pos.addScaledVector(delta,hit.part?Math.max(0,hit.time-.003):1);
     constrainActor(zone,a);
@@ -5920,7 +6053,10 @@ function steerPlayer(f, dt) {
   const flying=!a.suppressed&&(a.flight||a.hero==='esik'||jet||!a.spec.jump);
   const walkMode=!flying&&!dash.on&&!pound.on;
   a.thrust=jet&&flying&&inp.keys.has('Space');
-  if(jet&&!dash.on&&!supported(a)&&!a.suppressed)drainEnergy(a.thrust?6:2,dt);
+  if(jet&&!dash.on&&!pound.on&&!supported(a)&&!a.suppressed){
+    if(a.thrust)drainEnergy(a.spec.energy.climb,dt);
+    else if(inp.forward||inp.strafe||inp.keys.has('KeyC'))drainEnergy(a.spec.energy.cruise,dt);
+  }
   if(walkMode)f=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
   else if(inp.focus && inp.forward>0 && !pound.on && !dash.on){
     const aim=focusTarget();
@@ -6256,9 +6392,13 @@ function updateEnergy(dt) {
     if((player.skyCheck=(player.skyCheck||0)-dt)<=0){
       player.skyCheck=.4;player.sunlit=clearShot(player.pos,V3(0,1,0),140);
     }
-    if(player.sunlit)energy.v=Math.min(energy.max,energy.v+dt*6);
+    if(player.sunlit)energy.v=Math.min(energy.max,energy.v+dt*sunlightRegen);
   }
-  if (energy.idle > 0.5) energy.v = Math.min(energy.max, energy.v + (DIFF === 2 && MODE === 'gorev' ? 9 : 14+rank.regen) * dt);
+  if(energy.idle>.5){
+    const hover=player.hero==='pulse'&&!energy.lockout&&!supported(player);
+    const rate=hover?player.spec.energy.hoverRegen:DIFF===2&&MODE==='gorev'?9:14+rank.regen;
+    energy.v=Math.min(energy.max,energy.v+rate*dt);
+  }
   if (energy.lockout && energy.v >= 15) energy.lockout = false;
   flashT = Math.max(0, flashT - dt);
 }
@@ -6597,7 +6737,7 @@ function updateResidents() {
 // =====================================================================
 // SÜPER HIZ MODU (V): ses duvarını aşar, enerji bitene kadar yolundaki her şeyi yıkarak ilerler
 // =====================================================================
-const DASH_SPEED = 150, DASH_DRAIN = 17, DASH_MIN = price.boost, DASH_R = 2.6;
+const DASH_SPEED = 150, DASH_DRAIN = 17, DASH_R = 2.6;
 const dash = {
   level: 0, t: 0, prev: new THREE.Vector3(),
   get on() { return this.level > 0; },
@@ -6608,11 +6748,11 @@ function toggleDash() {
   if (pound.on||player.burst||player.respawn) return;
   if(player.hero!=='solar'&&player.hero!=='pulse')return mobility();
   if(dash.on||player.suppressed)return;
-  if (energy.lockout || energy.v < DASH_MIN) { Sfx.empty(); flashT = 0.5; return; }
+  if (energy.lockout || energy.v < energyCost(player.spec,'boost')) { Sfx.empty(); flashT = 0.5; return; }
   const f = lookDir();
   player.moveCd=player.spec.mobilityCd;
   dash.level = 1; dash.t = 0; dash.prev.copy(player.pos);
-  energy.v -= 4; energy.idle = 0;
+  energy.v -= (player.spec.energy?.boostStart??4); energy.idle = 0;
   out.fx.push(['sonic', player.pos.x, player.pos.y, player.pos.z, f.x, f.y, f.z]);
   Sfx.sonic(player.pos.clone(),player.hero);
   shake = Math.max(shake, 1.3);
@@ -6768,7 +6908,7 @@ function updateDash(dt) {
   dash.t += dt;
   const f = lookDir();
   dash.level=Math.ceil(dash.speed/DASH_SPEED);
-  const stop = atLimit(zone,player.pos,f) || !drainEnergy(DASH_DRAIN, dt) || energy.v <= 0;
+  const stop = atLimit(zone,player.pos,f) || !drainEnergy(player.spec.energy?.boostDrain??DASH_DRAIN, dt) || energy.v <= 0;
   mpEmit({ k: 'd', a: dash.prev.toArray(), b: player.pos.toArray(), dt });
   { // yarım saniye sonra varılacak binaların kurulumunu şimdiden başlat (varınca hazır olsun)
     const p = player.pos, R = DASH_R + 1;
@@ -6907,6 +7047,14 @@ function elemDist(e, c) {   // noktanın elemanın kutusuna uzaklığı
 function impactBuilding(B, c, r, kind, dir, power) {
   let hit = false;
   const bs = B.byStory, lo = B.stLo, hi = B.stHi, rad = B.stRad;
+  // Mahya, merminin patlama yarıçapından daha yüksekte olabilir.
+  // Çatı kaplamasına gelen doğrudan isabeti onu tutan elemana aktar.
+  const roof=B.hip,root=B.hipRoot;
+  if(kind==='shot'&&roof&&root?.state==='static'&&c.y>roof.pos.y&&elemDist(root,c)>r&&
+      roof.shape.containsPoint(roof.pos,roof.quat,V3(c.x,c.y-.02,c.z))){
+    hitElem(root,power,'smash',c,dir,0,r);
+    hit=true;
+  }
   for (let st = 0; st < bs.length; st++) {
     if (hi[st] + rad[st] < c.y - r || lo[st] - rad[st] > c.y + r) continue;
     for (const e of bs[st]) {
@@ -7032,6 +7180,7 @@ function applyRemote(list, from, hero, rtt) {
         fissure(V(a.c),V(a.f),from,[player]);
       } else if(a.k==='s'&&spec.id!=='vortex'&&spec.id!=='titan'){
         const p=V(a.c),f=a.f?V(a.f).normalize():V3(0,0,-1),q=a.p?V(a.p):p;
+        if(spec.ranges?.slam&&(!a.p||q.distanceTo(p)>spec.ranges.slam+1))continue;
         if(spec.id==='pulse')salvoAt(from,p,q,player.pos.distanceTo(q)<8?[player]:[]);
         else areaSkill(spec.id,from,p,f,q);
       } else if (a.k === 's') {
@@ -7070,6 +7219,7 @@ function applyRemote(list, from, hero, rtt) {
       else if (a.k === 'b' && spec.id===a.h) {
         const c = V(a.c);
         const points = a.ends.map(V).filter(p => p.distanceTo(c) <= 301);
+        if(spec.ranges?.power&&(!points.length||points[0].distanceTo(c)>spec.ranges.power+1))continue;
         applyPower(null, from, heroById(a.h), c, V(a.f), points, [player], past);
       } else if (a.k === 'm') {
         const v = V(a.v), sp = v.length(), pos = V(a.p);
@@ -7080,6 +7230,11 @@ function applyRemote(list, from, hero, rtt) {
       } else if (a.k === 'g' && a.R) {
         const c = V(a.c), r = Math.min(POUND_MAX, +a.R || 10);
         const power=attackPower(from);
+        if(spec.id==='volta'&&a.air){
+          out.fx.push(['storm',...c.toArray(),0]);
+          burstAt(c,Math.min(r,16),from,48,145,'X',0xaf91ff,310);
+          continue;
+        }
         if(spec.id==='titan')impactCrater(c,r,power);
         launchWave(c,r,power);
         if(spec.id==='hukum'){
@@ -7614,6 +7769,7 @@ self.onmessage = async (e) => {
     }
     inp.focus=ARENA&&!practice?.stats.online ? m.focus || 0 : 0;
     if (m.cam) camMode = m.cam;
+    inp.sight=m.locked&&m.sight?.length===6&&m.sight.every(Number.isFinite)?m.sight:null;
     curActor = 'me';
     for (const a of m.act) {
       if (a === 'start') {

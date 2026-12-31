@@ -5,17 +5,26 @@ export const areas={
   dome:profile(35,8),
   star:profile(3.6,7,.1,2,true),
   wire:profile(13,4,.5),
-  storm:profile(46,8,.8,0,true),
+  storm:profile(46,8,.8),
   orbit:profile(16,8,.4,2),
   void:profile(22,6,.5),
   gravity:profile(10,3,.25),
-  magnet:profile(15,4,.4,0,true),
+  magnet:profile(15,4,.4),
   blades:profile(6,2,.25,0,true),
   portal:profile(2.6,15,.5),
 };
-export function area(type,center,owner,by,direction,scale=1){
+// Önceden Volta'nın etrafını kaplayan yarıçapta tam güç korunur.
+// Alan uzağa bırakıldığında yalnız rakip hasarı kademeli azalır.
+// Yapıya etki, elektrik yükü ve yavaşlatma mesafeden bağımsızdır.
+export function electricFalloff(type,distance,scale=1){
+  const radius=areas[type].radius*scale;
+  return Math.max(.4,1-3*Math.max(0,distance/radius-1));
+}
+export function area(type,center,owner,by,direction,scale=1,origin=owner?.pos){
   const spec=areas[type];
-  return {...spec,type,p:center.clone(),owner,by,dir:direction?.clone(),
+  const electric=type==='storm'||type==='magnet';
+  const damageScale=electric&&origin?electricFalloff(type,center.distanceTo(origin),scale):1;
+  return {...spec,type,p:center.clone(),owner,by,dir:direction?.clone(),damageScale,
     radius:spec.radius*scale,t:0,index:0,inside:new Set()};
 }
 export function stepArea(z,dt,pulse){

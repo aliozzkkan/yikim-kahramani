@@ -81,6 +81,13 @@ export function skillView(scene,low){
       for(let j=0;j<8;j++)b.arc(0,1,0,scale*.995,j*tau/8+t*.27,.57,.24,.48,'xz');
       return;
     }
+    if(kind==='storm'||kind==='magnet'){
+      // Cephede de zeminde de işaretin merkezi fiziksel temas noktası.
+      const size=.94+.19*Math.sin(5*t);
+      b.flare(0,.06,0,size,.76);
+      b.arc(0,.07,0,size*1.35,t*2,tau,.09,.88,'xz');
+      b.arc(0,0,0,size*1.35,-t*2,tau,.09,.8,'xy');
+    }
     if(kind==='storm'){
       b.arc(0,12,0,9,t*1.5,5.8,.52,.24,'xz');
       b.arc(0,13,0,14,-t,4,.56,.15,'xz');

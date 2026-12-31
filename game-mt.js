@@ -40,7 +40,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=184';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=185';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -137,7 +137,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:184, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:185, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -1362,10 +1362,10 @@ function buildGround() {
 }
 
 import {footShadows,snapSun} from './foot-shadows.js?v=166';
-import {contactTime} from './combat.js?v=171';
+import {contactTime} from './combat.js?v=185';
 import { makeHero, lightFighters, prepareHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
 import {heroLight} from './heroes/light.js?v=166';
-import {skillView} from './skill-view.js?v=171';
+import {skillView} from './skill-view.js?v=185';
 import {pressure} from './compression-wave.js?v=183';
 const pressureFX=pressure(scene);
 const skills=skillView(scene,software);
@@ -3147,6 +3147,10 @@ function playEffects(m){
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
   for (const f of m.fx) {
+    if(f[0]==='noTarget'){
+      showToast('Hedef yok · '+f[1]+' m içinde bir rakibe, yapıya veya zemine nişan al');
+      continue;
+    }
     if(LAB){
       if(f[0]==='labLoads'){labButtons.draw(f[1]);continue;}
       labCloud.event(f,labSound,camera);
@@ -3411,10 +3415,15 @@ const labButtons=labTools?.labControls(scene,action=>{
   if(!playing()||opening?.active)return;
   actions.push(action);sendInput();
 });
+// Son çizilen kamera takip, sarsıntı ve duvar sıkışmasını da içerir.
+// Nişan için bu ışını kullan, hareket yönü yine oyuncunun bakış açısıdır.
+const sightDirection=new THREE.Vector3();
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
   if(touchPad)for(const code of touchPad.keys)k.push(code);
-  worker.postMessage({ t: 'in', moveX:touchPad?.x||0, moveY:touchPad?.y||0, cam: camMode, syncStart:!!opening?.active, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
+  const sight=playing()&&(actions.length||heatMouse||vHeat||k.includes('KeyF')||HERO_ID==='volta'||HERO_ID==='pulse')
+    ?camera.getWorldDirection(sightDirection).toArray(camera.position.toArray(),3):null;
+  worker.postMessage({ t: 'in', sight, moveX:touchPad?.x||0, moveY:touchPad?.y||0, cam: camMode, syncStart:!!opening?.active, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
     heat: heatMouse || vHeat || k.includes('KeyF') || !!window.__forceHeat, xray: k.includes('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
 }
 // --- oyun kolu: sol çubuk uçuş, sağ çubuk bakış ---
@@ -3501,7 +3510,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { kits, HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=177';
+import { kits, HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=185';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3985,7 +3994,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=183';
+import { battleView } from './battle-view.js?v=185';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const coach=TRAINING?practiceHints(heroById(HERO_ID),settings,IS_TOUCH):null;
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
@@ -4059,7 +4068,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:184,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:185,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});

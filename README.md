@@ -2,9 +2,13 @@
 
 Taksim Meydanı, İstiklal Caddesi veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=184) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=185) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 [**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=182) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+
+**v185 · Volta’nın havadan nişanı ve Pulse’un enerjisi**
+
+[**Volta ile dene**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=volta&v=185) · [**Pulse ile dene**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=pulse&v=185) · [Enerji tablosu ve menziller](docs/v185.md)
 
 **v184 · Yıkım Laboratuvarı’nda kolon ve cephe onarımı**
 
@@ -179,9 +183,9 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 
 **Vega** beş saniye hareketsiz kalınca gizlenir. Gizliyken yürüyebilir. Saldırı ve yetenekler gizliliği bitirir. Arkadan %25 ek hasar verir. L ile 80 m içinde kilitlen. F ile 120 m içindeki yüzeye tutun veya rakibe doğru çekil. V üç haklıdır. Üç saniyede bir hak dolar.
 
-**Volta** beş yükte rakibi bir saniye sersemletir. F ile akımı sürdür, V ile baktığın yöne 40 m sıçra. E dört saniye boyunca seni izler. B sekiz saniye boyunca hız ve güç verirken gökten yıldırım indirir.
+**Volta** beş yükte rakibi bir saniye sersemletir. F ile akımı sürdür, V ile nişan aldığın yöne en fazla 40 m sıçra. E ile 220 m içinde dört saniyelik Manyetik Alan bırak. B sekiz saniye boyunca hız ve güç verirken 300 m içinde seçtiğin hedefe yıldırım indirir.
 
-**Pulse** %15 daha az hasar alır ve beş saniye hasar almazsa onarıma başlar. V basılıyken 250 m/sn’ye ulaşır. E ile en fazla altı hedef işaretle, bırakarak 12 füze gönder. B iki saniye sonra başlar ve altı saniye sürer. G önden gelen 100 hasarı engeller.
+**Pulse** %15 daha az hasar alır ve beş saniye hasar almazsa onarıma başlar. Havada sabit durduğunda enerji yeniler. V basılıyken 250 m/sn’ye ulaşır. E ile en fazla altı hedef işaretle, bırakarak 12 füze gönder. B iki saniye sonra başlar ve altı saniye sürer. G önden gelen 100 hasarı engeller.
 
 **Eşik** sürekli kalkanıyla %25 daha az hasar alır. F çemberinin çapı 200 metrede 1 metreden 12 metreye, hasarı 20’den 80’e çıkar. V ile geçit bırak, 15 saniye içinde tekrar basıp geri dön. Geçit rakibe hasar verir. E hedefleri havaya kaldırır, ikinci basışta yere çarpar. B altı saniye boyunca rakipleri ve enkazı çeker.
 
