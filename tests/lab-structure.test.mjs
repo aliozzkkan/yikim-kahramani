@@ -197,3 +197,14 @@ test('Yük görünümü, ayrılan elemanları siler ve kopmak üzere olanları i
   assert.equal(after.length,before.length-5);
   assert.equal(after[4],2);
 });
+
+test('Beş kat boyunca yanal bağlantısını kaybeden kolon devrilme eşiğini aşar',()=>{
+  const {B,col}=building();
+  for(let j=0;j<5;j++){
+    for(const n of col(3,j,2).nbrs)if(n.type==='beam')n.state='gone';
+  }
+  const a=labLoadPaths(B,hp);
+  equilibrium(B,a);
+  assert.ok(a.ratios[col(3,0,2).id]>1);
+  assert.ok(a.ratios[col(0,0,0).id]<1);
+});

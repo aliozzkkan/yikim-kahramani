@@ -40,7 +40,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=183';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=184';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -137,7 +137,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:183, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:184, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -478,7 +478,7 @@ if(BLOCK){
   STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial(signs,addresses,ISTIKLAL);
   STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial(signs,addresses);
 }
-const labTools=LAB?await import('./lab-view.js?v=183'):null;
+const labTools=LAB?await import('./lab-view.js?v=184'):null;
 if(LAB){
   await labTools.labBuilding(STATIC_GEO,STATIC_MAT,mobileDistrict);
   boxTypes.clear();
@@ -1421,11 +1421,11 @@ import { fractures } from './fracture-fx.js?v=183';
 const illuminate=urban && !TRAINING ? roadLights(scene,camera):null;
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software,settings);
-import {masonry,splitConcrete} from './rubble.js?v=183';
+import {masonry,splitConcrete} from './rubble.js?v=184';
 const dusts=impacts.slots,spawnDust=impacts.dust;
 import {stressView} from './stress-view.js?v=183';
 const stressFX=TRAINING?null:stressView(scene,software);
-const masonryFX=!TRAINING?masonry(scene,camera,TERR,software,spawnDust):null;
+const masonryFX=!TRAINING?masonry(scene,camera,TERR,software,spawnDust,LAB?9.81:22):null;
 function updateDust(dt) {
   impacts.step(dt,qual.level);
   debris.step(dt,qual.level);
@@ -4059,7 +4059,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:183,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:184,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});

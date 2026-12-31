@@ -95,6 +95,20 @@ export function labPieces(kinds){
   for(const c of cells)kinds[c.name]=[fragmentMesh(c),material];
 }
 
+// Kiriş, simülasyonun örnek ölçeğiyle iki kolonun eksenine ulaşır.
+// Son 27,5 cm'de üst ve alt yüze 6 mm pah ver. Çapraz kirişler ve
+// kolon başı, aynı düzlemde üst üste gelen yüzeyler oluşturmasın.
+function beamGeometry(x,y,z){
+  const g=new T.BoxGeometry(x,y,z,3,1,1),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const u=p.getX(i);
+    if(Math.abs(u)>x*.4)p.setY(i,p.getY(i)-Math.sign(p.getY(i))*.006);
+    else p.setX(i,Math.sign(u)*x*.5*(3.45/4));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export async function labBuilding(geo,mats,mobile){
   const src=await new GLTFLoader().loadAsync(resource('assets/lab.glb').href);
   for(const name of labTypes){
@@ -106,7 +120,7 @@ export async function labBuilding(geo,mats,mobile){
   const surface=plaster(mobile);
   for(const [key,x,y,z] of [['col',.55,2.75,.55],['beam',3.45,.45,.45],
       ['slab',3.55,.22,3.55],['stucco',1,1,1]]){
-    geo[key]=new T.BoxGeometry(x,y,z);
+    geo[key]=key==='beam'?beamGeometry(x,y,z):new T.BoxGeometry(x,y,z);
     if(key!=='stucco')geo[key+'I']=geo[key];
     mats[key]=coat(...surface,key!=='stucco');
   }
@@ -154,7 +168,7 @@ export function labControls(scene,dispatch){
       const kind=values[i+3],r=values[i+4];
       const t=r>=1?.32:r>.75?.22:.105;
       if(kind===3&&r<.75)continue;
-      mat.makeScale(kind===1?3.83:kind===3?.78:t,kind===0?2.94:t,kind===2?3.83:kind===3?.78:t);
+      mat.makeScale(kind===1?4:kind===3?.78:t,kind===0?3.2:t,kind===2?4:kind===3?.78:t);
       mat.setPosition(values[i],values[i+1],values[i+2]);
       mesh.setMatrixAt(mesh.count,mat);
       mesh.setColorAt(mesh.count++,colour.setHex(r>=1?0xff392d:r>=.75?0xffba36:0x48decf));

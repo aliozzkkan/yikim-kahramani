@@ -40,7 +40,12 @@ export function rubbleField(){
     tile[k+cells]+=h*rho;
     return base;
   }
-  function lay(x,z,w,d,h,yaw,rho){
+  // Önce temas düzlemini oku, yükü yalnızca inişte kaydet. Her iki
+  // işlemde de eğik ve dar parçalar aynı hücreleri örneklemeli.
+  function baseAt(x,z,w,d,yaw){
+    return tileCount?lay(x,z,w,d,1,yaw,0,false):0;
+  }
+  function lay(x,z,w,d,h,yaw,rho,write=true){
     if(!(w>0&&d>0&&h>0)||!Number.isFinite(x+z+w+d+h+yaw+rho))return 0;
     const c=Math.cos(yaw),s=Math.sin(yaw);
     const rx=(Math.abs(c)*w+Math.abs(s)*d)*.5,rz=(Math.abs(s)*w+Math.abs(c)*d)*.5;
@@ -51,7 +56,7 @@ export function rubbleField(){
       for(let i=cell(x-rx);i<=right;i++){
         const dx=coord(i)-x,dz=coord(j)-z;
         if(Math.abs(c*dx-s*dz)>w*.5||Math.abs(s*dx+c*dz)>d*.5)continue;
-        base+=deposit(i,j,thickness,rho);
+        base+=write?deposit(i,j,thickness,rho):height(i,j);
         count++;
       }
     }
@@ -64,7 +69,7 @@ export function rubbleField(){
     for(let k=0;k<n;k++){
       const t=((k+.5)/n-.5)*length;
       const i=cell(x+(alongX?c:s)*t),j=cell(z+(alongX?-s:c)*t);
-      const value=deposit(i,j,portion,rho);
+      const value=write?deposit(i,j,portion,rho):height(i,j);
       if(i!==prevI||j!==prevJ)prior=value;
       base+=prior;
       prevI=i;prevJ=j;
@@ -98,7 +103,7 @@ export function rubbleField(){
     }
     return total/5;
   }
-  return {lay,sample,support,clear,get tileCount(){return tileCount;}};
+  return {lay,baseAt,maxHeight,sample,support,clear,get tileCount(){return tileCount;}};
 }
 
 const inverse=new Matrix4(),q=new Quaternion(),local=new Vector3(),cap=makeCapsule();

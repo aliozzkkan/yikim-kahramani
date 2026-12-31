@@ -3,6 +3,8 @@
 // İç kuvvetler ton-kuvvet, uzunluk metre. Eşikler oyun için ayarlanır.
 import {Vector3} from './vendor/three.module.min.js';
 
+import {wallConnections} from './lab-wall.js?v=184';
+
 const cache=new WeakMap();
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const connected=e=>e.type==='col'||e.type==='beam';
@@ -35,7 +37,7 @@ function frame(B){
     }
     // Tek bağlantılı bir kirişin diğer ucu serbesttir.
     const a=nodes[0]??n++,b=nodes[1]??n++;
-    const h=2*e.half.y,w=2*e.half.z,L=Math.max(.25,2*e.half.x);
+    const h=2*e.half.y,w=2*e.half.z,L=Math.max(.25,e.clearSpan??2*e.half.x);
     add(e,a,b,elastic*w*(h/L)**3,w*h*h/(.45**3));
   }
   const incident=Array.from({length:n},()=>[]);
@@ -99,7 +101,7 @@ function solve(graph,massOf,hp,original){
     support[id]=e.type==='col'&&direct[b]?1:2;
     loads[id]=massOf(e,original);
   }
-  const slabs=[];
+  const slabs=[],wallCuts=[];
   for(const e of elements)if(e.type==='slab'&&strength[e.id]){
     const beams=e.nbrs.filter(u=>u.type==='beam'&&support[u.id]);
     if(!beams.length)continue;
@@ -109,7 +111,11 @@ function solve(graph,massOf,hp,original){
   // Raf, masa ve diğer donanım yalnız kendi döşemesine yük verir.
   // Cephe ise sağlam durumdaki komşu kiriş ve kolonlara bağlanır.
   for(const e of elements)if(e.type==='panel'&&live(e)){
-    const links=e.fixture?(support[e.fixture.id]?[e.fixture]:[]):e.nbrs.filter(u=>connected(u)&&support[u.id]);
+    const wall=!original&&e.mount?wallConnections(e,support):null;
+    const links=wall?wall.links:e.fixture?(support[e.fixture.id]?[e.fixture]:[]):e.nbrs.filter(u=>connected(u)&&support[u.id]);
+    if(wall&&links.length&&(wall.loose.length||!wall.trim&&(e.glass?.alive||e.decos?.length))){
+      wallCuts.push({e,loose:wall.loose,trim:wall.trim});
+    }
     if(!links.length)continue;
     support[e.id]=2;loads[e.id]=massOf(e,original);
     for(const u of links)loads[u.id]+=loads[e.id]/links.length;
@@ -154,7 +160,25 @@ function solve(graph,massOf,hp,original){
   }
   for(const {e,beams} of slabs)for(const beam of beams)
     deflection[e.id]=Math.max(deflection[e.id],deflection[beam.id]);
-  return {loads,transfer,deflection,support,ratios,strength,groundMass,carriedMass};
+  return {loads,transfer,deflection,support,ratios,strength,groundMass,carriedMass,wallCuts};
+}
+
+// Yatay desteği kesilmiş bir kolon dizisini tek parça kabul et. Bir
+// kirişin diğer ucunda başka bir taşıyıcı yoksa o uç yanal destek olamaz.
+// Bu eşik oyun ölçeği için kalibre edilmiş bir narinlik sınırıdır.
+function freeHeights({edges,incident,n},support){
+  const heights=new Float64Array(n);
+  for(let i=edges.length-1;i>=0;i--){
+    const {e,a,b}=edges[i];
+    if(!a||e.type!=='col'||!support[e.id])continue;
+    const braced=incident[a].some(edge=>{
+      if(edge.e.type!=='beam'||!support[edge.e.id])return false;
+      const other=edge.a===a?edge.b:edge.a;
+      return incident[other].some(u=>u!==edge&&support[u.e.id]);
+    });
+    if(!braced)heights[a]=heights[b]+2*e.half.y;
+  }
+  return heights;
 }
 
 export function loadPaths(B,massOf,hp,shock){
@@ -167,6 +191,7 @@ export function loadPaths(B,massOf,hp,shock){
   const state=solve(graph,massOf,hp,false);
   const {loads,support,ratios,strength,transfer}=state;
   const {design,member}=graph;
+  const free=freeHeights(graph,support);
   let critical=null,peak=0;
   const unsupported=[];
   const speed=shock?.v?.length()||0;
@@ -186,6 +211,11 @@ export function loadPaths(B,massOf,hp,shock){
       const capacity=beam?Math.max(6.6*member[id].area,2.64*design.loads[id]):
         Math.max(15*member[id].area,1.96*design.loads[id]);
       stress=loads[id]*tension/capacity;
+      if(!beam){
+        const length=free[member[id].b]+2*e.half.y;
+        const slender=length/(18*2*Math.min(e.half.x,e.half.z));
+        if(slender>.7)stress=Math.max(stress,slender**2);
+      }
     }
     if(speed&&shock.p){
       const arm=e.pos.clone().sub(shock.p),distance=arm.length();

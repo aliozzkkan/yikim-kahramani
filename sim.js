@@ -21,8 +21,8 @@ import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
-import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=183';
-import {rubbleField,rubblePressure,floorHit} from './burial.js?v=183';
+import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=184';
+import {rubbleField,rubblePressure,floorHit} from './burial.js?v=184';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
 import { contactTime,price,pressureRange } from './combat.js?v=171';
@@ -138,6 +138,12 @@ const inp = { keys: new Set(), strafe:0, forward:0, locked: false, heat: false, 
 // =====================================================================
 const S = 4, H = 3.2, COLW = 0.55, BEAMH = 0.45, BEAMW = 0.45, SLABT = 0.22, WALLT = 0.25;
 const CLEAR = H - BEAMH, PW = S - COLW;
+// Deney yapısında kolon, üstündeki birleşim çekirdeğini de kapsar.
+// Kiriş uçları aksa ulaşır. Kolon kırıldığında da komşu kirişler birleşir.
+// Aynı ölçek, görünür geometri ve çarpışma kutularında kullanılır.
+const shaft=LAB?H:CLEAR,spanLength=LAB?S:PW;
+const colScale=LAB?new THREE.Vector3(1,shaft/CLEAR,1):null;
+const beamScale=LAB?new THREE.Vector3(spanLength/PW,1,1):null;
 const PITCH = 56, ROAD = 14, LOT = PITCH - ROAD, NB = 8, HALF_CITY = 240;
 const HP = { col: 220, beam: 160, slab: 110 };
 const LASER_RANGE = 300;
@@ -284,7 +290,12 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   const sc = new THREE.Vector3();
   let half;
   if (K.unit) { sc.copy(size); half = [size.x / 2, size.y / 2, size.z / 2]; }
-  else { const s = kind === 'rubble' ? 0.6 + Math.random() * 0.8 : 1; sc.setScalar(s); half = K.half.map((h) => h * s); }
+  else {
+    if(LAB&&(kind==='col'||kind==='colPart'))sc.copy(colScale);
+    else if(LAB&&(kind==='beam'||kind==='beamHalf'))sc.copy(beamScale);
+    else sc.setScalar(kind==='rubble' ? .6+Math.random()*.8 : 1);
+    half=[K.half[0]*sc.x,K.half[1]*sc.y,K.half[2]*sc.z];
+  }
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(pos.x, pos.y, pos.z)
@@ -346,7 +357,7 @@ function hitPiece(p, amount, kind, dir, speed) {
       for (const o of p.K.offs) {
         const v = new THREE.Vector3(lv.x, lv.y, lv.z);
         if (dir) v.addScaledVector(dir, speed * (0.4 + Math.random() * 0.4));
-        spawnPiece(p.K.split, new THREE.Vector3(...o).applyQuaternion(q).add(pos), q, v.add(new THREE.Vector3(rnd(2), Math.random() * 2, rnd(2))), null, true);
+        spawnPiece(p.K.split, new THREE.Vector3(...o).multiply(p.sc).applyQuaternion(q).add(pos), q, v.add(new THREE.Vector3(rnd(2), Math.random() * 2, rnd(2))), null, true);
       }
       spawnParticles(pos, 10, DUST, 4, 1.4, 2);
       return;
@@ -617,18 +628,18 @@ function* constructGen(B) {
     return e;
   };
   const cols = new Map(), bx = new Map(), bz = new Map();
-  const colHalf = new THREE.Vector3(COLW / 2, CLEAR / 2, COLW / 2);
-  const beamHalf = new THREE.Vector3(PW / 2, BEAMH / 2, BEAMW / 2);
+  const colHalf = new THREE.Vector3(COLW / 2, shaft / 2, COLW / 2);
+  const beamHalf = new THREE.Vector3(spanLength / 2, BEAMH / 2, BEAMW / 2);
   const slabHalf = new THREE.Vector3((S - BEAMW) / 2, SLABT / 2, (S - BEAMW) / 2);
 
   if (!spec.round && !spec.bridge) {
   for (let j = 0; j < ny; j++) {
     const [i0, i1, k0, k1] = foot[j];
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
-      const pos = new THREE.Vector3(x0 + i * S, j * H + CLEAR / 2, z0 + k * S);
+      const pos = new THREE.Vector3(x0 + i * S, j * H + shaft / 2, z0 + k * S);
       const e = makeElem(B, 'col', pos, IDQ, colHalf, j);
       if (i > i0 && i < i1 && k > k0 && k < k1) e.pk = 'colI';      // cephede olmayan kolon
-      e.slot = addInst(B, e.pk, pos, IDQ, null, concreteColor());
+      e.slot = addInst(B, e.pk, pos, IDQ, colScale, concreteColor());
       cols.set(K(i, k, j), e);
       link(e, cols.get(K(i, k, j - 1)));
     }
@@ -637,7 +648,8 @@ function* constructGen(B) {
   const beamAt = (map, key, pos, quat, L, n1, n2, inner) => {
     const e = makeElem(B, 'beam', pos, quat, beamHalf, L - 1);
     if (inner) e.pk = 'beamI';
-    e.slot = addInst(B, e.pk, pos, quat, null, concreteColor());
+    if(LAB)e.clearSpan=PW;
+    e.slot = addInst(B, e.pk, pos, quat, beamScale, concreteColor());
     map.set(key, e);
     for (const [a, b] of [n1, n2]) { link(e, cols.get(K(a, b, L - 1))); link(e, cols.get(K(a, b, L))); }
   };
@@ -859,7 +871,10 @@ function* constructGen(B) {
         e.decos.push({ m: 'deco', slot: addInst(B, 'deco', sp, quat, new THREE.Vector3(pw + COLW + 0.2, h + BEAMH + 0.1, 0.18), C(SC[Math.floor(hv * 31) % SC.length])) });
       }
     }
-    link(e, cols.get(K(...nA, j))); link(e, cols.get(K(...nB, j)));
+    const a=cols.get(K(...nA,j)),b=cols.get(K(...nB,j));
+    link(e,a);link(e,b);
+    // Y90 yerel +X yönünü dünya -Z yönüne döndürür.
+    if(LAB)e.mount={left:quat===Y90?b:a,right:quat===Y90?a:b,sill:links[0],head:links[1]};
     for (const b of links) link(e, b);
     return e;
   };
@@ -1621,7 +1636,12 @@ function shatterGlass(e, at, nParts = 22) {
   const g = e.glass;
   if (!g || !g.alive) return;
   g.alive = false;
-  if(LAB){e.B.supportDirty=true;out.fx.push(["labGlass",...(at||g.pos).toArray(),.8]);}
+  if(LAB){
+    e.B.supportDirty=true;
+    out.fx.push(['labGlass',...(at||g.pos).toArray(),.8]);
+    // Camı kaldırınca tek parça duvar kutusu açıklığı kapatmamalı.
+    refinePanel(e);
+  }
   if(BLOCK)e.B.touched=true;
   if (g.col) { colRef.delete(g.col.handle); e.colliders.delete(g.col); world.removeCollider(g.col, true); g.col = null; }
   hideStatic(e.B, 'glass', g.slot);
@@ -1681,7 +1701,7 @@ function hitPanel(e, point, radius, kind, dir, speed) {
   if (e.state !== 'static') return;
   let any=false,chipped=false;
   const refine=()=>{
-    if(kind!=='heat')refinePanel(e);
+    if(LAB||kind!=='heat')refinePanel(e);
     e.B.touched=true;
   };
   if(!BLOCK)refine();
@@ -1720,7 +1740,7 @@ const SHRINK = 0.04;
 // bağlıydı; gövdeye tek kutu eklemek/çıkarmak bile fizik motoruna gövdedeki BÜTÜN kutuları yeniden işletiyordu
 // (uçarken kutular sürekli açılıp kapandığı için fizik adımı 0,5 ms yerine 5-10 ms sürüyordu).
 function addCollider(e, half, pos, quat, ref, groups = GR_STATIC) {
-  const k = groups === GR_STATIC ? SHRINK : 0;
+  const k = groups === GR_STATIC && !LAB ? SHRINK : 0;
   const c = world.createCollider(
     RAPIER.ColliderDesc.cuboid(Math.max(0.02, half.x - k), Math.max(0.02, half.y - k), Math.max(0.02, half.z - k))
       .setTranslation(pos.x, pos.y, pos.z)
@@ -1940,7 +1960,7 @@ function breakElem(e, dir, speed, kind) {
   } else if (e.type === 'col') {
     for (const y of [-1, 0, 1]) {
       const pq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.6), 0, rnd(0.6))));
-      spawnPiece('colPart', at(rnd(0.25), (y * CLEAR) / 3, rnd(0.25)), pq, vel().add(new THREE.Vector3(rnd(3), 0, rnd(3))), null, true);
+      spawnPiece('colPart', at(rnd(0.25), (y * shaft) / 3, rnd(0.25)), pq, vel().add(new THREE.Vector3(rnd(3), 0, rnd(3))), null, true);
     }
     for (const s of [-1, 1]) {
       const rq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.5), 0, rnd(0.5))));
@@ -1948,7 +1968,7 @@ function breakElem(e, dir, speed, kind) {
     }
     for (let i = 0; i < 3; i++) spawnPiece('rubble', at(rnd(0.3), rnd(1), rnd(0.3)), q, vel(), null);
   } else if (e.type === 'beam') {
-    for (const x of [-1, 1]) spawnPiece('beamHalf', at((x * PW) / 4, 0, 0), q, vel(), null, true);
+    for (const x of [-1, 1]) spawnPiece('beamHalf', at((x * spanLength) / 4, 0, 0), q, vel(), null, true);
     for (let i = 0; i < 2; i++) spawnPiece('rubble', at(rnd(0.5), 0, 0), q, vel(), null);
   } else if (e.type === 'slab') {
     const o = (S - BEAMW) / 4;
@@ -1977,16 +1997,26 @@ const rubble=BLOCK?rubbleField():null;
 // Kinematik kırıntılarda Rapier teması yerine kısa bir serbest düşüş ve
 // zemin yüksekliği kullanılır. Yük sadece inişte kaydedilir.
 const fallingCores=[];
+const flightTime=(vy,height)=>(vy+Math.sqrt(vy*vy+19.62*height))/9.81;
 function stepCores(dt){
   for(let i=fallingCores.length-1;i>=0;i--){
     const f=fallingCores[i],mesh=f.B.cell.sm[f.pk].mesh;
     f.t+=dt;
+    // Düşerken altına başka bir kiriş inmiş olabilir. Yığının içinden
+    // zemine kadar inip son karede yukarı sıçramasın.
+    if(LAB&&f.origin.y+f.vy*f.t-4.905*f.t*f.t<=f.ground+rubble.maxHeight){
+      const y=f.ground+rubble.baseAt(f.end.x,f.end.z,f.w,f.depth,f.yaw);
+      if(y>f.end.y){
+        f.end.y=y;
+        f.time=y>=f.origin.y?f.t:flightTime(f.vy,f.origin.y-y);
+      }
+    }
     const t=Math.min(1,f.t/f.time);
     _p.lerpVectors(f.origin,f.end,t);
     _p.y+=4.905*f.t*Math.max(0,f.time-f.t);
     _q.slerpQuaternions(f.rotation,f.rest,t);
     if(t===1){
-      _p.y+=rubble.lay(f.end.x,f.end.z,f.w,f.depth,f.h,f.yaw,f.rho);
+      _p.y=f.ground+rubble.lay(f.end.x,f.end.z,f.w,f.depth,f.h,f.yaw,f.rho);
       fallingCores[i]=fallingCores[fallingCores.length-1];fallingCores.pop();
     }
     mesh.setMatrixAt(f.slot,_m.compose(_p,_q,f.scale));
@@ -2017,13 +2047,16 @@ function settleInst(B, pk, slot, wp, velocity) {
     const depth=side?y:d,rho=debrisMaterial(type)[0],targetY=terrainH(x,z)+thickness*.5;
     _q.setFromEuler(_eul.set((side?Math.PI/2:0)+rnd(.11),yaw,rnd(.11),'YXZ'));
     const height=wp.y-targetY;
-    if(half&&height>1.2&&fallingCores.length<96){
+    // Tek deney binasında her taşıyıcı bu listeye en çok bir kere girer.
+    // Rapier bütçesine dokunmadan bütün büyük parçaların düşüşünü göster.
+    if(half&&height>1.2&&(LAB||fallingCores.length<96)){
       const vy=Math.min(2,velocity.y);
-      const time=(vy+Math.sqrt(vy*vy+19.62*height))/9.81;
+      const base=LAB?rubble.baseAt(x,z,w,depth,yaw):0;
+      const time=flightTime(vy,Math.max(.001,height-base));
       const rotation=new THREE.Quaternion();
       _m.fromArray(a,o).decompose(_p,rotation,_v);
-      fallingCores.push({B,pk,slot,w,depth,h:thickness,yaw,rho,t:0,time,rotation,
-        origin:wp.clone(),end:new THREE.Vector3(x,targetY,z),scale:_s.clone(),rest:_q.clone()});
+      fallingCores.push({B,pk,slot,w,depth,h:thickness,yaw,rho,t:0,time,rotation,vy,ground:targetY,
+        origin:wp.clone(),end:new THREE.Vector3(x,targetY+base,z),scale:_s.clone(),rest:_q.clone()});
       sm.mesh.setMatrixAt(slot,_m.compose(wp,rotation,_s));
       return;
     }
@@ -2235,6 +2268,16 @@ function updateSupport(B) {
   if(B.spec.lab){
     const shock=B.shock&&game.elapsed-B.shock.time<.42?B.shock:null;
     const state=B.labLoad=labLoadPaths(B,HP,shock);
+    for(const {e,loose,trim} of state.wallCuts){
+      if(!trim){
+        shatterGlass(e);
+        hideDecos(e);
+      }
+      if(loose.length){
+        refinePanel(e);
+        for(const cell of loose)knockItem(e,cell,'fall');
+      }
+    }
     const fresh=state.unsupported.filter(e=>!e.scheduled);
     if(fresh.length)scheduleFailure(B,fresh);
     trackStress(B,state.support);
@@ -4610,7 +4653,7 @@ function fallingFloor(c,speed,dt){
 // Deney düzeneği doğrudan sonuç atamaz. Kahramanlarla aynı hasar ve
 // taşıyıcı yolunu kullanarak camlı bir göze veya zemin kolonlarına vurur.
 let trialQueue=[],trialStart=0,labClock=0,labRun=1;
-let labScan=false,lastScan;
+let labScan=false,lastScan,lastScanCount=0;
 function labStep(dt){
   const b=buildings[0];
   if(!b?.built)return;
@@ -4638,8 +4681,9 @@ function labStep(dt){
   labClock-=dt;
   if(labClock>0)return;
   labClock=b.labLoad ? .12 : 0;
-  let intact=0,cols=0,broken=0,panes=0;
+  let intact=0,cols=0,broken=0,panes=0,standing=0;
   for(const e of b.elems){
+    if(labScan&&e.state==='static'&&e.type!=='panel'&&!e.fixture)standing++;
     if(e.type==='col'){
       if(e.state==='static')intact++;
       cols++;
@@ -4647,8 +4691,10 @@ function labStep(dt){
     if(e.glass){panes++;if(!e.glass.alive||e.state!=='static')broken++;}
   }
   const peak=b.labLoad?.peak||0;
-  if(labScan&&b.labLoad&&b.labLoad!==lastScan){
-    lastScan=b.labLoad;
+  // Göçme sırasına giren elemanların yükü hemen kalkar, ama kendileri
+  // daha sonra ayrılır. Son ayrılma için yeni bir yük çözümü gerekmeyebilir.
+  if(labScan&&b.labLoad&&(b.labLoad!==lastScan||standing!==lastScanCount)){
+    lastScan=b.labLoad;lastScanCount=standing;
     out.fx.push(['labLoads',labSnapshot(b)]);
   }
   arena.lab={scan:labScan,run:labRun,cols,intact,broken,panes,load:Math.min(999,Math.round(peak*100)),

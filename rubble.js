@@ -44,7 +44,7 @@ export function brokenBlock(reinforced){
   return g;
 }
 
-export function masonry(scene,camera,terrain,low,dust){
+export function masonry(scene,camera,terrain,low,dust,gravity=22){
   const surface=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,flatShading:true});
   function pool(cap,reinforced){
     const mesh=new T.InstancedMesh(brokenBlock(reinforced),surface,cap);
@@ -101,7 +101,7 @@ export function masonry(scene,camera,terrain,low,dust){
         first=Math.min(first,r.index);last=Math.max(last,r.index);
         const {p,v,scale}=r;
         r.age+=dt;
-        v.y-=22*dt;
+        v.y-=gravity*dt;
         v.multiplyScalar(1/(1+.14*dt));
         p.addScaledVector(v,dt);
         r.angle+=dt*r.spin;

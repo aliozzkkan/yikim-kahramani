@@ -2,9 +2,15 @@
 
 Taksim Meydanı, İstiklal Caddesi veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=183) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=184) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 [**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=182) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+
+**v184 · Yıkım Laboratuvarı’nda kolon ve cephe onarımı**
+
+[**Solar ile dene**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=solar&v=184) · [Aynı kesiklerden sonra iki sürümün görüntüsü](docs/v184.md)
+
+Kiriş kırıldığında kolonlar kat birleşiminde kesintisiz devam eder. Lazerle duvarı kestiğinde yalnızca sağlam bir dayanağı kalan bölümler yerinde durur. Kırılan camın yerinde görünmez bir çarpışma kutusu kalmaz.
 
 **v183 · Yıkım Laboratuvarı**
 

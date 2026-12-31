@@ -40,6 +40,7 @@ if (isMainThread) {
   scenario('Kül Meydanı · düşen döşeme ve boşluğun altında kalma','mahalle',{falling:true});
   scenario('İstiklal · tramvay teması, Galatasaray kapısı ve Çiçek Pasajı','mahalle',{map:'istiklal',hero:'vega'});
   scenario('İstiklal · vagon lazeri keser ve pasaj kat kat çöker','mahalle',{map:'istiklal',hero:'solar',passage:true});
+  scenario('Yıkım laboratuvarı · Solar kesikleri, kolon birleşimleri ve balkon','mahalle',{map:'lab',hero:'solar'});
   scenario('Yıkım laboratuvarı · cephe, köşe, göçerken sıfırlama ve Titan yumruğu','mahalle',{map:'lab',hero:'titan'});
   scenario('Taksim · AKM fuayesi, meydan zemini ve Cumhuriyet Anıtı','mahalle',{map:'taksim',hero:'vega'});
   scenario('Taksim · tam maç ve sınırlar','mahalle',{map:'taksim',hero:'solar',fullMatch:true});
@@ -523,6 +524,81 @@ if (isMainThread) {
     assert.equal(probe.gap,0);
     assert.equal(probe.ceiling,6);
     assert.ok(probe.peak>.3,JSON.stringify(probe));
+  }else if(map==='lab'&&hero==='solar'){
+    // Solar'ın POV kamerasından gerçek ısı ışınıyla önce camı, sonra
+    // çevresindeki duvarı kes. Binanın toplam canı bu hatayı gösteremez.
+    for(let j=0;j<80;j++)await step();
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings[0];
+    const cell=e=>b.cell.sm[e.pk].mesh.m.subarray(e.slot*16,e.slot*16+16);
+    const columns=b.elems.filter(e=>e.type==='col');
+    assert.equal(columns.length,150);
+    for(const e of columns){
+      const m=cell(e),box=[...e.colliders][0];
+      const drawn=2.75*m[5];
+      assert.ok(Math.abs(drawn-2*box.halfExtents().y)<1e-5);
+      assert.ok(Math.abs(m[13]-drawn/2-e.story*3.2)<1e-5);
+      assert.ok(Math.abs(m[13]+drawn/2-(e.story+1)*3.2)<1e-5);
+    }
+    const beams=b.elems.filter(e=>e.type==='beam');
+    assert.equal(beams.length,245);
+    for(const e of beams){
+      const m=cell(e),width=3.45*Math.hypot(m[0],m[2]);
+      assert.ok(Math.abs(width-4)<1e-5);
+      assert.ok(Math.abs(width-2*[...e.colliders][0].halfExtents().x)<1e-5);
+    }
+    const balcony=()=>b.byStory[1].find(e=>e.mount&&e.pos.x===4&&e.pos.z===8);
+    const wall=balcony();
+    const trim=wall.decos.find(d=>d.m==='labBalcony');
+    const visible=()=>b.cell.sm[trim.m].mesh.m[trim.slot*16+5]!==0;
+    async function laser(point){
+      const [x,y,z]=state.player.pos,dx=x-point.x,dz=z-point.z;
+      const aim={cam:'pov',yaw:Math.atan2(dx,dz),pitch:Math.atan2(point.y-y-.75,Math.hypot(dx,dz))};
+      await step(aim);
+      for(let i=0;i<2;i++)await step({...aim,heat:true});
+      await step(aim);
+    }
+    await laser(wall.glass.pos);
+    assert.ok(!wall.glass.alive&&visible());
+    assert.equal(wall.colliders.size,wall.items.length);
+    for(const t of wall.items)if(t.r||t.c!==3)await laser(t.pos);
+    for(let j=0;j<30;j++)await step();
+    assert.equal(wall.items.filter(t=>t.alive).length,1);
+    assert.equal(wall.colliders.size,1);
+    assert.equal(visible(),false);
+    // Son hücreyi taşıyan kirişi kesince uzaktaki kolon onu tutamaz.
+    const {sill}=wall.mount;
+    S.hitElem(sill,1e4,'heat',sill.pos,null,0,0);
+    for(let j=0;j<120;j++)await step();
+    assert.notEqual(wall.state,'static');
+    assert.equal(wall.colliders.size,0);
+    await step({},['labReset']);
+    for(let j=0;j<80;j++)await step();
+    assert.equal(state.game.lab.intact,150);
+    assert.equal(state.game.lab.broken,0);
+    assert.equal(S.colRef.size,b.elems.length);
+
+    // Görsel karşılaştırmadaki ön cephe kesimi. Üç aksta beşer katın
+    // yan desteğini kaldır. Arka akslar hâlâ yapıyı taşıyabilmeli.
+    const v=new S.THREE.Vector3(0,0,-1);
+    const front=e=>Math.abs(e.pos.x-2)<=6&&e.pos.z>=5;
+    const restored=b.elems.filter(e=>e.type==='col'),target=balcony();
+    assert.equal(restored.length,150);
+    assert.ok(target.glass.alive&&target.decos.some(d=>d.m==='labBalcony'));
+    for(const e of b.elems.filter(front)){
+      if(e===target){
+        for(const t of e.items)if(t.r||t.c<3)S.hitElem(e,1e4,'heat',t.pos,v,0,.22);
+      }else if(e.type==='beam'||e.type==='slab'||e.type==='panel'&&(e.fixture||e.story!==1)){
+        S.breakElem(e,v,0,'heat');
+      }
+    }
+    for(let j=0;j<540;j++)await step();
+    assert.equal(state.game.lab.intact,135);
+    assert.ok(restored.filter(front).every(e=>e.state!=='static'));
+    assert.ok(restored.filter(e=>!front(e)).every(e=>e.state==='static'));
+    assert.ok(b.elems.filter(e=>front(e)&&e.mount).every(e=>e.state!=='static'));
+    assert.equal(state.game.lab.pending,0);
+    assert.equal(state.game.lab.falling,0);
   }else if(map==='lab'){
     async function advance(frames,action,opts={}){
       for(let i=0;i<frames;i++)await step(opts,i===0&&action?[action]:[]);
@@ -615,11 +691,22 @@ if (isMainThread) {
     assert.ok((await inspect()).corner<hit.corner);
     await reset(6);
 
-    await advance(1080,'labBase');
+    // Planlanmış son kiriş grubu ayrıldığında analiz katmanı da
+    // boşalmalı. Son yük hesabı kopuştan daha önce bitmiş olabilir.
+    let lastOverlay;
+    for(let j=0;j<1080;j++){
+      await step({},j===0?['labScan','labBase']:[]);
+      for(const fx of state.fx)if(fx[0]==='labLoads')lastOverlay=fx[1];
+    }
+    assert.equal(state.game.lab.scan,true);
+    assert.equal(lastOverlay.length,0);
     const total=await inspect();
     assert.equal(state.game.lab.pending,0);
     assert.equal(state.game.lab.intact,0);
     assert.ok(total.tiles>0);
+    assert.equal(total.cores,0);
+    assert.equal(total.chunks,0);
+    assert.equal(total.mass,0);
     await reset(7);
   }else if(map==='taksim'&&!workerData.fullMatch){
     const {plazaPoint,plazaYaw,akmZ,focus}=await import('../taksim-layout.js');

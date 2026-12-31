@@ -143,3 +143,16 @@ test('Mahalle · uzaktaki eşya çizilmez, yakında ve doğru katta aynı parça
   assert.equal(visible(1,1,false),false);
   assert.equal(visible(1,1),true);
 });
+
+test('İniş düzlemini okumak enkaza önceden yük eklemez',()=>{
+  const pile=rubbleField();
+  assert.equal(pile.baseAt(0,0,1,1,0),0);
+  assert.equal(pile.tileCount,0);
+  pile.lay(0,0,2,2,.65,0,2.4);
+  for(const [w,d,yaw] of [[4,.45,.7],[.04,3,0],[3.55,3.55,.3]]){
+    const pressure=pile.sample(0,0,0,.33),base=pile.baseAt(0,0,w,d,yaw);
+    assert.ok(base>0);
+    assert.equal(pile.sample(0,0,0,.33),pressure);
+    assert.equal(pile.lay(0,0,w,d,.45,yaw,2.4),base);
+  }
+});
