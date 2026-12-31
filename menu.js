@@ -1,5 +1,5 @@
-import {istiklalArea} from './istiklal.js?v=181';
-import {districtArea} from './neighborhood.js?v=181';
+import {istiklalArea} from './istiklal.js?v=182';
+import {districtArea} from './neighborhood.js?v=182';
 import {DEFAULT_FOV,povFov} from './pov-camera.js?v=174';
 import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=171';
 import { resource } from './resources.js';
@@ -59,11 +59,12 @@ if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=qu
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'mahalle',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:playableHero(query.get('hero') || settings.hero).id};
 const districts={
-  istiklal:['İstiklal Caddesi','Beyoğlu · Galatasaray’dan Atlas Pasajı’na kadar T2 hattında savaş. Çiçek Pasajı’nın içinden geçerek rakiplerini şaşırt.',istiklalArea,'istiklal/arena-181.jpg'],
+  taksim:['Taksim Meydanı','Cumhuriyet Anıtı’nda başla. AKM’nin fuayesine veya T2 raylarını izleyerek İstiklal’e ulaş.',istiklalArea,'istiklal/taksim-182.jpg'],
+  istiklal:['İstiklal Caddesi','Beyoğlu · Galatasaray’dan başla, pasajların içinden geç ve rayları Taksim Meydanı’na kadar izle.',istiklalArea,'istiklal/arena-181.jpg'],
   kul:['Kül Meydanı','Dört kavşak, çatılar, dükkânlar ve otoparklar arasında savaş.',districtArea,'kul-meydani.jpg']
 };
-sel.district=query.get('harita')==='istiklal'?'istiklal':'kul';
-const selectedMap=()=>sel.mode==='mahalle'&&sel.district==='istiklal'?'istiklal':sel.map;
+sel.district=Object.hasOwn(districts,query.get('harita'))?query.get('harita'):'kul';
+const selectedMap=()=>sel.mode==='mahalle'&&sel.district!=='kul'?sel.district:sel.map;
 const districtImage=id=>'url("'+resource('docs/'+districts[id][3])+'")';
 sel.rival=isPlayable(query.get('rakip'))?query.get('rakip'):'';
 for(const h of playableHeroes)$('rival').add(new Option('Düello · '+h.name,h.id));
@@ -433,7 +434,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?districts[sel.district][0]:maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=181');
+    game=await import('./game-mt.js?v=182');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

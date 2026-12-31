@@ -1,7 +1,8 @@
-import {tramModel} from './pera-tram.js?v=181';
+import {squareView} from './taksim-view.js?v=182';
+import {tramModel} from './pera-tram.js?v=182';
 import {resource} from './resources.js';
 import * as T from './vendor/three.module.min.js';
-import {localPoint,railX,rails,stationZ,tramAt,gate,trees} from './istiklal.js?v=181';
+import {localPoint,railX,rails,stationZ,agaZ,terminalZ,gate,trees} from './istiklal.js?v=182';
 
 const pi=Math.PI,iron=0x272930,gold=0xc59446,cream=0xf0e4c7;
 const Y=new T.Vector3(0,1,0),v=(...args)=>new T.Vector3(...args);
@@ -43,7 +44,9 @@ function streetCut(){
       let count=0,changed=false;
       for(let i=0;i<entries.length;i++){
         const {m,col,bounds,fine}=entries[i];
-        if(!frustum.intersectsSphere(bounds)||fine&&pos.distanceToSquared(bounds.center)>88**2)continue;
+        if(!frustum.intersectsSphere(bounds))continue;
+        const d2=pos.distanceToSquared(bounds.center);
+        if(fine&&d2>88**2||bounds.radius<8&&d2>210**2)continue;
         if(indices[count]!==i){
           indices[count]=i;changed=true;
           mesh.setMatrixAt(count,m);mesh.setColorAt(count,col);
@@ -60,7 +63,7 @@ function streetCut(){
 // Yüzlerce parmaklık, doğrama, lamba ve ray için ayrı çizim çağrısı açma.
 function batch(parent,mobile=false,street=false){
   const blocks=[],rounds=[],lights=[],labels=[];
-  const cut=mobile&&street?streetCut():null;
+  const cut=street?streetCut():null;
   const detail=[],starts=new Map();
   // Vagonun içi aynı çizimin sonunda durur. Uzaklaşırken yalnızca
   // örnek sayısı değişir, GPU tamponu veya matrisi yeniden oluşturulmaz.
@@ -98,7 +101,8 @@ function batch(parent,mobile=false,street=false){
     }
     if(!labels.length)return;
     const pos=[],uv=[],index=[],n=labels.length;
-    const map=paint(512,96*n,c=>{
+    const map=paint(512,Math.min(2048,96*n),c=>{
+      c.scale(1,c.canvas.height/(96*n));
       labels.forEach(({text,x,y,z,w,h,yaw,bg,ink,serif},i)=>{
         c.save();c.translate(0,96*i);
         if(street||text.includes('TAKSİM')){c.fillStyle=bg;c.fillRect(0,0,512,96);}
@@ -149,7 +153,7 @@ function paving(scene,mobile){
     }
     c.putImageData(pixels,0,0);
   });
-  tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.repeat.set(72,72);
+  tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.repeat.set(108,252);
   // Mermerin doğal damarını kesme taş dokusuna bir kere işle.
   // Görüntü gelene kadar yerel derz dokusu kullanılabilir.
   new T.ImageLoader().load(resource('assets/pera-marble.jpg').href,img=>{
@@ -159,7 +163,7 @@ function paving(scene,mobile){
   });
   const material=new T.MeshStandardMaterial({map:tile,roughness:.88,metalness:.035,
     bumpMap:mobile?null:tile,bumpScale:.014});
-  const ground=new T.Mesh(new T.PlaneGeometry(384,384).rotateX(-pi/2),material);
+  const ground=new T.Mesh(new T.PlaneGeometry(576,1344).rotateX(-pi/2).translate(0,0,-430),material);
   if(mobile)ground.renderOrder=7;
   ground.receiveShadow=true;scene.add(ground);
   return material;
@@ -172,11 +176,12 @@ function stoneLanes(scene,city,map){
   for(const road of city.roads){
     if(road.c==='major'&&road.w===14)continue;
     const sign=road.pts.some(([x])=>x>6)?1:-1;
-    const bounds=sign>0?5.9:4.55;
     for(let i=1;i<road.pts.length;i++){
       let [x0,z0]=road.pts[i-1],[x1,z1]=road.pts[i];
+      const z=(z0+z1)*.5;
+      const edge=z<-165?railX(z)+sign*4.55:sign>0?5.9:-4.55;
+      const bounds=sign*edge;
       if(Math.max(sign*x0,sign*x1)<=bounds)continue;
-      const edge=sign*bounds;
       if(sign*x0<bounds){z0+=(z1-z0)*(edge-x0)/(x1-x0);x0=edge;}
       if(sign*x1<bounds){z1+=(z0-z1)*(edge-x1)/(x0-x1);x1=edge;}
       const dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz),width=road.w*.39;
@@ -184,7 +189,7 @@ function stoneLanes(scene,city,map){
         const n=pos.length/3;
         for(const [u,t] of [[a,0],[b,0],[b,1],[a,1]]){
           pos.push(x0+dx*t-dz/len*u,.004,z0+dz*t+dx/len*u);
-          uv.push(u/256,t*len/256);
+          uv.push(u/384,t*len/896);
           colors.push(value,value*.988,value*.96);
         }
         idx.push(n,n+1,n+2,n,n+2,n+3);
@@ -223,7 +228,7 @@ function tracks(b,mobile){
       rod(iron,v(x,5.65,z),v(u,5.65,w),.019);
     }
   }
-  for(let step=-150;step<=111;step+=18){
+  for(let step=-654;step<=111;step+=18){
     // Pasajların yazılarını ve açık kapılarını boş bırak.
     const z=step===-132?-124:step===-24?-20:step;
     for(const side of [-1,1]){
@@ -244,8 +249,8 @@ function tracks(b,mobile){
       }
     }
   }
-  for(let z=-161;z<103;z+=4){
-    if([-134,-93,-78,-42,-13,0,29,50,89].some(c=>Math.abs(z-c)<4))continue;
+  for(let z=-625;z<103;z+=4){
+    if([-518,-449,-425,-395,-343,-299,-265,-206,-179,-134,-93,-78,-42,-13,0,29,50,89].some(c=>Math.abs(z-c)<4))continue;
     const offset=z<-78||z>75?railX(z,false):0;
     for(const x of [offset-3.84,offset+(z<-78?4.09:5.35)]){
       pole(iron,x,.36,z,.081,.72);
@@ -274,6 +279,12 @@ function tracks(b,mobile){
     const z=marketZ-2.37+.28*i,y=3.94+.53*Math.cos((i-8.5)*.18);
     pole(iron,-6.18,(y+3.86)*.5,z,.022,y-3.86);
     glow(-6.18,y,z,.069,.081,.079);
+  }
+  for(const [name,z] of [['HÜSEYİN AĞA CAMİİ',agaZ],['TAKSİM',terminalZ]]){
+    const x=railX(z)+3.26;
+    pole(iron,x,1.59,z,.064,3.18);
+    box(iron,x,2.973,z,2.88,.542,.118);
+    for(const side of [-1,1])label(name,x,2.973,z+.068*side,2.86,.51,side>0?0:pi,'#991922','#ffffff');
   }
   const z=stationZ;
   pole(iron,3.72,1.71,z,.074,3.42);
@@ -421,7 +432,7 @@ function clip(ring,axis,limit,sign){
   return out;
 }
 function backdrop(scene,city,mobile){
-  const {minX,maxX,minZ,maxZ}=city.bounds;
+  const {maxZ}=city.bounds,minX=-46,maxX=46,minZ=-644;
   const pos=[],uv=[],idx=[],colors=[];
   const tile=paint(256,256,c=>{
     c.fillStyle='#ffeee2';c.fillRect(0,0,256,256);
@@ -456,43 +467,80 @@ function backdrop(scene,city,mobile){
     for(const [x,z] of pts)vertex(x,h,z,.05,.05,roof);
     for(const [a,b,c] of triangles)idx.push(k+a,k+c,k+b);
   }
-  city.plan.buildings.forEach(({p,h},id)=>{
+  const seen=new Set();
+  // Aynı malzeme ve indeks tamponu üzerinde kuzey-güney aralığını daralt.
+  const strips=[];
+  const buildings=city.plan.buildings.concat(Object.values(city.north.buildings));
+  buildings.forEach(({p,h},id)=>{
+    const key=p[0]+','+p[1]+','+p[2]+','+p[3];
+    if(seen.has(key))return;
+    seen.add(key);
     const ring=[];
     for(let i=0;i<p.length;i+=2)ring.push(localPoint(p[i],p[i+1]));
-    if(!ring.some(([x,z])=>Math.abs(x)<138&&z>minZ-77&&z<maxZ+77))return;
+    if(!ring.some(([x,z])=>Math.abs(x)<138&&z>minZ&&z<maxZ+77))return;
+    strips.push({ring,h,id,z:ring[0][1]});
+  });
+  const ranges=[];
+  for(const {ring,h,id,z} of strips.sort((a,b)=>a.z-b.z)){
+    ranges.push({z,start:idx.length});
     fill(clip(ring,0,minX-1,-1),h,id);
     fill(clip(ring,0,maxX+1,1),h,id);
     const band=clip(clip(ring,0,minX-1,1),0,maxX+1,-1);
-    fill(clip(band,1,minZ-1,-1),h,id);
+
     fill(clip(band,1,maxZ+1,1),h,id);
-  });
+  }
   const m=surface(pos,uv,idx,new T.MeshLambertMaterial({side:T.DoubleSide,map:tile,vertexColors:true}),colors);
   if(mobile)m.renderOrder=8;
   m.receiveShadow=true;scene.add(m);
+  let last=Infinity;
+  const radius=mobile?280:415;
+  return z=>{
+    if(Math.abs(last-z)<4)return;
+    last=z;
+    const at=z0=>{
+      let a=0,b=ranges.length;
+      while(a<b){
+        const mid=(a+b)>>1;
+        if(ranges[mid].z<z0)a=mid+1;else b=mid;
+      }
+      return ranges[a]?.start??idx.length;
+    };
+    const start=at(z-radius),end=at(z+radius);
+    m.visible=end>start;
+    m.geometry.setDrawRange(start,end-start);
+  };
 }
 
 export function istiklalView(scene,city,mobile,elm){
   const b=batch(scene,mobile,true);
   const stone=paving(scene,mobile);
   const lanes=stoneLanes(scene,city,stone.map);
-  backdrop(scene,city,mobile);tracks(b,mobile);
-  const flag=school(scene,b);
-  garden(scene,b,mobile,elm);
+  const sideStreets=backdrop(scene,city,mobile);
+  tracks(b,mobile);
+  const campus=new T.Group();scene.add(campus);
+  const flag=school(campus,b);
+  garden(campus,b,mobile,elm);
   b.seal();
   const {car,interior}=tramModel(scene,mobile,batch,paint);
+  const square=squareView(scene,mobile,{batch,paint,random});
   let warned=false,clack=-1,previous=-1;
   return (time,climate,camera,sfx)=>{
-    const t=tramAt(time);
+    square(camera,time,climate);
+    sideStreets(camera.position.z);
+    campus.visible=camera.position.z>(mobile?-256:-396);
+    const t=city.tramAt(time);
     car.position.set(t.x,0,t.z);car.rotation.y=t.yaw;
     stone.roughness=.87-climate.wet*.66;
     stone.color.setScalar(1-.35*climate.wet);
     lanes.color.copy(stone.color);
     b.cut?.update(camera);
-    interior(camera.position.distanceToSquared(car.position)<(mobile?19:39)**2);
+    const dist=camera.position.distanceToSquared(car.position);
+    car.visible=dist<(mobile?246:391)**2;
+    interior(dist<(mobile?19:39)**2);
     if(previous===time)return;
     previous=time;
-    flag(time);
-    const p=camera.position,dist=p.distanceToSquared(car.position);
+    if(campus.visible)flag(time);
+    const p=camera.position;
     const close=dist<22**2;
     const approaching=close&&Math.abs(p.x-t.x)<4.2&&(p.z-t.z)*t.dir>2;
     const ring=t.dwell>.05&&t.dwell<.89&&close||t.speed>3&&approaching;

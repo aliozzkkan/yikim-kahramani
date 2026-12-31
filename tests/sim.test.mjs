@@ -40,6 +40,8 @@ if (isMainThread) {
   scenario('Kül Meydanı · düşen döşeme ve boşluğun altında kalma','mahalle',{falling:true});
   scenario('İstiklal · tramvay teması, Galatasaray kapısı ve Çiçek Pasajı','mahalle',{map:'istiklal',hero:'vega'});
   scenario('İstiklal · vagon lazeri keser ve pasaj kat kat çöker','mahalle',{map:'istiklal',hero:'solar',passage:true});
+  scenario('Taksim · AKM fuayesi, meydan zemini ve Cumhuriyet Anıtı','mahalle',{map:'taksim',hero:'vega'});
+  scenario('Taksim · tam maç ve sınırlar','mahalle',{map:'taksim',hero:'solar',fullMatch:true});
   scenario('İstiklal · tam maç ve sınırlar','mahalle',{map:'istiklal',hero:'solar',fullMatch:true});
   scenario('Yaya kahraman üç açık koridordan geçer','mahalle',{lanes:true,hero:'vega'});
   for(const mode of ['mahalle','arena','antrenman','gorev','hikaye','serbest','yaris'])
@@ -520,6 +522,27 @@ if (isMainThread) {
     assert.equal(probe.gap,0);
     assert.equal(probe.ceiling,6);
     assert.ok(probe.peak>.3,JSON.stringify(probe));
+  }else if(map==='taksim'&&!workerData.fullMatch){
+    const {plazaPoint,plazaYaw,akmZ,focus}=await import('../taksim-layout.js');
+    assert.equal(state.bots.length,6);
+    assert.deepEqual([state.game.ringX,state.game.ringZ],focus);
+    assert.equal(state.game.countdown,65);
+    for(const [from,to,lo,hi] of [[9,0,3,5],[akmZ+3,akmZ,akmZ-8,akmZ-3]]){
+      const [x,z]=plazaPoint(0,from);
+      await send({t:'eval',src:`
+        for(const b of S.bots){b.wait=1e3;b.stun=1e3;}
+        S.player.pos.set(${x},1.1,${z});
+        S.player.vel.setScalar(0);S.player.invuln=200;
+      `});
+      for(let i=0;i<100;i++)await step({yaw:plazaYaw,keys:['KeyW']});
+      const [u,y,v]=state.player.pos,[ox,oz]=plazaPoint(0,0);
+      const local=(u-ox)*Math.sin(plazaYaw)+(v-oz)*Math.cos(plazaYaw);
+      assert.ok(y>.4&&y<2&&local>=lo&&local<=hi,JSON.stringify([from,to,local,u,y,v]));
+    }
+    const [x,z]=plazaPoint(-50,-168);
+    await send({t:'eval',src:`S.player.pos.set(${x},1.1,${z});S.player.vel.setScalar(0);`});
+    for(let i=0;i<100;i++)await step({yaw:plazaYaw+Math.PI/2,keys:['KeyW']});
+    assert.ok(state.player.pos[1]>4.3&&state.player.pos[1]<5.3,JSON.stringify(state.player.pos));
   }else if(map==='istiklal'&&!workerData.fullMatch){
     assert.equal(state.bots.length,playableHeroes.length-1);
     assert.ok(Math.abs(state.player.pos[0]-2.95)<.01);
@@ -741,7 +764,7 @@ if (isMainThread) {
     await step({cam:'pov',yaw:0,pitch:0});
     assert.equal(state.camK,1);
   }else if(workerData.fullMatch){
-    const bounds=map==='istiklal'?istiklalZone:districtZone;
+    const bounds=['istiklal','taksim'].includes(map)?istiklalZone:districtZone;
     let peak=0,broken=0;
     for(let tick=0;tick<9600&&!state.game.end;tick++){
       const p=state.player,dist=b=>Math.hypot(...b.pos.map((x,i)=>x-p.pos[i]));

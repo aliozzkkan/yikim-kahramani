@@ -1,5 +1,5 @@
-import {atlasDoor,passageArch,peraFront,peraShop} from './pera-facade.js?v=181';
-import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=181';
+import {atlasDoor,passageArch,peraFront,peraShop} from './pera-facade.js?v=182';
+import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=182';
 import {aperture} from './city-lod.js?v=172';
 // =====================================================================
 // SİMÜLASYON İŞ PARÇACIĞI (Web Worker)
@@ -10,7 +10,7 @@ import {aperture} from './city-lod.js?v=172';
 import {area,areas,stepArea,ringStats,sphereStats} from './skill-zones.js?v=171';
 import {titan,titanForce,titanScale,jumpInput,stone} from './titan-kit.js?v=171';
 import { legs } from './locomotion.js?v=166';
-import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=166';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor } from './flight-zone.js?v=182';
 import { parkTypes, parkFurniture } from './park-props.js?v=166';
 import { expandCity } from './districts.js?v=166';
 import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=166';
@@ -22,10 +22,10 @@ import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
 import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=173';
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=173';
 import RAPIER from './vendor/rapier.es.js';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=181';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=182';
 import { contactTime,price,pressureRange } from './combat.js?v=171';
 import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=177';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=181';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=182';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
 await RAPIER.init();
@@ -79,7 +79,7 @@ class DataMesh {
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
 import {facadeDetail} from './district-facade.js?v=166';
-import { neighborhood, groundOpening, districtPlan, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=181';
+import { neighborhood, groundOpening, districtPlan, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=182';
 import {trainingMap,rangeZone,rangeStart,rangeCamera,rangeAim,stations,targetHP,trainingMeter} from './training.js?v=166';
 const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye', 'antrenman'].includes(m) ? m : 'gorev'; })();
 const BLOCK=MODE==='mahalle', TRAINING=MODE==='antrenman';
@@ -89,8 +89,9 @@ const practice=TRAINING?trainingMeter():null;
 const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = TRAINING || BLOCK || MODE === 'arena' || STORY;
 // zorluk (z=0 kolay, 1 normal, 2 zor) ve düşman dronları (dr=0 kapalı)
 const _prm = new URL(import.meta.url).searchParams;
-import {istiklal,fixedParts,tramAt} from './istiklal.js?v=181';
-const ISTIKLAL=BLOCK&&_prm.get('harita')==='istiklal';
+import {istiklal,fixedParts} from './istiklal.js?v=182';
+const TAKSIM=BLOCK&&_prm.get('harita')==='taksim';
+const ISTIKLAL=TAKSIM||BLOCK&&_prm.get('harita')==='istiklal';
 const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(import.meta.url);
 const chapter=chapterFor(MAP), chapterIndex=chapters.indexOf(chapter);
 const rank=heroRank(STORY?_prm.get('xp'):0);
@@ -177,7 +178,7 @@ const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASS
 // Fizik dünyası + arazi
 // =====================================================================
 // Gerçek Hollywood haritası (OpenStreetMap verisinden üretilmiş city.json)
-const CITY = ISTIKLAL?istiklal():TRAINING?trainingMap():BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
+const CITY = ISTIKLAL?istiklal(TAKSIM):TRAINING?trainingMap():BLOCK?neighborhood():expandCity(MAP,await (await fetch(resource(mapFile(MAP)))).json());
 const zone=TRAINING?rangeZone:BLOCK?CITY.bounds:zones[MAP];
 const TERR = makeTerrain(CITY);
 const approaches = bridgeApproaches(CITY);
@@ -188,7 +189,7 @@ world.timestep = 1 / 60;
 
 let groundHandle = -1;
 if(ISTIKLAL){
-  groundHandle=world.createCollider(RAPIER.ColliderDesc.cuboid(64,.25,192).setTranslation(0,-.25,0).setFriction(1)).handle;
+  groundHandle=world.createCollider(RAPIER.ColliderDesc.cuboid(208,.25,575).setTranslation(0,-.25,-430).setFriction(1)).handle;
 }else if(BLOCK){
   const {vertices,indices}=districtFloor();
   const floor=RAPIER.ColliderDesc.trimesh(vertices,indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
@@ -3004,18 +3005,21 @@ function wakeArea(center, r) {
 const START = MAP === 'istanbul' ? { p: [-610, 42, -235], yaw: -1.62 } : MAP === 'manhattan' ? { p: [-399, 15, -285], yaw: Math.PI } : { p: [0, 22, 0], yaw: -Math.PI / 2 };
 // İlk arena çatışmasını çatıların altına, sokağa yaklaştır.
 if (ARENA) START.p[1] = MAP === 'hollywood' ? 7.5 : MAP === 'manhattan' ? 11 : 12;
-if(BLOCK){const [x,z]=(CITY.spawns??spawns)[0];START.p=[x,1.1,z];START.yaw=ISTIKLAL?Math.PI:0;}
+if(BLOCK){const [x,z]=(CITY.spawns??spawns)[0];START.p=[x,1.1,z];START.yaw=CITY.spawnYaw??0;}
 if(TRAINING){START.p=rangeStart;START.yaw=0;}
-const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: TRAINING?0:ISTIKLAL?.075:BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
+const player = { pos: new THREE.Vector3(...START.p), vel: new THREE.Vector3(), yaw: START.yaw, pitch: TRAINING?0:TAKSIM?.152:ISTIKLAL?.075:BLOCK?.035:MAP === 'istanbul' ? -0.05 : -0.12, tilt: 0 };
 // ---------------------------------------------------------------------
 // Dövüş. Oyuncu ve bot aynı hasarı, zırhı, yetenekleri ve savrulmayı kullanır.
 // Ağda darbe, hedefin kendi bilgisayarında son konum geçmişiyle sınanır.
 // ---------------------------------------------------------------------
 const bots = [];
 let peerId=null,peers = [], spawnSlot = 0, botSerial = 0;
-const openingRadius=BLOCK?Math.ceil(Math.hypot(Math.max(-zone.minX,zone.maxX),Math.max(-zone.minZ,zone.maxZ),zone.ceiling-circle.centerY)):86;
+const [ringX,ringZ]=CITY.circleCenter??[0,0];
+// Bir yaya kahraman diğer başlangıç noktasına ulaşmadan meydanı kapatma.
+const crossingTime=ISTIKLAL?40:0;
+const openingRadius=ISTIKLAL?Math.ceil(Math.max(...zone.outline.map(([x,z])=>Math.hypot(x-ringX,z-ringZ,zone.ceiling-circle.centerY)))):BLOCK?Math.ceil(Math.hypot(Math.max(-zone.minX,zone.maxX),Math.max(-zone.minZ,zone.maxZ),zone.ceiling-circle.centerY)):86;
 const arena = { wave: 0, waves: BLOCK?1:3, radius:openingRadius, feed:[], waveT: 0, kills: 0, counters: 0 };
-if(BLOCK)Object.assign(arena,{phase:0,countdown:circle.start,outside:false});
+if(BLOCK)Object.assign(arena,{ringX,ringZ,phase:0,countdown:circle.start+crossingTime,outside:false});
 if(STORY)arena.waves=2;
 if(RIVAL)arena.waves=1;
 const history = Array.from({ length: 18 }, () => ({ t: -1, pos: new THREE.Vector3() }));
@@ -4304,13 +4308,14 @@ function chooseRival(b,dt){
   return b.target=next;
 }
 function closeCircle(dt){
-  arena.radius=safeRadius(game.elapsed,openingRadius);
-  arena.countdown=Math.max(0,Math.ceil(circle.start-game.elapsed));
-  const phase=game.elapsed>=circle.final?3:arena.radius<=15?2:arena.countdown?0:1;
+  const ringTime=game.elapsed-crossingTime;
+  arena.radius=safeRadius(ringTime,openingRadius);
+  arena.countdown=Math.max(0,Math.ceil(circle.start-ringTime));
+  const phase=ringTime>=circle.final?3:arena.radius<=15?2:arena.countdown?0:1;
   if(phase && phase!==arena.phase){arena.phase=phase;Sfx.circle(phase);}
   if(!phase)return;
   for(const a of [...bots,player]){
-    const d=Math.hypot(a.pos.x,a.pos.z,a.pos.y-circle.centerY);
+    const d=Math.hypot(a.pos.x-ringX,a.pos.z-ringZ,a.pos.y-circle.centerY);
     const outside=d>arena.radius;
     if(a===player)arena.outside=outside;
     if(outside||phase===3){
@@ -4407,8 +4412,8 @@ function updateBot(b, dt) {
     else travel.addScaledVector(b.hook.point.clone().sub(b.pos).normalize(),26);
   }
   if(BLOCK && arena.phase){
-    const r=Math.hypot(b.pos.x,b.pos.z);
-    if(r>arena.radius*.72)travel.lerp(V3(-b.pos.x,0,-b.pos.z).normalize().multiplyScalar(18),Math.min(.94,(r-arena.radius*.72)*.16));
+    const r=Math.hypot(b.pos.x-ringX,b.pos.z-ringZ);
+    if(r>arena.radius*.72)travel.lerp(V3(ringX-b.pos.x,0,ringZ-b.pos.z).normalize().multiplyScalar(18),Math.min(.94,(r-arena.radius*.72)*.16));
     if(b.pos.y>arena.radius*.6)travel.y=-14;
   }
   if(BLOCK&&b.pressure>0&&!b.attack&&!b.stun){
@@ -4419,7 +4424,7 @@ function updateBot(b, dt) {
       for(let i=0;i<8;i++){
         const x=Math.cos(i*Math.PI/4),z=Math.sin(i*Math.PI/4);
         const px=b.pos.x+3*x,pz=b.pos.z+3*z;
-        const cost=rubble.sample(px,pz,0,.36)+Math.max(0,Math.hypot(px,pz)-arena.radius)*2
+        const cost=rubble.sample(px,pz,0,.36)+Math.max(0,Math.hypot(px-ringX,pz-ringZ)-arena.radius)*2
           -.01*(x*travel.x+z*travel.z);
         if(cost<best){best=cost;b.escape.set(x*14,9,z*14);}
       }
@@ -4599,25 +4604,27 @@ const sweep = heroSweep(S, H);
 // Sabit çevre ve hareketli vagon, kahraman taraması ile Rapier ışınlarında
 // aynı kutuyu paylaşır. Bina elemanı olmadıkları için enkaz listesine girmezler.
 const streetSolids=[],streetHandles=new Set();
-function streetBox(x,y,z,w,h,d,moving=false){
+function streetBox(x,y,z,w,h,d,moving=false,yaw=0,roll=0){
   const pos=V3(x,y,z),half=V3(w/2,h/2,d/2),quat=new THREE.Quaternion();
   const body=moving?world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x,y,z)):null;
   const desc=RAPIER.ColliderDesc.cuboid(half.x,half.y,half.z);
-  if(!body)desc.setTranslation(x,y,z);
+  if(yaw)quat.setFromAxisAngle(UP,yaw);
+  if(roll)quat.multiply(new THREE.Quaternion().setFromAxisAngle(V3(0,0,1),roll));
+  if(!body)desc.setTranslation(x,y,z).setRotation(quat);
   const col=world.createCollider(desc,body??undefined);
   streetHandles.add(col.handle);
-  const part={pos,half,quat,body};
+  const part={pos,half,quat,body,stairs:!!roll};
   streetSolids.push(part);
   return part;
 }
 let tram;
 if(ISTIKLAL){
   for(const part of fixedParts)streetBox(...part);
-  const start=tramAt(0);
+  const start=CITY.tramAt(0);
   tram=streetBox(start.x,1.8,start.z,2.22,3.48,8.56,true);
 }
 function moveTram(){
-  const {x,z,yaw,dir,speed}=tramAt(game.elapsed);
+  const {x,z,yaw,dir,speed}=CITY.tramAt(game.elapsed);
   tram.pos.set(x,1.8,z);
   tram.quat.setFromAxisAngle(UP,yaw);
   tram.body.setNextKinematicTranslation(tram.pos);
@@ -4635,7 +4642,11 @@ function moveTram(){
 function sweepCity(a, delta, pendingOnly) {
   const hit = sweep.begin(a, delta);
   const { low, high } = hit;
-  if(ISTIKLAL)for(const p of streetSolids)sweep.cuboid(p.pos,p.half,p.quat,p);
+  if(ISTIKLAL)for(const p of streetSolids){
+    const reach=p.half.x+p.half.z+4;
+    if(Math.abs(a.pos.x-p.pos.x)>reach+Math.abs(delta.x)||Math.abs(a.pos.z-p.pos.z)>reach+Math.abs(delta.z))continue;
+    sweep.cuboid(p.pos,p.half,p.quat,p);
+  }
   for (const B of nearbyBounds(low.x, low.z, high.x, high.z)) {
     if (low.y > B.maxY + 1) continue;
     if (!B.built && !ensureBuilt(B)) sweep.pending(B);

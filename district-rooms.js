@@ -1,7 +1,7 @@
 // İç mekânlar da cephelerle aynı 4 metrelik aksları kullanır. +Z dükkânın
 // vitrini, +X vitrine bakarken sağ taraf. Kareler yerel eksende döndürülür.
 import {Color,Vector3,Quaternion} from './vendor/three.module.min.js';
-import {addresses,groundOpening,artOffset} from './neighborhood.js?v=181';
+import {addresses,groundOpening,artOffset} from './neighborhood.js?v=182';
 
 const V=(x,y,z)=>new Vector3(x,y,z),up=V(0,1,0),across=V(1,0,0);
 const ankle=0x242426,brass=0xcf9b5e,oak=0x995f39,birch=0xe1bd89,porcelain=0xf4e3c9;

@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {istiklal,istiklalArea,localPoint,rails,stationZ,tramAt,tripSeconds,fixedParts} from '../istiklal.js';
+import {istiklal,istiklalArea,localPoint,rails,railX,terminalZ,stationZ,tramAt,tripSeconds,fixedParts} from '../istiklal.js';
 import {makeTerrain} from '../terrain.js';
 import {districtPlan,artOffset} from '../neighborhood.js';
 
+import {plazaPoint,akmZ,focus} from '../taksim-layout.js';
+import {contains,confine} from '../flight-zone.js';
+const extension=JSON.parse(await readFile(new URL('../docs/istiklal/taksim.json',import.meta.url)));
 const plan=JSON.parse(await readFile(new URL('../docs/istiklal/plan.json',import.meta.url)));
 function points(p){
   return p.flatMap((x,i)=>i%2?[]:[localPoint(x,p[i+1])]);
@@ -12,7 +15,7 @@ function points(p){
 
 test('İstiklal · T2 rayları, makas ve durak kaynak planla aynı ölçekte',()=>{
   rails.forEach((line,i)=>{
-    const ref=points(plan.tracks[i]);
+    const ref=points(plan.tracks[i]).concat(i?[]:points(extension.tracks));
     for(const [x,z] of line)assert.ok(ref.some(([a,b])=>Math.hypot(x-a,z-b)<.01));
   });
   const stops=plan.stops.filter(p=>p[2]==='Galatasaray Lisesi').map(([x,z])=>localPoint(x,z));
@@ -42,12 +45,15 @@ test('İstiklal · karşılıklı cepheler, kaynak bina sınırları, oyun alan�
   const city=istiklal(),{buildings,spawns,bounds:{minX,minZ,maxX,maxZ}}=city;
   const {terrainH}=makeTerrain(city);
   assert.equal(terrainH(-16,-44),0);
-  assert.equal(istiklalArea,(maxX-minX)*(maxZ-minZ));
-  assert.equal(artOffset(buildings.length),48);
+  assert.ok(istiklalArea>100000&&istiklalArea<(maxX-minX)*(maxZ-minZ));
+  assert.equal(artOffset(buildings.length),108);
   for(const [i,b] of buildings.entries()){
     const x=b.x0+b.nx*2,z=b.z0+b.nz*2;
-    const ring=points(plan.buildings[b.plot].p);
+    const reference=b.sourceId===undefined?plan.buildings[b.plot]:extension.buildings[b.sourceId];
+    if(b.sourceId!==null)assert.ok(reference,b.name);
+    const ring=reference?points(reference.p):null;
     for(const [axis,val] of [x,z].entries()){
+      if(!ring)continue;
       const range=ring.map(p=>p[axis]);
       assert.ok(val>=Math.min(...range)&&val<=Math.max(...range),b.name);
     }
@@ -65,9 +71,9 @@ test('İstiklal · karşılıklı cepheler, kaynak bina sınırları, oyun alan�
   }
 });
 
-test('İstiklal · yeni sokaklara yürünebilir ve vagon iki uçta alanın dışına çıkar',()=>{
+test('İstiklal · yeni sokaklara yürünebilir ve vagon Taksim’de yön değiştirir',()=>{
   const {buildings,roads,bounds}=istiklal();
-  assert.equal(istiklalArea,25392);
+  assert.ok(istiklalArea>25392);
   for(const n of ['Balo Sokağı','Turnacıbaşı Sokağı','Tütüncü Çıkmazı Sokağı'])
     assert.ok(roads.some(r=>r.name===n));
   for(const n of ['ATLAS PASAJI','MEPHISTO','HALEP PASAJI'])
@@ -83,5 +89,42 @@ test('İstiklal · yeni sokaklara yürünebilir ve vagon iki uçta alanın dış
         assert.ok(u<b.x0-1.11||u>b.x0+4*b.nx+1.11||v<b.z0-1.11||v>b.z0+4*b.nz+1.11,b.name);
     }
   }
-  assert.ok(min<bounds.minZ-4.28&&max>bounds.maxZ+4.28);
+  assert.ok(min<-670&&min>bounds.minZ&&max>bounds.maxZ+4.28);
+});
+
+test('Taksim · aynı harita, iki giriş, meydan sınırları ve duran T2',()=>{
+  const c=istiklal(true);
+  assert.deepEqual(c.buildings,istiklal().buildings);
+  assert.deepEqual(c.circleCenter,focus);
+  assert.equal(c.tramAt(0).speed,0);
+  assert.ok(c.tramAt(0).dwell>5);
+  assert.ok(c.tramAt(10).z>c.tramAt(0).z);
+  for(const [x,z] of [...c.spawns,...[0,akmZ-5].map(z=>plazaPoint(0,z)),...c.rails[0].slice(3)]){
+    assert.ok(contains(c.bounds,x,z),x+' '+z);
+  }
+  for(const [x,z] of c.spawns)for(const [u,y,v,w,h,d,,a=0] of fixedParts){
+    const dx=x-u,dz=z-v;
+    assert.ok(y-h/2>3||Math.abs(dx*Math.cos(a)-dz*Math.sin(a))>w/2+.6||
+      Math.abs(dx*Math.sin(a)+dz*Math.cos(a))>d/2+.6,[x,z,u,v].join(','));
+  }
+  for(const x of [-500,500])for(let z=-1000;z<130;z+=8){
+    const p=confine(c.bounds,{x,y:61,z},.25);
+    assert.ok(contains(c.bounds,p.x,p.z,.25));
+  }
+});
+
+test('Galatasaray’dan Taksim’e rayın iki yanında yaya geçişi kalır',()=>{
+  const {buildings}=istiklal();
+  for(let z=-165;z>=terminalZ;z-=.5)for(const side of [-1,1]){
+    const x=railX(z)+side*2.75;
+    for(const [u,y,v,w,h,d,,a=0] of fixedParts){
+      const dx=x-u,dz=z-v;
+      assert.ok(y-h/2>2||Math.abs(dx*Math.cos(a)-dz*Math.sin(a))>w/2+.6||
+        Math.abs(dx*Math.sin(a)+dz*Math.cos(a))>d/2+.6,[x,z,u,v].join(','));
+    }
+    for(const b of buildings){
+      if(z<b.z0-.6||z>b.z0+4*b.nz+.6)continue;
+      assert.ok(x<b.x0-.6||x>b.x0+4*b.nx+.6,[b.name,x,z].join(' '));
+    }
+  }
 });

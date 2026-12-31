@@ -1,6 +1,6 @@
 // Arazi yüksekliği ve deniz: simülasyon (sim.js) ve çizim (game-mt.js) aynı formülü kullanır.
 // Harita seçimi adres çubuğundan: ?harita=istanbul
-import {garageRise} from './neighborhood.js?v=181';
+import {garageRise} from './neighborhood.js?v=182';
 export const WATER_Y = -1.2;     // deniz yüzeyi (şehir zemini 0'da)
 const SEABED = -9;
 

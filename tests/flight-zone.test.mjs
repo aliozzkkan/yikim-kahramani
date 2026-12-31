@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as THREE from '../vendor/three.module.min.js';
 import {perimeterView} from '../perimeter-view.js';
+import {istiklalZone} from '../istiklal.js';
 import {parkTypes,parkFurniture} from '../park-props.js';
 import {expandCity} from '../districts.js';
-import {zones,fieldSize,atLimit,brake,confine,contains,constrainActor,sides,warningLevel} from '../flight-zone.js';
+import {edgeX,zones,fieldSize,atLimit,brake,confine,contains,constrainActor,sides,warningLevel} from '../flight-zone.js';
 import {makeTerrain,mapFile,MAPS} from '../terrain.js';
 
 for(const map of MAPS){
@@ -110,4 +111,29 @@ test('Izgara beş yüzde de yalnız şehrin içinden görünür, uzaklaşınca g
   }
   show(p.set(0,300,0),v,0);
   assert.ok(cue.hidden && scene.children.every(m=>!m.visible));
+});
+
+test('Taksim · zeminde ızgara yok, dar ve eğik kesitlerde sınırla uyarı örtüşür',()=>{
+  const scene=new THREE.Scene(),tags={i:{style:{}},span:{},b:{}};
+  const cue={querySelector:k=>tags[k],classList:{toggle(){}}};
+  const show=perimeterView(scene,istiklalZone,cue);
+  const p=new THREE.Vector3(),v=new THREE.Vector3(),ray=new THREE.Raycaster();
+  const ceiling=scene.children[4];
+  scene.updateMatrixWorld();
+  for(let i=1;i<istiklalZone.sections.length;i++){
+    const z=(istiklalZone.sections[i][0]+istiklalZone.sections[i-1][0])/2;
+    const lo=edgeX(istiklalZone,z,1),hi=edgeX(istiklalZone,z,2),x=(lo+hi)/2;
+    show(p.set(x,1,z),v.set(0,450,0),0);
+    assert.ok(cue.hidden&&!ceiling.visible);
+    show(p.set(x,50,z),v.setScalar(0),0);
+    assert.ok(ceiling.visible&&tags.span.textContent==='Alçal');
+    for(const [side,sign] of [[1,-1],[2,1]]){
+      const wall=scene.children[side-1],edge=edgeX(istiklalZone,z,side);
+      ray.set(p.set(x,1,z),v.set(sign,0,0));
+      assert.ok(Math.abs(ray.intersectObject(wall,false)[0]?.distance-Math.abs(x-edge))<1e-4);
+      show(p.set(edge,1,z),v.setScalar(0),0);
+      const angle=parseFloat(tags.i.style.transform.slice(7));
+      assert.ok(wall.visible&&contains(istiklalZone,edge+.5*Math.sin(angle),z-.5*Math.cos(angle)));
+    }
+  }
 });

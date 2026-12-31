@@ -1,3 +1,4 @@
+import {northRail,northRoads,frontage,taksimSpawns,taksimSolids,plazaYaw,focus} from './taksim-layout.js?v=182';
 // Beyoğlu • docs/istiklal/plan.json, © OpenStreetMap katkıcıları / ODbL.
 // Doğu ve güneye bakan metre eksenlerini caddenin doğrultusuna döndür.
 // Ölçek değişmez. Eksi Z Taksim, artı Z Tünel yönüdür.
@@ -5,13 +6,20 @@ export function localPoint(east,south){
   const a=east-361,b=south+1581;
   return [(a+2*b)/Math.sqrt(5),(-2*a+b)/Math.sqrt(5)];
 }
-export const istiklalZone={minX:-46,maxX:46,minZ:-166,maxZ:110,ceiling:38};
-export const istiklalArea=(istiklalZone.maxX-istiklalZone.minX)*(istiklalZone.maxZ-istiklalZone.minZ);
+// Her kesit [z, sol sınır, sağ sınır]. Uzun caddenin iki yanında
+// erişilemeyen boş dikdörtgenler bırakmadan meydana açıl.
+const sections=[[-967,23,42],[-862,-55,174],[-705,-149,73],[-650,-81,46],[-617,-46,46],[110,-46,46]];
+const outline=sections.map(([z,x])=>[x,z]).concat(sections.map(([z,,x])=>[x,z]).reverse());
+export const istiklalZone={minX:-149,maxX:174,minZ:-967,maxZ:110,ceiling:52,sections,outline};
+export const istiklalArea=Math.round(sections.slice(1).reduce((a,[z,l,r],i)=>{
+  const [prev,left,right]=sections[i];
+  return a+(z-prev)*(r-l+right-left)/2;
+},0));
 
 // T2 ve durak makası. İki iş parçacığı da çevrimdışıyken dahi aynı
 // polilini ve maç saatini kullanır. Ekran yenileme hızı seferi değiştirmez.
 export const rails=[
-  [[45.08,139.49],[39.44,133.54],[14.62,108.27],[5.68,93.51],[2.73,84.43],[.09,65.34],[-.72,50.62],[-.58,46.55],[-.27,19.1],[-.31,-11.9],[-.31,-13.46],[-.89,-42.26],[-.13,-77.55],[-.27,-92.26],[-4.47,-205.72]],
+  [[45.08,139.49],[39.44,133.54],[14.62,108.27],[5.68,93.51],[2.73,84.43],[.09,65.34],[-.72,50.62],[-.58,46.55],[-.27,19.1],[-.31,-11.9],[-.31,-13.46],[-.89,-42.26],[-.13,-77.55],[-.27,-92.26],[-4.47,-205.72],...northRail],
   [[-.58,46.55],[1.16,35.69],[1.12,19.01],[1.16,-2.1],[-.31,-11.9]]
 ];
 export const stationZ=19.01;
@@ -22,8 +30,9 @@ export function railX(z,branch){
   const [x0,z0]=line[i-1],[x1,z1]=line[i];
   return x0+(x1-x0)*(z-z0)/(z1-z0);
 }
-// Hızlanma, sabit hız, fren ve bekleme. Hat uçları sınırın dışındadır.
-const timetable=[[stationZ,2.8],[120,3],[stationZ,4],[-174,3]];
+// Hızlanma, sabit hız, fren ve bekleme. Taksim makası önünde aynı rayda yön değiştirir.
+export const agaZ=-271.41,terminalZ=-671.35;
+const timetable=[[stationZ,2.8],[120,3],[stationZ,4],[agaZ,3],[terminalZ,6],[agaZ,3]];
 const ramp=1.45,cruise=6;
 const legs=timetable.map(([start,wait],i)=>{
   const end=timetable[(i+1)%timetable.length][0];
@@ -40,8 +49,10 @@ const legs=timetable.map(([start,wait],i)=>{
   return {route,metres,wait,dir,run:metres.at(-1)/cruise+ramp};
 });
 export const tripSeconds=legs.reduce((sum,l)=>sum+l.run+l.wait,0);
-export function tramAt(seconds){
+const terminalTime=legs.slice(0,4).reduce((t,l)=>t+l.wait+l.run,0);
+export function tramAt(seconds,taksim=false){
   let t=seconds%tripSeconds;
+  if(taksim)t=(t+terminalTime+1e-8)%tripSeconds;
   for(const {route,metres,dir,run,wait} of legs){
     if(t<run+wait){
       const s=Math.max(0,t-wait),brake=run-s;
@@ -114,7 +125,8 @@ const plots=[
   [445,'SERENE HOTEL','OTEL',-27.3,96.55,4,3,6,'bay',0xd4c3a9,0x183b43,'tile']
 ];
 const streets=[
-  ['İstiklal Caddesi',14,[[36,130],[16,107],[5,88],[4,81],[2,65],[1,54],[1,46],[2,37],[2,1],[2,-14],[1,-42],[1,-78],[1,-92],[-2,-179]]],
+  ['İstiklal Caddesi',14,[[36,130],[16,107],[5,88],[4,81],[2,65],[1,54],[1,46],[2,37],[2,1],[2,-14],[1,-42],[1,-78],[1,-92],[-2,-179],[-3.4,-205.5],[-4.1,-265],[-5,-298.9],[-6.1,-343.4],[-7.5,-394.7],[-8.2,-425.5],[-8.7,-448.6],[-9.8,-518.2],[1.9,-621.1],[3.4,-634.5],[-12,-670]]],
+  ...northRoads,
   ['Turnacıbaşı Sokağı',5,[[1,-92],[5,-90],[44,-96],[62,-98]]],
   ['Balo Sokağı',5,[[-24,-94],[-8,-93],[1,-92]]],
   ['Tütüncü Çıkmazı Sokağı',4,[[5,88],[-23,93],[-24,85],[-34,87]]],
@@ -136,19 +148,22 @@ export const fixedParts=[
   [12,4.46,29,.27,1.12,5.85],[-6.18,3.52,-13.27,.16,.74,5.09],
   [12,1.52,18.2,.41,3.04,13.4],[12,1.52,38.8,.41,3.04,11.4],
   [11.9,2.64,25.6,1.65,5.28,1.5],[11.9,2.64,32.4,1.65,5.28,1.5],
+  ...taksimSolids,
   ...trees.map(([x,z])=>[x,2.7,z,.52,5.4,.52])
 ];
-export function istiklal(){
+export function istiklal(taksim=false){
   const buildings=plots.map(([plot,name,business,x,z0,nx,nz,ny,style,wall,accent,top])=>({
     plot,x0:x<0?x-4*nx:x,z0,nx,nz,ny,name,kind:'apartment',front:x<0?Math.PI/2:-Math.PI/2,
     address:[business,style,wall,accent,top,0]
   }));
+  buildings.push(...frontage);
   const roads=streets.map(([name,w,pts])=>({name,w,pts,c:w>=7?'major':'minor'}));
   const props=[[-4,-18],[-4,45],[7,-31],[6,6],[6,47],[14,56],[7,-59],[-4,61],[5,-97],[-7,-119],[3,-140],[-8,-151],[4,96]]
     .map(([x,z])=>({type:'lamp',x,z,yaw:0,scale:.9}));
   for(const [x,z] of [[10,18],[10,38],[20,55],[-12,47],[17,8],[-6,-138],[3,-128],[-12,-95],[-20,-13]])
     props.push({type:'bench',x,z,yaw:Math.abs(x)===10?Math.PI/2:0,scale:1});
-  return {name:'İstiklal Caddesi',rot:-Math.atan2(2,1)*180/Math.PI,istiklal:true,neighborhood:true,bounds:istiklalZone,
-    spawns:[[2.95,8.5],[-4,-138],[4,-29],[-19,-12.8],[19,-92],[-17,50],[6,85],[24,52]],
-    buildings,roads,props,rails,tramAt,sites:[],areas:[],trees:[],extension:[],blvd:[],groves:[]};
+  return {name:taksim?'Taksim Meydanı':'İstiklal Caddesi',taksim,area:istiklalArea,
+    circleCenter:taksim?focus:[0,0],spawnYaw:taksim?plazaYaw-.265:Math.PI,rot:-Math.atan2(2,1)*180/Math.PI,istiklal:true,neighborhood:true,bounds:istiklalZone,
+    spawns:taksim?taksimSpawns:[[2.95,8.5],[-4,-138],[4,-29],[-19,-12.8],[19,-92],[-17,50],[6,85],[24,52]],
+    buildings,roads,props,rails,tramAt:t=>tramAt(t,taksim),sites:[],areas:[],trees:[],extension:[],blvd:[],groves:[]};
 }

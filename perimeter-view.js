@@ -1,5 +1,37 @@
 import * as THREE from './vendor/three.module.min.js';
-import {sides,warningLevel} from './flight-zone.js?v=166';
+import {edgeX,sides,warningLevel} from './flight-zone.js?v=182';
+
+// Her kesitte iki köşe paylaşılır. Sol ve sağ duvar ile tavan aynı
+// köşelerde kırılır. Her yüz, kesit sayısından bağımsız tek çizimdir.
+function sectionStrip(zone,axis,sign){
+  const points=[],indices=[];
+  for(const [z,left,right] of zone.sections){
+    const i=points.length/3;
+    if(axis==='y')points.push(left,zone.ceiling,z,right,zone.ceiling,z);
+    else {
+      const x=sign<0?left:right;
+      points.push(x,-16,z,x,zone.ceiling,z);
+    }
+    if(i===0)continue;
+    if(axis==='x'&&sign>0)indices.push(i-2,i,i-1,i-1,i,i+1);
+    else indices.push(i-2,i-1,i,i-1,i+1,i);
+  }
+  const strip=new THREE.BufferGeometry();
+  strip.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  strip.setIndex(indices);
+  return strip;
+}
+
+// Eğik duvarlarda X farkı mesafeyi olduğundan uzun gösterir. Kenarları
+// bir kez hazırla, uyarı için en yakın nokta ve dik yaklaşma hızını kullan.
+function sectionEdges(zone,sign){
+  const side=sign<0?1:2;
+  return zone.sections.slice(1).map((row,i)=>{
+    const z=zone.sections[i][0],x=zone.sections[i][side];
+    const dx=row[side]-x,dz=row[0]-z,length=Math.hypot(dx,dz);
+    return {x,z,dx,dz,invSq:1/(length*length),nx:-sign*dz/length,nz:sign*dx/length};
+  });
+}
 
 // Yakında beliren çizgiler dünya koordinatlarına sabitlenir. Kaplama yalnız
 // kahramanın yakın çevresinde görünür, kentin geri kalanını örtmez.
@@ -9,6 +41,8 @@ export function perimeterView(scene,zone,cue=document.getElementById('returnCue'
   const width=zone.maxX-zone.minX,depth=zone.maxZ-zone.minZ,height=zone.ceiling+16;
   const geometry=new THREE.PlaneGeometry(1,1);
   const player=new THREE.Vector3();
+  const compact=width<200||!!zone.sections;
+  const edges=zone.sections&&[sectionEdges(zone,-1),sectionEdges(zone,1)];
   const walls=sides.map(({key,axis,sign})=>{
     const material=new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,side:THREE.FrontSide,
@@ -36,15 +70,23 @@ export function perimeterView(scene,zone,cue=document.getElementById('returnCue'
           gl_FragColor=vec4(mix(vec3(.25,.89,1.),vec3(1.,.54,.15),smoothstep(.38,.86,intensity)),a);
         }`
     });
-    const mesh=new THREE.Mesh(geometry,material);
-    mesh.position.set(centerX,zone.ceiling-height/2,centerZ);
-    mesh.position[axis]=zone[key];
     // Yalnız içeriden dışarı bakarken çiz. Geri dönüş sırasında kamera
     // karakterin arkasında kalıp sınırı aşsa da ızgara şehri örtmez.
-    if(axis==='x')mesh.rotation.y=-sign*Math.PI/2;
-    if(axis==='y')mesh.rotation.x=Math.PI/2;
-    if(axis==='z' && sign===1)mesh.rotation.y=Math.PI;
-    mesh.scale.set(axis==='x'?depth:width,axis==='y'?depth:height,1);
+    const strip=zone.sections&&axis!=='z';
+    const mesh=new THREE.Mesh(strip?sectionStrip(zone,axis,sign):geometry,material);
+    if(!strip){
+      mesh.position.set(centerX,zone.ceiling-height/2,centerZ);
+      mesh.position[axis]=zone[key];
+      if(axis==='x')mesh.rotation.y=-sign*Math.PI/2;
+      if(axis==='y')mesh.rotation.x=Math.PI/2;
+      if(axis==='z' && sign===1)mesh.rotation.y=Math.PI;
+      mesh.scale.set(axis==='x'?depth:width,axis==='y'?depth:height,1);
+      if(zone.sections){
+        const left=edgeX(zone,zone[key],1),right=edgeX(zone,zone[key],2);
+        mesh.position.x=(left+right)/2;
+        mesh.scale.x=right-left;
+      }
+    }
     mesh.visible=false;
     scene.add(mesh);
     return mesh;
@@ -52,14 +94,32 @@ export function perimeterView(scene,zone,cue=document.getElementById('returnCue'
   let last='';
   return (pos,vel,yaw)=>{
     player.copy(pos);
-    let strength=0, nearest=0, up=false;
+    let strength=0, nearest=0, up=false, returnX=0, returnZ=0;
     for(let i=0;i<sides.length;i++){
       const {axis,key,sign}=sides[i];
-      const distance=Math.max(0,(zone[key]-pos[axis])*sign);
-      const level=width<200?Math.max(0,1-distance/Math.min(19,7+Math.max(0,vel[axis]*sign)*.22)):warningLevel(distance,vel[axis]*sign);
       const wall=walls[i];
+      let distance=Math.max(0,(zone[key]-pos[axis])*sign),outward=vel[axis]*sign;
+      let nx=0,nz=0;
+      if(edges&&axis==='x'){
+        let best=Infinity;
+        for(const e of edges[sign<0?0:1]){
+          const dx=pos.x-e.x,dz=pos.z-e.z;
+          const t=Math.max(0,Math.min(1,(dx*e.dx+dz*e.dz)*e.invSq));
+          const d2=(dx-t*e.dx)**2+(dz-t*e.dz)**2;
+          if(d2<best){best=d2;nx=e.nx;nz=e.nz;}
+        }
+        distance=Math.sqrt(best);
+        outward=-nx*vel.x-nz*vel.z;
+      }else if(edges&&axis==='z'){
+        const over=Math.abs(pos.x-wall.position.x)-wall.scale.x/2;
+        if(over>0)distance=Math.hypot(distance,over);
+        nz=-sign;
+      }
+      const level=compact?Math.max(0,1-distance/Math.min(19,7+Math.max(0,outward)*.22)):warningLevel(distance,outward);
       wall.visible=level>0;
       wall.material.uniforms.intensity.value=level;
+      returnX+=nx*level;
+      returnZ+=nz*level;
       if(level>strength){strength=level;nearest=distance;up=axis==='y';}
     }
     cue.hidden=strength===0;
@@ -70,7 +130,7 @@ export function perimeterView(scene,zone,cue=document.getElementById('returnCue'
       tip.textContent=up?'Alçal': 'Merkeze dön';
     }
     cue.classList.toggle('near',strength>.67);
-    const a=up?Math.PI:Math.atan2(centerX-pos.x,pos.z-centerZ)+yaw;
+    const a=up?Math.PI:(edges?Math.atan2(returnX,-returnZ):Math.atan2(centerX-pos.x,pos.z-centerZ))+yaw;
     arrow.style.transform='rotate('+a+'rad)';
   };
 }

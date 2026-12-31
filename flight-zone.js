@@ -16,12 +16,22 @@ export const sides = [
   {axis:'y',sign:1,key:'ceiling'}
 ];
 
+// Parçalı kenarlar geniş bir meydan ile dar caddeyi kesintisiz bağlar.
+export function edgeX(zone,z,side){
+  const rows=zone.sections;
+  let i=1;
+  while(i<rows.length-1&&z>rows[i][0])i++;
+  const a=rows[i-1],b=rows[i];
+  return a[side]+(b[side]-a[side])*Math.max(0,Math.min(1,(z-a[0])/(b[0]-a[0])));
+}
 export function contains(zone,x,z,pad=0) {
+  if(zone.sections&&(x<edgeX(zone,z,1)+pad||x>edgeX(zone,z,2)-pad))return false;
   return x>=zone.minX+pad && x<=zone.maxX-pad && z>=zone.minZ+pad && z<=zone.maxZ-pad;
 }
 export function confine(zone,p,pad=0) {
   p.x=Math.max(zone.minX+pad,Math.min(zone.maxX-pad,p.x));
   p.z=Math.max(zone.minZ+pad,Math.min(zone.maxZ-pad,p.z));
+  if(zone.sections)p.x=Math.max(edgeX(zone,p.z,1)+pad,Math.min(edgeX(zone,p.z,2)-pad,p.x));
   p.y=Math.min(zone.ceiling-pad,p.y);
   return p;
 }
@@ -33,7 +43,8 @@ export function brake(zone,pos,vel,dt) {
   for(const {axis,sign,key} of sides){
     const speed=vel[axis]*sign;
     if(speed<=0)continue;
-    const distance=(zone[key]-pos[axis])*sign;
+    const limitPos=axis==='x'&&zone.sections?edgeX(zone,pos.z,sign<0?1:2):zone[key];
+    const distance=(limitPos-pos[axis])*sign;
     const limit=distance<=.001 ? 0 : distance*factor+2;
     if(speed>limit)vel[axis]=sign*limit;
   }
@@ -43,7 +54,7 @@ export function brake(zone,pos,vel,dt) {
 // sürüklemesin. Sınır boyunca veya içeri doğru hızlanmak serbest.
 export function atLimit(zone,pos,heading) {
   return sides.some(({axis,key,sign}) =>
-    heading[axis]*sign>.015 && (zone[key]-pos[axis])*sign<.25);
+    heading[axis]*sign>.015 && ((axis==='x'&&zone.sections?edgeX(zone,pos.z,sign<0?1:2):zone[key])-pos[axis])*sign<.25);
 }
 
 // Son koruma, çarpışma çözümü oyuncuyu dışarı iterse de devreye girer.
@@ -56,6 +67,14 @@ export function constrainActor(zone,a) {
         a.vel[axis]=0;
         hit=true;
       }
+    }
+  }
+  if(zone.sections){
+    const x=a.pos.x;
+    confine(zone,a.pos);
+    if(a.pos.x!==x){
+      if((x-a.pos.x)*a.vel.x>0)a.vel.x=0;
+      hit=true;
     }
   }
   if(hit)a.contact=true;

@@ -1,6 +1,6 @@
-import {lettering,stainedGlass} from './pera-art.js?v=181';
+import {lettering,stainedGlass} from './pera-art.js?v=182';
 import * as T from './vendor/three.module.min.js';
-import {shops as defaultShops,addresses as defaultAddresses,circle,routes,garageRise} from './neighborhood.js?v=181';
+import {shops as defaultShops,addresses as defaultAddresses,circle,routes,garageRise} from './neighborhood.js?v=182';
 import {heroById} from './roster.js?v=171';
 
 // Tek atlas, tek malzeme. Tabela indisi örnek renginin kırmızı kanalında.
@@ -10,7 +10,8 @@ export function signMaterial(shops=defaultShops,addresses=defaultAddresses,pera=
   const cols=pera?4:2;
   const titles=pera?[...shops,'ATLAS SİNEMASI','İSTANBUL SİNEMA MÜZESİ','AY YILDIZ','SİNEMA MÜZESİ']:shops;
   const rows=Math.ceil(titles.length/cols)+(pera?4:0);
-  canvas.width=512*cols;canvas.height=rows*96;
+  canvas.width=512*cols;canvas.height=Math.min(2048,rows*96);
+  c.scale(1,canvas.height/(rows*96));
   titles.forEach((title,i)=>{
     c.save();c.translate(512*(i%cols),0);
     const y=Math.floor(i/cols)*96;
@@ -74,6 +75,7 @@ export function districtView(scene){
   let last='';
   return g=>{
     wall.visible=g.phase>0 && g.state==='play';
+    wall.position.set(g.ringX??0,circle.centerY,g.ringZ??0);
     wall.scale.setScalar(g.radius);
     wall.material.uniforms.time.value=g.elapsed;
     wall.material.uniforms.danger.value=g.outside?1:0;

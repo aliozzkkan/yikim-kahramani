@@ -1,6 +1,6 @@
 import {resource} from './resources.js';
 import * as T from './vendor/three.module.min.js';
-import {addresses as defaultAddresses,shops as defaultShops,artOffset} from './neighborhood.js?v=181';
+import {addresses as defaultAddresses,shops as defaultShops,artOffset} from './neighborhood.js?v=182';
 
 // Posterlerin tümü aynı atlası, mobilya, ışıklar ve parke aynı çizimi kullanır.
 function wallArt(shops=defaultShops,addresses=defaultAddresses){

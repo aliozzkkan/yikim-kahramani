@@ -1,5 +1,6 @@
-import {bridgeApproaches} from './terrain.js?v=181';
-import {zones,areaLabel,contains} from './flight-zone.js?v=166';
+import {plazaPoint,plazaYaw,origin,akmZ,squareBoxes} from './taksim-layout.js?v=182';
+import {bridgeApproaches} from './terrain.js?v=182';
+import {zones,areaLabel,contains} from './flight-zone.js?v=182';
 import {paintSite} from './recreation.js?v=166';
 
 // Plan şehir ve simülasyon verilerinden yalnızca M açıldığında çizilir.
@@ -23,6 +24,15 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     add('Times Square',-399,-285);
     add('Bryant Park',-28,42);
   }else if(city.istiklal){
+    add('Cumhuriyet Anıtı',...plazaPoint(0,6));
+    add('AKM · Ana giriş',...plazaPoint(0,akmZ+1.5));
+    add('Taksim Camii · Maksem',...plazaPoint(-17,51));
+    add('Gezi Parkı · Merdivenler',...plazaPoint(-50,-168));
+    add('T2 · Taksim',-14.6,-671.35);
+    add('Taksim Metro',...plazaPoint(-29,-114));
+    add('Mis Sokağı',-16,-394);
+    add('T2 · Hüseyin Ağa Camii',-5.5,-271.41);
+    add('Yeşilçam Sokağı',-11,-207);
     add('Atlas Pasajı',6,-134);
     add('Halep Pasajı',-10,-137);
     add('Mephisto',5,-155);
@@ -45,7 +55,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   places.push(...city.sites);
   const zone=city.neighborhood?city.bounds:zones[map],{minX,minZ,maxX,maxZ}=zone;
   $('cityScale').textContent=city.neighborhood?
-    Math.round((maxX-minX)*(maxZ-minZ)).toLocaleString('tr-TR')+' m²  /  '+zone.ceiling+' m tavan':'Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
+    Math.round(city.area??(maxX-minX)*(maxZ-minZ)).toLocaleString('tr-TR')+' m²  /  '+zone.ceiling+' m tavan':'Uçuş alanı  ·  '+areaLabel(zone)+'  /  '+zone.ceiling+' m tavan';
   const midX=(minX+maxX)*.5,midZ=(minZ+maxZ)*.5;
   const dist=p=>Math.hypot(player.pos.x-p.x,player.pos.z-p.z);
   let goal=null, hover=-1, scale=1, width=0, height=0, pins=[];
@@ -59,6 +69,14 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     const dz=Math.max(0,(maxZ-minZ-(height-55)/scale)*.5);
     cx=clamp(cx,midX-dx,midX+dx);
     cz=clamp(cz,midZ-dz,midZ+dz);
+  }
+  function boundary(g,screen){
+    g.beginPath();
+    if(zone.outline){
+      for(const [x,z] of zone.outline)g.lineTo(screen?u(x):x,screen?v(z):z);
+      g.closePath();
+    }else g.rect(screen?u(minX):minX,screen?v(minZ):minZ,
+      (maxX-minX)*(screen?scale:1),(maxZ-minZ)*(screen?scale:1));
   }
   function drawPlan(){
     const {width:w,height:h}=plan.getBoundingClientRect();
@@ -81,7 +99,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     g.stroke();
     g.save();g.translate(u(0),v(0));g.scale(scale,scale);
     const dx=maxX-minX,dz=maxZ-minZ;
-    g.beginPath();g.rect(minX,minZ,dx,dz);g.clip();
+    boundary(g,false);g.clip();
     g.fillStyle='#131f2b';g.fillRect(minX,minZ,dx,dz);
     if(map==='hollywood'&&!city.neighborhood){
       g.fillStyle='#274339';g.fillRect(minX,minZ,dx,city.bounds.minZ-minZ);
@@ -120,6 +138,16 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
       g.fillRect(x0,z0,nx*4,nz*4);
     }
     if(city.istiklal){
+      g.save();g.translate(...origin);g.rotate(-plazaYaw);
+      g.fillStyle='#544337';g.fillRect(-64,akmZ,113,-akmZ+48);
+      for(const [x,y,z,w,h,d,a=0] of squareBoxes){
+        g.save();g.translate(x,z);g.rotate(-a);
+        g.fillStyle=z===-168?'#40815a':z<akmZ?'#b56345':'#455a67';g.fillRect(-w/2,-d/2,w,d);g.restore();
+      }
+      for(const [r,col] of [[23,'#668652'],[12,'#d5946c'],[4,'#724134']]){
+        g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fillStyle=col;g.fill();
+      }
+      g.restore();
       for(const track of city.rails)line(track,.85,'#ef9f73');
       line([[-31,-26.6],[-7,-26.6]],2.6,'#cda367');
       g.fillStyle='#284337';g.fillRect(12,12,26,33);
@@ -136,9 +164,9 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     g.restore();
     const left=u(minX),top=v(minZ),bw=dx*scale,bh=dz*scale;
     g.lineWidth=1.6;g.strokeStyle='#57d8ca';
-    g.setLineDash([7,4]);g.strokeRect(left,top,bw,bh);g.setLineDash([]);
+    g.setLineDash([7,4]);boundary(g,true);g.stroke();g.setLineDash([]);
     g.strokeStyle='#c8fff3';g.lineWidth=2.4;
-    for(const sx of [0,1])for(const sy of [0,1]){
+    if(!zone.outline)for(const sx of [0,1])for(const sy of [0,1]){
       const x=left+bw*sx,y=top+bh*sy;
       g.beginPath();g.moveTo(x+(sx?-11:11),y);g.lineTo(x,y);g.lineTo(x,y+(sy?-11:11));g.stroke();
     }
@@ -183,7 +211,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     };
     if(city.neighborhood&&match){
       ctx.save();
-      ctx.beginPath();ctx.rect(u(minX),v(minZ),(maxX-minX)*scale,(maxZ-minZ)*scale);ctx.clip();
+      boundary(ctx,true);ctx.clip();
       if(city.istiklal){
         const t=city.tramAt(match.game.elapsed);
         ctx.save();ctx.translate(u(t.x),v(t.z));ctx.rotate(-t.yaw);
@@ -191,7 +219,7 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
         ctx.fillRect(-3,-7,6,14);ctx.strokeRect(-3,-7,6,14);ctx.restore();
       }
       if(match.game.phase){
-        ctx.beginPath();ctx.arc(u(0),v(0),scale*match.game.radius,0,Math.PI*2);
+        ctx.beginPath();ctx.arc(u(match.game.ringX??0),v(match.game.ringZ??0),scale*match.game.radius,0,Math.PI*2);
         ctx.lineWidth=2;ctx.strokeStyle='#58e3ee';ctx.stroke();
         ctx.rect(0,0,width,height);ctx.fillStyle='#dd462e52';ctx.fill('evenodd');
       }
@@ -316,7 +344,8 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   dialog.onclick=e=>{if(e.target===dialog)toggle();};
   addEventListener('resize',()=>{if(dialog.open)drawPlan();});
   function open(pad=false){
-    padActive=pad;zoom=1;cx=midX;cz=midZ;pointers.clear();$('planNotice').hidden=true;
+    padActive=pad;zoom=city.istiklal?2.4:1;
+    cx=city.istiklal?player.pos.x:midX;cz=city.istiklal?player.pos.z:midZ;pointers.clear();$('planNotice').hidden=true;
     $('mapRemove').hidden=!goal;
     places.forEach((p,i)=>{list.children[i].lastChild.textContent=distance(dist(p));});
     dialog.showModal();list.scrollTop=0;
