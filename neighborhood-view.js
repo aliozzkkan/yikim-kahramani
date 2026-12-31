@@ -1,16 +1,22 @@
+import {lettering,stainedGlass} from './pera-art.js?v=181';
 import * as T from './vendor/three.module.min.js';
-import {shops as defaultShops,addresses as defaultAddresses,circle,routes,garageRise} from './neighborhood.js?v=180';
+import {shops as defaultShops,addresses as defaultAddresses,circle,routes,garageRise} from './neighborhood.js?v=181';
 import {heroById} from './roster.js?v=171';
 
 // Tek atlas, tek malzeme. Tabela indisi örnek renginin kırmızı kanalında.
 // Panel ile aynı blok matrisini aldığı için tabela da döşemeyle devrilir.
-export function signMaterial(shops=defaultShops,addresses=defaultAddresses,clock=false){
+export function signMaterial(shops=defaultShops,addresses=defaultAddresses,pera=false){
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
-  const rows=Math.ceil((shops.length+Number(clock))/2);
-  canvas.width=1024;canvas.height=rows*96;
-  shops.forEach((title,i)=>{
-    c.save();c.translate(512*(i%2),0);
-    const y=Math.floor(i/2)*96;
+  const cols=pera?4:2;
+  const titles=pera?[...shops,'ATLAS SİNEMASI','İSTANBUL SİNEMA MÜZESİ','AY YILDIZ','SİNEMA MÜZESİ']:shops;
+  const rows=Math.ceil(titles.length/cols)+(pera?4:0);
+  canvas.width=512*cols;canvas.height=rows*96;
+  titles.forEach((title,i)=>{
+    c.save();c.translate(512*(i%cols),0);
+    const y=Math.floor(i/cols)*96;
+    if(pera){
+      c.translate(0,y);lettering(c,title,addresses[i]??addresses[0]);c.restore();return;
+    }
     c.fillStyle='#'+addresses[i][3].toString(16).padStart(6,'0');
     c.fillRect(0,y,512,96);
     c.fillStyle=['#ffd592','#fff4da','#ffc0aa','#8dfaff'][i%4];
@@ -26,29 +32,22 @@ export function signMaterial(shops=defaultShops,addresses=defaultAddresses,clock
     }
     c.restore();
   });
-  if(clock){
-    // Son hücre, pasaj kemerine takılı saatin kare kadranı.
-    c.save();c.translate(512*(shops.length%2)+256,Math.floor(shops.length/2)*96+48);
-    c.scale(512/96,1);c.fillStyle='#22211c';c.fillRect(-48,-48,96,96);
-    c.fillStyle='#fceac1';c.beginPath();c.arc(0,0,41,0,Math.PI*2);c.fill();
-    c.fillStyle='#29211d';
-    for(let i=0;i<12;i++){
-      c.fillRect(-1.5,-39,3,7);c.rotate(Math.PI/6);
-    }
-    c.rotate(-1.03);c.fillRect(-2,-24,4,24);
-    c.rotate(2.08);c.fillRect(-1.5,-31,3,36);
-    c.restore();
+  if(pera){
+    c.save();c.translate(0,(rows-4)*96);stainedGlass(c);c.restore();
   }
   const tex=new T.CanvasTexture(canvas);
   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   const m=new T.MeshBasicMaterial({map:tex,color:0xffffff});
   m.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-      vMapUv.x = (mod(instanceColor.r,2.) + clamp(uv.x,.004,.996)) * .5;
-      vMapUv.y = 1. - (floor(instanceColor.r*.5) + 1. - clamp(uv.y,.035,.965)) / ${rows}.;
+      vMapUv.x = (mod(instanceColor.r,${cols}.) + clamp(uv.x,.004,.996)) / ${cols}.;
+      ${pera?'if(instanceColor.g>.5)vMapUv.x=(mod(instanceColor.r,4.)+(instanceColor.g-1.+uv.x)*.2)*.25;':''}
+      vMapUv.y = 1. - (floor(instanceColor.r/${cols}.) + 1. - clamp(uv.y,.035,.965)) / ${rows}.;
+      ${pera?'if(instanceColor.r>='+titles.length+'.)vMapUv=(vec2(.005)+uv*.99)*vec2(.25,4./'+rows+'.);':''}
       if(abs(normal.z)<.5)vMapUv=vec2(.006,.999);`)
       .replace('#include <color_vertex>','vColor=vec3(1.45);');
   };
+  m.customProgramCacheKey=()=>`signs-${rows}-${cols}-${titles.length}`;
   return m;
 }
 export function districtView(scene){
@@ -102,7 +101,7 @@ export function districtView(scene){
 export function plaza(scene){
   routeSurfaces(scene);
   const canvas=document.createElement('canvas');
-  canvas.height=canvas.width=1024;
+  canvas.height=canvas.width=512*cols;
   const ctx=canvas.getContext('2d');
   ctx.translate(512,512);
   const ring=(r,w,color)=>{

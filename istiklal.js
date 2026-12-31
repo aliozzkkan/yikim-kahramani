@@ -5,7 +5,7 @@ export function localPoint(east,south){
   const a=east-361,b=south+1581;
   return [(a+2*b)/Math.sqrt(5),(-2*a+b)/Math.sqrt(5)];
 }
-export const istiklalZone={minX:-36,maxX:38,minZ:-88,maxZ:90,ceiling:38};
+export const istiklalZone={minX:-46,maxX:46,minZ:-166,maxZ:110,ceiling:38};
 export const istiklalArea=(istiklalZone.maxX-istiklalZone.minX)*(istiklalZone.maxZ-istiklalZone.minZ);
 
 // T2 ve durak makası. İki iş parçacığı da çevrimdışıyken dahi aynı
@@ -15,7 +15,7 @@ export const rails=[
   [[-.58,46.55],[1.16,35.69],[1.12,19.01],[1.16,-2.1],[-.31,-11.9]]
 ];
 export const stationZ=19.01;
-function railX(z,branch){
+export function railX(z,branch){
   const line=branch&&z<46.55&&z>-11.9?rails[1]:rails[0];
   let i=1;
   while(i<line.length-1&&z<line[i][1])i++;
@@ -23,7 +23,7 @@ function railX(z,branch){
   return x0+(x1-x0)*(z-z0)/(z1-z0);
 }
 // Hızlanma, sabit hız, fren ve bekleme. Hat uçları sınırın dışındadır.
-const timetable=[[stationZ,2.8],[97,3],[stationZ,4],[-96,3]];
+const timetable=[[stationZ,2.8],[120,3],[stationZ,4],[-174,3]];
 const ramp=1.45,cruise=6;
 const legs=timetable.map(([start,wait],i)=>{
   const end=timetable[(i+1)%timetable.length][0];
@@ -65,7 +65,7 @@ export function tramAt(seconds){
 const plots=[
   [599,'TOKATLIYAN','OTEL',-7,-76,6,4,5,'arcade',0xe7d3ad,0x613638,'tile'],
   [599,'PAŞALAR','TİCARET',-7,-59.7,6,4,4,'arcade',0xdbc4a3,0x253b41,'terrace'],
-  [672,'ÇİÇEK PASAJI','1876',-6.8,-40.6,6,6,4,'arcade',0xe7d7bc,0x173b38,'terrace'],
+  [672,'ÇİÇEK PASAJI','1876',-6.8,-40.6,6,6,4,'arcade',0xe4dfd3,0x691e21,'terrace'],
   [421,'ŞAMPİYON','KOKOREÇ',-5.9,-10.1,6,2,5,'bay',0xd7bb98,0x892421,'tile'],
   [422,'TÜRK TELEKOM','İLETİŞİM',-5.9,-1.8,4,3,4,'ribs',0xcfc6b3,0x144565,'flat'],
   [424,'ÇAMAŞIR CITY','GİYİM',-6.6,10.6,3,2,5,'shutter',0xceae85,0x562d29,'tile'],
@@ -89,10 +89,36 @@ const plots=[
   [439,'PERA','KAFE',-3.2,80.4,5,2,4,'shutter',0xc89b7a,0x642f21,'tile'],
   [136,'KARTAL','ATÖLYE',27.9,-73.8,2,2,4,'mill',0xc6937d,0x372f2e,'flat'],
   [138,'TARİHÎ PERA','ATÖLYE',24.8,-87.4,3,3,4,'mill',0xb19b8e,0x344345,'flat'],
-  [89,'YAPI KREDİ','KİTAPEVİ',16,78,4,3,6,'ribs',0xb4b7b2,0x172a3b,'flat']
+  [89,'YAPI KREDİ','KİTAPEVİ',16,78,4,3,6,'ribs',0xb4b7b2,0x172a3b,'flat'],
+  // Balo Sokağı'ndan Halep ve Atlas pasajlarına.
+  [664,'MÜNHASIR','LOKANTA',-9.2,-105.6,4,2,6,'arcade',0xe2d7bf,0x772b22,'terrace'],
+  [665,'BALO','ATÖLYE',-9.2,-113.9,4,2,5,'bay',0xd6b185,0x304441,'tile'],
+  [666,'BEYOĞLU','TİCARET',-9.6,-122.2,6,2,5,'shutter',0xb0957c,0x46322b,'tile'],
+  [492,'LC WAIKIKI','GİYİM',-9.6,-130.5,6,2,6,'ribs',0xdad8ce,0x12529a,'flat'],
+  [668,'HALEP PASAJI','ORTAOYUNCULAR',-10,-146.8,6,4,5,'cinema',0xdfc499,0x652130,'terrace'],
+  [590,'DESA','GİYİM',-10,-159.1,6,3,4,'bay',0xd2c2a5,0x242323,'tile'],
+  [667,'BALO PERA','OTEL',-25.7,-114,4,4,5,'mill',0xb37c5f,0x25454a,'flat'],
+  [140,'OTANTİK BEYOĞLU','LOKANTA',8,-103.4,5,2,4,'shutter',0xd7bfab,0x634c2d,'tile'],
+  [148,'BEYOĞLU','TİCARET',7.7,-111.7,5,2,5,'bay',0xb99a81,0x252324,'terrace'],
+  [149,'AKBANK','BANKA',6.4,-124,6,3,5,'ribs',0xf0ebe0,0xce1f24,'flat'],
+  [150,'ATLAS PASAJI','SİNEMA',5.8,-144.4,3,5,5,'arcade',0xe4d9c5,0x211e1f,'terrace'],
+  [151,'ATLAS','MÜZE',18.3,-140,3,3,4,'bay',0xd2bfa2,0x2a2420,'terrace'],
+  [152,'ATLAS','ATÖLYE',30.7,-140,2,3,5,'mill',0xb67f69,0x272624,'flat'],
+  [154,'MEPHISTO','KİTAPEVİ',5,-161,3,4,7,'bay',0xe8d9bc,0x983027,'tile'],
+  [155,'MEPHISTO','KAFE',17.4,-161,6,4,4,'shutter',0xc2a48b,0x434133,'tile'],
+  [420,'AVRUPA','GEÇİT',-36.5,27,2,5,6,'arcade',0xccba9c,0x2c3441,'terrace'],
+  [304,'YENİ ÇARŞI','ATÖLYE',37.8,62,2,4,6,'mill',0xae7c58,0x345448,'flat'],
+  [440,'SİMİT SARAYI','FIRIN',-1.5,95,5,2,5,'bay',0xe5dabd,0x8f1f22,'terrace'],
+  [434,'HAMALBAŞI','ATÖLYE',-36.7,70,2,4,5,'shutter',0xc7ae93,0x64312a,'flat'],
+  [141,'THE PUBLIC','OTEL',28.45,-105.8,2,2,5,'arcade',0xc3a585,0x312825,'terrace'],
+  [445,'SERENE HOTEL','OTEL',-27.3,96.55,4,3,6,'bay',0xd4c3a9,0x183b43,'tile']
 ];
 const streets=[
-  ['İstiklal Caddesi',14,[[5,88],[4,81],[2,65],[1,54],[1,46],[2,37],[2,1],[2,-14],[1,-42],[1,-78],[1,-92]]],
+  ['İstiklal Caddesi',14,[[36,130],[16,107],[5,88],[4,81],[2,65],[1,54],[1,46],[2,37],[2,1],[2,-14],[1,-42],[1,-78],[1,-92],[-2,-179]]],
+  ['Turnacıbaşı Sokağı',5,[[1,-92],[5,-90],[44,-96],[62,-98]]],
+  ['Balo Sokağı',5,[[-24,-94],[-8,-93],[1,-92]]],
+  ['Tütüncü Çıkmazı Sokağı',4,[[5,88],[-23,93],[-24,85],[-34,87]]],
+  ['Han Geçidi Sokağı',3,[[16,107],[15,108],[13,109],[-6,125]]],
   ['Sahne Sokağı',5,[[2,-14],[0,-13],[-5,-13],[-42,-11]]],
   ['Sait Paşa Geçidi',3,[[1,-42],[-6,-43],[-53,-46]]],
   ['Solakzade Sokağı',4,[[1,-78],[-7,-78],[-77,-83]]],
@@ -118,11 +144,11 @@ export function istiklal(){
     address:[business,style,wall,accent,top,0]
   }));
   const roads=streets.map(([name,w,pts])=>({name,w,pts,c:w>=7?'major':'minor'}));
-  const props=[[-4,-18],[-4,45],[7,-31],[6,6],[6,47],[14,56],[7,-59],[-4,61]]
+  const props=[[-4,-18],[-4,45],[7,-31],[6,6],[6,47],[14,56],[7,-59],[-4,61],[5,-97],[-7,-119],[3,-140],[-8,-151],[4,96]]
     .map(([x,z])=>({type:'lamp',x,z,yaw:0,scale:.9}));
-  for(const [x,z] of [[10,18],[10,38],[20,55],[-12,47],[17,8],[-20,-13]])
+  for(const [x,z] of [[10,18],[10,38],[20,55],[-12,47],[17,8],[-6,-138],[3,-128],[-12,-95],[-20,-13]])
     props.push({type:'bench',x,z,yaw:Math.abs(x)===10?Math.PI/2:0,scale:1});
   return {name:'İstiklal Caddesi',rot:-Math.atan2(2,1)*180/Math.PI,istiklal:true,neighborhood:true,bounds:istiklalZone,
-    spawns:[[2.95,8.5],[-2,-61],[4,-29],[-19,-12.8],[26,3],[-17,50],[4,70],[24,52]],
+    spawns:[[2.95,8.5],[-4,-138],[4,-29],[-19,-12.8],[19,-92],[-17,50],[6,85],[24,52]],
     buildings,roads,props,rails,tramAt,sites:[],areas:[],trees:[],extension:[],blvd:[],groves:[]};
 }

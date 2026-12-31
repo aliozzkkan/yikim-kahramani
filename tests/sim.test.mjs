@@ -501,6 +501,9 @@ if (isMainThread) {
       S.constructBuilding(B);
       const arch=B.elems.find(e=>e.type==='beam'&&e.decos.filter(d=>d.m==='marquee').length===2);
       const intact=()=>B.elems.filter(e=>e.state==='static').length;
+      const gallery=B.elems.filter(e=>e.type==='slab'&&Math.abs(e.pos.z+26.6)<.1);
+      const gap=gallery.filter(e=>e.story===0).length;
+      const ceiling=gallery.filter(e=>e.story===1&&e.decos.length>30).length;
       for(const e of B.elems.filter(e=>e.type==='col'&&e.story===0))S.breakElem(e,null,0,'stress');
       S.updateSupport(B);
       const before=intact(),waves=S.failing.get(B)?.queue.length;
@@ -509,11 +512,13 @@ if (isMainThread) {
       S.step(260);
       let peak=0;
       for(let x=-30;x<-7;x++)for(let z=-40;z<-17;z++)peak=Math.max(peak,S.rubble.sample(x,z,.05,.33));
-      return {before,waves,during,end:intact(),arch:arch.state,peak};
+      return {before,waves,during,end:intact(),arch:arch.state,peak,gap,ceiling};
     `});
     assert.ok(probe.waves>=4&&probe.during<probe.before&&probe.during>0,JSON.stringify(probe));
     assert.equal(probe.end,0);
     assert.notEqual(probe.arch,'static');
+    assert.equal(probe.gap,0);
+    assert.equal(probe.ceiling,6);
     assert.ok(probe.peak>.3,JSON.stringify(probe));
   }else if(map==='istiklal'&&!workerData.fullMatch){
     assert.equal(state.bots.length,playableHeroes.length-1);
@@ -526,7 +531,7 @@ if (isMainThread) {
     `});
     for(let i=0;i<75;i++)await step();
     assert.ok(state.player.hp<state.player.maxHp&&state.player.hp>=state.player.maxHp-16,state.player.hp);
-    for(const [x,z,yaw,goal] of [[6,29,-Math.PI/2,14],[-4,-26.6,Math.PI/2,-31]]){
+    for(const [x,z,yaw,goal] of [[6,29,-Math.PI/2,14],[-4,-26.6,Math.PI/2,-31],[3,-134.4,-Math.PI/2,18],[-6,-136.8,Math.PI/2,-35]]){
       await send({t:'eval',src:`
         S.player.pos.set(${x},1.1,${z});
         S.player.vel.setScalar(0);

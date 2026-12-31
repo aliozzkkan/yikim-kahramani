@@ -1,5 +1,7 @@
+import {tramModel} from './pera-tram.js?v=181';
+import {resource} from './resources.js';
 import * as T from './vendor/three.module.min.js';
-import {localPoint,rails,stationZ,tramAt,gate,trees} from './istiklal.js?v=180';
+import {localPoint,railX,rails,stationZ,tramAt,gate,trees} from './istiklal.js?v=181';
 
 const pi=Math.PI,iron=0x272930,gold=0xc59446,cream=0xf0e4c7;
 const Y=new T.Vector3(0,1,0),v=(...args)=>new T.Vector3(...args);
@@ -15,10 +17,58 @@ function paint(w,h,fn){
   return map;
 }
 
+// Sabit cadde elemanlarını mobilde tekil nesnelere ayırmadan ayıkla.
+// Parçanın çevrel küresi ve pay, bakış az değiştiğinde yeniden kullanılır.
+function streetCut(){
+  const sets=[],vp=new T.Matrix4(),frustum=new T.Frustum(),last=new T.Quaternion(),pos=v();
+  let fov=0,aspect=0;
+  function register(mesh,list){
+    const entries=list.map(([m,col])=>{
+      const size=v().setFromMatrixScale(m);
+      const p=v().setFromMatrixPosition(m);
+      return {m,col,bounds:new T.Sphere(p,2.5+.5*size.length()),fine:size.lengthSq()<1};
+    });
+    mesh.frustumCulled=false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+    sets.push({mesh,entries,indices:[]});
+  }
+  function update(camera){
+    if(aspect===camera.aspect&&Math.abs(fov-camera.fov)<.5&&pos.distanceToSquared(camera.position)<1
+      &&Math.abs(last.dot(camera.quaternion))>.99995)return;
+    last.copy(camera.quaternion);pos.copy(camera.position);fov=camera.fov;aspect=camera.aspect;
+    vp.makeRotationFromQuaternion(last).setPosition(pos).invert().premultiply(camera.projectionMatrix);
+    frustum.setFromProjectionMatrix(vp);
+    for(const {mesh,entries,indices} of sets){
+      let count=0,changed=false;
+      for(let i=0;i<entries.length;i++){
+        const {m,col,bounds,fine}=entries[i];
+        if(!frustum.intersectsSphere(bounds)||fine&&pos.distanceToSquared(bounds.center)>88**2)continue;
+        if(indices[count]!==i){
+          indices[count]=i;changed=true;
+          mesh.setMatrixAt(count,m);mesh.setColorAt(count,col);
+        }
+        count++;
+      }
+      mesh.count=count;
+      if(changed)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+    }
+  }
+  return {register,update};
+}
+
 // Yüzlerce parmaklık, doğrama, lamba ve ray için ayrı çizim çağrısı açma.
-function batch(parent){
+function batch(parent,mobile=false,street=false){
   const blocks=[],rounds=[],lights=[],labels=[];
-  const unit=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,12);
+  const cut=mobile&&street?streetCut():null;
+  const detail=[],starts=new Map();
+  // Vagonun içi aynı çizimin sonunda durur. Uzaklaşırken yalnızca
+  // örnek sayısı değişir, GPU tamponu veya matrisi yeniden oluşturulmaz.
+  function nearDetail(){
+    for(const list of [blocks,rounds,lights])starts.set(list,list.length);
+    return show=>{for(const {mesh,start,end} of detail)mesh.count=show?end:start;};
+  }
+  const unit=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,street?(mobile?6:10):(mobile?10:18));
   const add=(list,col,x,y,z,w,h,d,q)=>list.push([new T.Matrix4().compose(
     v(x,y,z),q||new T.Quaternion(),v(w,h,d)),new T.Color(col)]);
   const box=(col,x,y,z,w,h,d,yaw=0,pitch=0,roll=0)=>
@@ -33,12 +83,17 @@ function batch(parent){
     labels.push({text,x,y,z,w,h,yaw,bg,ink,serif});
   };
   function seal(){
-    const solid=new T.MeshStandardMaterial({roughness:.63,metalness:.17});
+    const solid=mobile?new T.MeshLambertMaterial():new T.MeshStandardMaterial({roughness:.63,metalness:.17});
     for(const [list,geo,mat] of [[blocks,unit,solid],[rounds,round,solid],[lights,unit,new T.MeshBasicMaterial({color:new T.Color(2.75,2.25,1.85)})]]){
       if(!list.length)continue;
       const mesh=new T.InstancedMesh(geo,mat,list.length);
       list.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c);});
       mesh.castShadow=mesh.receiveShadow=mat===solid;
+      cut?.register(mesh,list);
+      if(starts.has(list)){
+        mesh.computeBoundingSphere();
+        detail.push({mesh,start:starts.get(list),end:list.length});
+      }
       parent.add(mesh);
     }
     if(!labels.length)return;
@@ -46,10 +101,12 @@ function batch(parent){
     const map=paint(512,96*n,c=>{
       labels.forEach(({text,x,y,z,w,h,yaw,bg,ink,serif},i)=>{
         c.save();c.translate(0,96*i);
-        c.fillStyle=bg;c.fillRect(0,0,512,96);
-        c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(6,6,500,84);
-        c.font='bold 62px '+(serif?'serif':'sans-serif');c.textAlign='center';c.textBaseline='middle';
-        c.fillStyle=ink;c.fillText(text,256,52,473);c.restore();
+        if(street||text.includes('TAKSİM')){c.fillStyle=bg;c.fillRect(0,0,512,96);}
+        if(street){c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(6,6,500,84);}
+        c.font=(street?'bold 62px ':'bold 78px ')+(serif?'serif':'sans-serif');c.textAlign='center';c.textBaseline='middle';
+        c.fillStyle=ink;if(text==='34'){
+          c.translate(256,51);c.scale(4.16,1);c.fillText(text,0,0,109);
+        }else c.fillText(text,256,52,473);c.restore();
         for(const [a,b] of [[0,0],[1,0],[1,1],[0,1]]){
           pos.push(x+(a-.5)*w*Math.cos(yaw),y+(b-.5)*h,z-(a-.5)*w*Math.sin(yaw));
           uv.push(.003+.994*a,1-(i+.985-b*.97)/n);
@@ -57,9 +114,9 @@ function batch(parent){
         const k=i*4;index.push(k,k+1,k+2,k,k+2,k+3);
       });
     });
-    parent.add(surface(pos,uv,index,new T.MeshBasicMaterial({map})));
+    parent.add(surface(pos,uv,index,new T.MeshBasicMaterial({map,alphaTest:street?0:.2})));
   }
-  return {box,glow,pole,rod,label,seal};
+  return {box,glow,pole,rod,label,seal,cut,nearDetail};
 }
 function surface(pos,uv,index,mat,colors){
   const g=new T.BufferGeometry();
@@ -93,9 +150,17 @@ function paving(scene,mobile){
     c.putImageData(pixels,0,0);
   });
   tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.repeat.set(72,72);
+  // Mermerin doğal damarını kesme taş dokusuna bir kere işle.
+  // Görüntü gelene kadar yerel derz dokusu kullanılabilir.
+  new T.ImageLoader().load(resource('assets/pera-marble.jpg').href,img=>{
+    const ctx=tile.image.getContext('2d');
+    ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.45;
+    ctx.drawImage(img,0,0,1024,1024);ctx.restore();tile.needsUpdate=true;
+  });
   const material=new T.MeshStandardMaterial({map:tile,roughness:.88,metalness:.035,
     bumpMap:mobile?null:tile,bumpScale:.014});
   const ground=new T.Mesh(new T.PlaneGeometry(384,384).rotateX(-pi/2),material);
+  if(mobile)ground.renderOrder=7;
   ground.receiveShadow=true;scene.add(ground);
   return material;
 }
@@ -138,7 +203,7 @@ function stoneLanes(scene,city,map){
   return material;
 }
 
-function tracks(b){
+function tracks(b,mobile){
   const {box,rod,pole,glow,label}=b;
   for(const [i,line] of rails.entries()){
     for(let j=1;j<line.length;j++){
@@ -158,22 +223,41 @@ function tracks(b){
       rod(iron,v(x,5.65,z),v(u,5.65,w),.019);
     }
   }
-  for(let z=-78;z<=88;z+=18){
+  for(let step=-150;step<=111;step+=18){
+    // Pasajların yazılarını ve açık kapılarını boş bırak.
+    const z=step===-132?-124:step===-24?-20:step;
     for(const side of [-1,1]){
-      const x=side<0?-4.35:6.4;
+      const center=railX(z,false);
+      const x=center+(side<0?-4.35:z<-90?4.61:6.4);
       pole(iron,x,2.98,z,.072,5.96);
       pole(iron,x,.48,z,.137,.96);
       for(const y of [.06,.93,5.76])pole(gold,x,y,z,.154,.056);
       pole(iron,x,5.97,z,.14,.125);
-      rod(iron,v(x,5.88,z),v(.5,5.643,z),.014);
+      rod(iron,v(x,5.88,z),v(center,5.643,z),.014);
+      if((step+150)%36===0){
+        const u=x-side*.73;
+        box(iron,(x+u)/2,4.31,z,.88,.052,.057);
+        box(iron,(x+u)/2,4.07,z,.886,.045,.065,0,0,-.54*side);
+        pole(iron,u,4.57,z,.203,.476);
+        glow(u,4.584,z,.328,.347,.331,0xffdaa0);
+        pole(gold,u,4.833,z,.227,.074);
+      }
     }
   }
-  for(let z=-73;z<79;z+=4){
-    if([-42,-13,0,29,50].some(c=>Math.abs(z-c)<4))continue;
-    for(const x of [-3.84,5.35]){
-      pole(iron,x,.36,z,.081,.72);pole(iron,x,.06,z,.136,.12);
-      pole(gold,x,.58,z,.087,.035);
+  for(let z=-161;z<103;z+=4){
+    if([-134,-93,-78,-42,-13,0,29,50,89].some(c=>Math.abs(z-c)<4))continue;
+    const offset=z<-78||z>75?railX(z,false):0;
+    for(const x of [offset-3.84,offset+(z<-78?4.09:5.35)]){
+      pole(iron,x,.36,z,.081,.72);
+      if(!mobile)pole(iron,x,.06,z,.136,.12);
+      box(gold,x,.58,z,.164,.035,.164);
     }
+  }
+  for(const [name,x,z] of [['BALO SOKAĞI',-9,-96.9],['TURNACIBAŞI SOKAĞI',7.78,-95.2]]){
+    pole(iron,x,1.53,z,.051,3.06);
+    box(iron,x,2.92,z,1.75,.357,.092);
+    label(name,x,2.92,z+.051,1.73,.331,0,'#9e1920','#fff8ed');
+    label(name,x,2.92,z-.051,1.73,.331,pi,'#9e1920','#fff8ed');
   }
   // Sahne Sokağı, Balık Pazarı girişi.
   const marketZ=-13.27;
@@ -205,97 +289,6 @@ function tracks(b){
   glow(3.72,2.98,z,1.89,.035,.16);
 }
 
-// Çift kumandalı nostaljik vagon. Karşı yöndeki alın tabelası farklıdır.
-// İki aksın tekerlekleri ve gövde, rayla birlikte yönlenir.
-function streetcar(scene){
-  const car=new T.Group();car.name='T2 · Galatasaray';scene.add(car);
-  const b=batch(car),{box,pole,rod,glow,label}=b;
-  const red=0xbf1612,edge=0x7b1915,black=0x231f20,wood=0x814128,glass=0x284352;
-  box(black,0,.49,0,1.87,.42,7.83);
-  box(red,0,1.18,0,2.16,1.15,8.06);
-  box(wood,0,2.29,0,1.94,1.13,7.93);
-  box(cream,0,3.02,0,2.19,.35,8.09);
-  box(black,0,3.22,0,2.39,.117,8.45);
-  box(0xc7bda9,0,3.296,0,2.29,.096,8.28);
-  box(0x78614c,0,3.41,0,1.35,.205,6.04);
-  box(0xc2b39a,0,3.55,0,1.53,.09,6.23);
-  for(const s of [-1,1]){
-    for(const a of [-2.52,2.52]){
-      rod(black,v(.44*s,.31,a),v(.63*s,.31,a),.32);
-      rod(0x524c47,v(.64*s,.31,a),v(.68*s,.31,a),.21);
-      box(iron,.84*s,.37,a,.23,.21,1.24);
-      for(let i=-2;i<=2;i++)box(0x766858,.87*s,.41+i*.035,a,.29,.018,.55);
-    }
-    box(cream,s*1.075,2.37,0,.068,1.32,8);
-    box(cream,s*1.092,1.64,0,.056,.066,8.04);
-    for(const y of [.72,1.49])box(gold,s*1.084,y,0,.026,.032,7.98);
-    for(let i=-3;i<=3;i++){
-      const z=i*.842;
-      box(wood,1.108*s,2.325,z,.051,1.083,.811);
-      box(glass,1.14*s,2.33,z,.029,.974,.715);
-      box(0x55717a,1.16*s,2.67,z,.015,.23,.704);
-      box(cream,1.18*s,2.556,z,.021,.039,.723);
-      box(edge,1.097*s,1.106,z,.035,.548,.767);
-      box(red,1.119*s,1.106,z,.018,.49,.711);
-      box(wood,.68*s,3.42,z,.044,.1,.32);
-    }
-    label('İ. E. T. T.    •    115',s*1.136,1.12,0,2.28,.355,s*pi/2,'#ae1813','#ffe4a8',true);
-    for(const d of [-1,1]){
-      box(wood,s*1.101,1.66,d*3.46,.087,2.21,.87);
-      for(const k of [-1,1])box(glass,s*1.152,2.25,d*3.46+.193*k,.034,.994,.321);
-      for(const k of [-1,1])pole(gold,1.19*s,1.44,d*3.46+.395*k,.026,1.76);
-      for(const y of [.31,.51])box(iron,s*1.07,y,d*3.46,.39,.065,.967);
-    }
-    const yaw=s<0?pi:0;
-    box(cream,0,2.43,4.051*s,2.162,1.545,.11);
-    for(let i=-1;i<=1;i++){
-      box(wood,i*.69,2.297,s*4.12,.664,1.11,.06);
-      box(glass,i*.69,2.31,s*4.16,.59,.968,.035);
-      box(0x57717a,i*.69,2.62,s*4.183,.585,.312,.016);
-      box(cream,i*.69,2.47,s*4.2,.63,.042,.024);
-    }
-    box(edge,0,1.18,s*4.07,2.16,1.177,.139);
-    box(red,0,1.187,s*4.148,2.085,1.09,.071);
-    for(const y of [.718,1.668])box(cream,0,y,s*4.199,2.149,.049,.037);
-    box(black,0,.55,s*4.169,2.29,.178,.25);
-    for(let i=-5;i<=5;i++)box(iron,i*.178,.315,s*4.114,.074,.35,.1);
-    box(iron,0,.253,4.14*s,2.08,.082,.25);
-    label(s<0?'TAKSİM':'TÜNEL',0,3.022,s*4.117,1.57,.303,yaw,'#2b2720','#fff4d4',true);
-    label('115',.68*s,1.28,s*4.197,.536,.24,yaw,'#b31511','#ffdeb0',true);
-    label('T2',-.68*s,1.28,s*4.197,.49,.24,yaw,'#b31511','#ffdeb0');
-    rod(gold,v(0,1.193,s*4.19),v(0,1.193,s*4.3),.232);
-    rod(black,v(0,1.193,s*4.3),v(0,1.193,s*4.32),.189);
-    rod(new T.Color(4.3,3.3,2.21),v(0,1.193,s*4.32),v(0,1.193,s*4.355),.17);
-    // Pirinç cam çıtaları ve silecekler.
-    for(const k of [-1,0,1]){
-      box(gold,k*.69,1.826,s*4.208,.633,.025,.028);
-      rod(black,v(k*.69+.22,1.852,s*4.216),v(k*.69+.008,2.26,s*4.216),.017);
-      rod(black,v(k*.69-.189,2.221,s*4.217),v(k*.69+.193,2.298,s*4.217),.019);
-    }
-    for(const i of [-1,1])glow(.91*i,.89,s*4.21,.086,.082,.069,0xf98a35);
-  }
-  rod(black,v(0,3.57,-1.52),v(0,5.63,1.55),.047);
-  rod(gold,v(-.31,5.62,1.55),v(.31,5.62,1.55),.044);
-  b.seal();
-  const lens=paint(64,64,c=>{
-    const light=c.createRadialGradient(32,32,0,32,32,32);
-    for(const [p,col] of [[0,'#ffffed'],[.22,'#ffdf93bf'],[.33,'#ffc87040'],[1,'#ffaf5000']])light.addColorStop(p,col);
-    c.fillStyle=light;c.fillRect(0,0,64,64);
-  });
-  const halo=new T.SpriteMaterial({map:lens,transparent:true,blending:T.AdditiveBlending,depthWrite:false});
-  for(const s of [-1,1]){
-    const beam=new T.Sprite(halo);
-    beam.position.set(0,1.19,4.41*s);beam.scale.setScalar(1.43);car.add(beam);
-  }
-  const shadow=paint(64,128,(c,w,h)=>{
-    c.filter='blur(5px)';c.fillStyle='#120c09cc';c.fillRect(6,7,w-12,h-14);
-  });
-  const dark=new T.Mesh(new T.PlaneGeometry(3.4,10).rotateX(-pi/2),
-    new T.MeshBasicMaterial({transparent:true,map:shadow,depthWrite:false}));
-  dark.position.y=.032;car.add(dark);
-  return car;
-}
-
 function school(scene,b){
   const {box,pole,rod,label,glow}=b;
   const {x,z}=gate,stone=0xcfbda1,sand=0xe1d7c4;
@@ -308,7 +301,7 @@ function school(scene,b){
     for(let u=.12;u<len;u+=.215){
       const a=start+d*u;
       box(iron,x,2.01,a,.046,2.12,.043);
-      pole(gold,x,3.055,a,.044,.062);
+      box(gold,x,3.055,a,.081,.096,.081,0,.74);
     }
     for(let k=1;k<=3;k++){
       const a=start+(edge-start)*k/3;
@@ -342,6 +335,19 @@ function school(scene,b){
       rod(iron,v(x,4.89+h,z+a),v(x,4.89+h1,z+a+.225),.065);
     }
   }
+  // Altın ışınlı alınlık, yan kapıların kıvrımları ve merkez madalyon.
+  for(let i=-14;i<=14;i++){
+    const a=i*pi/29,r=1.03+.77*Math.abs(Math.sin(a));
+    box(gold,x-.096,4.69+r*.5*Math.cos(a),z+r*.5*Math.sin(a),.059,r,.038,0,a);
+  }
+  for(const d of [-1,1]){
+    for(let k=0;k<18;k++){
+      const a=k*pi/9;
+      box(gold,x+1.31+.83*Math.cos(a),2.023+.83*Math.sin(a),z+d*2.57,.31,.06,.055,0,0,a+pi/2);
+    }
+  }
+  for(const [x0,r,c] of [[.148,.409,gold],[.192,.348,iron],[.221,.255,gold]])
+    rod(c,v(x-x0,5.092,z),v(x-x0+.05,5.092,z),r);
   box(iron,x,4.25,z,.24,.75,5.87);
   label('GALATASARAY  LİSESİ',x-.131,4.24,z,5.44,.663,-pi/2,'#172022','#ffda85',true);
   pole(iron,13.5,5.63,23,.063,11.26);
@@ -414,7 +420,7 @@ function clip(ring,axis,limit,sign){
   }
   return out;
 }
-function backdrop(scene,city){
+function backdrop(scene,city,mobile){
   const {minX,maxX,minZ,maxZ}=city.bounds;
   const pos=[],uv=[],idx=[],colors=[];
   const tile=paint(256,256,c=>{
@@ -453,7 +459,7 @@ function backdrop(scene,city){
   city.plan.buildings.forEach(({p,h},id)=>{
     const ring=[];
     for(let i=0;i<p.length;i+=2)ring.push(localPoint(p[i],p[i+1]));
-    if(!ring.some(([x,z])=>Math.abs(x)<138&&Math.abs(z)<168))return;
+    if(!ring.some(([x,z])=>Math.abs(x)<138&&z>minZ-77&&z<maxZ+77))return;
     fill(clip(ring,0,minX-1,-1),h,id);
     fill(clip(ring,0,maxX+1,1),h,id);
     const band=clip(clip(ring,0,minX-1,1),0,maxX+1,-1);
@@ -461,18 +467,19 @@ function backdrop(scene,city){
     fill(clip(band,1,maxZ+1,1),h,id);
   });
   const m=surface(pos,uv,idx,new T.MeshLambertMaterial({side:T.DoubleSide,map:tile,vertexColors:true}),colors);
+  if(mobile)m.renderOrder=8;
   m.receiveShadow=true;scene.add(m);
 }
 
 export function istiklalView(scene,city,mobile,elm){
-  const b=batch(scene);
+  const b=batch(scene,mobile,true);
   const stone=paving(scene,mobile);
   const lanes=stoneLanes(scene,city,stone.map);
-  backdrop(scene,city);tracks(b);
+  backdrop(scene,city,mobile);tracks(b,mobile);
   const flag=school(scene,b);
   garden(scene,b,mobile,elm);
   b.seal();
-  const car=streetcar(scene);
+  const {car,interior}=tramModel(scene,mobile,batch,paint);
   let warned=false,clack=-1,previous=-1;
   return (time,climate,camera,sfx)=>{
     const t=tramAt(time);
@@ -480,6 +487,8 @@ export function istiklalView(scene,city,mobile,elm){
     stone.roughness=.87-climate.wet*.66;
     stone.color.setScalar(1-.35*climate.wet);
     lanes.color.copy(stone.color);
+    b.cut?.update(camera);
+    interior(camera.position.distanceToSquared(car.position)<(mobile?19:39)**2);
     if(previous===time)return;
     previous=time;
     flag(time);

@@ -137,7 +137,7 @@ export function districtPlan(b,id){
 }
 
 // İç mekân atlasında mağaza afişlerinin ardından birer sıra manzara ve raf gelir.
-export const artBase=Math.ceil(addresses.length/4)*4;
+export const artOffset=(count=addresses.length)=>Math.ceil(count/4)*4;
 
 // Bölge izleri ve yapının zemindeki iki açık yüzü aynı ekseni paylaşır.
 // 1 = batı otoparkı, 7 = doğu avlusu, 17 = sahne pasajı.

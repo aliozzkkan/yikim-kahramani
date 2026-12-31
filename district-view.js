@@ -1,9 +1,10 @@
+import {resource} from './resources.js';
 import * as T from './vendor/three.module.min.js';
-import {addresses as defaultAddresses,shops as defaultShops,artBase} from './neighborhood.js?v=180';
+import {addresses as defaultAddresses,shops as defaultShops,artOffset} from './neighborhood.js?v=181';
 
 // Posterlerin tümü aynı atlası, mobilya, ışıklar ve parke aynı çizimi kullanır.
-const rows=artBase/4+2;
 function wallArt(shops=defaultShops,addresses=defaultAddresses){
+  const artBase=artOffset(shops.length),rows=artBase/4+2;
   const canvas=document.createElement('canvas');
   // Artan afiş sayısına rağmen atlası 2048 piksel sınırında tut.
   const tile=Math.min(256,Math.floor(2048/rows));
@@ -23,7 +24,7 @@ function wallArt(shops=defaultShops,addresses=defaultAddresses){
     c.font='bold 44px serif';c.fillText(shops[i],339,116,226);
     c.font='bold 21px sans-serif';c.fillText(label.split('').join(' '),339,158,223);
     c.fillRect(229,179,217,2);
-    c.font='14px sans-serif';c.fillText('K Ü L   M E Y D A N I     /     '+(i+1),339,206);
+    c.font='14px sans-serif';c.fillText((shops===defaultShops?'K Ü L   M E Y D A N I':'B E Y O Ğ L U')+'     /     '+(i+1),339,206);
     c.restore();
   });
   // Dört manzara ve dört raf yüzeyi. Kapak, kitap sırtı ve un çizgilerini
@@ -87,9 +88,16 @@ function wallArt(shops=defaultShops,addresses=defaultAddresses){
 }
 export function roomMaterial(shops,addresses){
   const mat=new T.MeshBasicMaterial();
+  const rows=artOffset(shops?.length)/4+2;
   const posters=wallArt(shops,addresses);
+  const parquet=shops&&new T.TextureLoader().load(resource('assets/pera-parquet.jpg').href);
+  if(parquet){
+    parquet.colorSpace=T.SRGBColorSpace;
+    parquet.wrapS=parquet.wrapT=T.RepeatWrapping;
+  }
   mat.onBeforeCompile=sh=>{
     sh.uniforms.artSheet={value:posters};
+    if(parquet)sh.uniforms.parquet={value:parquet};
     const vary='varying vec3 localP,roomN; varying vec2 boardUV;';
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+vary)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -98,18 +106,25 @@ export function roomMaterial(shops,addresses){
         boardUV=uv;`);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+vary+`
       uniform sampler2D artSheet;
+      ${parquet?'uniform sampler2D parquet;':''}
       float roomHash(vec2 p){vec3 r=fract(p.xyx*.1031);r+=dot(r,r.yzx+33.33);return fract((r.x+r.y)*r.z);}
     `).replace('#include <color_fragment>',`#include <color_fragment>
       vec3 tone=diffuseColor.rgb;
       vec2 loc=boardUV-.5;
       float h=mod(localP.y+.015,3.2);
       float light=.5+.5*max(0.,dot(roomN,normalize(vec3(.46,.87,.52))));
-      if(tone.r< -1.5){
+      if(tone.r< -2.5){
+        vec2 glass=fract(vec2(boardUV.x,boardUV.y*4.));
+        vec2 edge=min(glass,1.-glass);
+        float lead=smoothstep(.01,.045,min(edge.x,edge.y));
+        float foil=1.-smoothstep(.012,.035,abs(dot(abs(glass-.5),vec2(1.))-.4));
+        tone=mix(vec3(.047,.052,.05),mix(vec3(.76,1.06,1.12),vec3(.73,.42,.14),foil),lead);
+      }else if(tone.r< -1.5){
         vec2 tile=vec2(mod(tone.g,4.),${rows-1}.-floor(tone.g/4.));
         tone=texture2D(artSheet,(tile+.012+boardUV*.976)/vec2(4.,${rows}.)).rgb*1.22;
       }else if(tone.r<0.){
         vec2 f=localP.xz;
-        bool wood=tone.g>.5;
+        bool wood=tone.g==1.;
         vec2 t=wood?vec2(f.x*4.,f.y*.66):f*1.45;
         vec2 aa=max(vec2(.005),fwidth(t)*.5);
         if(wood)t.y+=fract(floor(t.x)*.37);
@@ -118,6 +133,18 @@ export function roomMaterial(shops,addresses){
         vec3 base=wood?vec3(.32,.154,.072):mix(vec3(.292,.255,.19),vec3(.17,.19,.19),mod(tone.b,3.)*.37);
         float grain=sin(f.x*120.+sin(f.y*7.)+tint*9.)*(1.-smoothstep(.04,.17,aa.x));
         base*=.83+.21*tint+(wood?.055*grain:0.);
+        ${parquet?`
+        if(wood)base=texture2D(parquet,f*.249).rgb*1.52;
+        if(tone.g>1.5){
+          vec2 cell=abs(fract(f*2.)-.5);
+          float edge=abs(cell.x+cell.y-.45);
+          float line=smoothstep(.012,.041,edge);
+          float flower=smoothstep(.09,.113,length(cell-.185));
+          base=mix(vec3(.5,.425,.326),vec3(.044,.098,.104),step(.46,cell.x+cell.y));
+          base=mix(vec3(.37,.129,.054),base,flower)*(.65+.35*line);
+          base=mix(base,vec3(.28,.236,.172),smoothstep(.044,.19,aa.x));
+          base*=.65+.48*pow(max(0.,1.-2.*dot(loc,loc)),2.);
+        }`:''}
         float falloff=max(abs(loc.x),abs(loc.y));
         float occlusion=1.-.44*smoothstep(.26,.51,falloff);
         float pool=pow(max(0.,1.-dot(loc,loc)*3.),3.);

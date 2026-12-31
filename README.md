@@ -2,15 +2,15 @@
 
 İstiklal Caddesi’nde veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=180) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=181) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
-[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=180) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=180) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=181) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=181) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
 
-**v180 · İstiklal Caddesi**
+**v181 · Galatasaray’dan Atlas Pasajı’na**
 
-[İstiklal’de oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=istiklal&v=180) · [Oyun içi görüntüler, kurallar ve harita kaynakları](docs/v180.md)
+[İstiklal’de oyna](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=istiklal&v=181) · [Görüntüler, fotoğraf kaynakları ve mobil ölçümler](docs/v181.md) · [v180](docs/v180.md)
 
-Mahalle kapışmasında harita kartını aç ve İstiklal Caddesi’ni seç. Galatasaray Lisesi önündeki T2 tramvayını siper olarak kullanabilir, Çiçek Pasajı’ndan geçip Sahne Sokağı’na çıkabilirsin. Zili duyduğunda raydan çekil.
+İstiklal Caddesi 25.392 m²’ye genişledi. Galatasaray’dan Taksim yönüne dön, Çiçek Pasajı’nın üst galerisinden rakiplerini izle ve Atlas ile Halep pasajlarından geç. 34 numaralı T2 vagonunun zilini duyduğunda raydan çekil. **M** tuşuyla veya telefondaki harita simgesiyle 12 konuma yol tarifi alabilirsin.
 
 **v179 · Kül Meydanı mobil optimizasyonu ve İstiklal tasarımları**
 

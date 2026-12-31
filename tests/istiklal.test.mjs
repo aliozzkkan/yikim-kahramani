@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {istiklal,istiklalArea,localPoint,rails,stationZ,tramAt,tripSeconds,fixedParts} from '../istiklal.js';
 import {makeTerrain} from '../terrain.js';
-import {districtPlan,artBase} from '../neighborhood.js';
+import {districtPlan,artOffset} from '../neighborhood.js';
 
 const plan=JSON.parse(await readFile(new URL('../docs/istiklal/plan.json',import.meta.url)));
 function points(p){
@@ -43,7 +43,7 @@ test('İstiklal · karşılıklı cepheler, kaynak bina sınırları, oyun alan�
   const {terrainH}=makeTerrain(city);
   assert.equal(terrainH(-16,-44),0);
   assert.equal(istiklalArea,(maxX-minX)*(maxZ-minZ));
-  assert.ok(buildings.length<artBase);
+  assert.equal(artOffset(buildings.length),48);
   for(const [i,b] of buildings.entries()){
     const x=b.x0+b.nx*2,z=b.z0+b.nz*2;
     const ring=points(plan.buildings[b.plot].p);
@@ -63,4 +63,25 @@ test('İstiklal · karşılıklı cepheler, kaynak bina sınırları, oyun alan�
     for(const [a,y,c,w,h,d] of fixedParts)
       assert.ok(y-h*.5>3||Math.abs(a-x)>w*.5+.8||Math.abs(c-z)>d*.5+.8);
   }
+});
+
+test('İstiklal · yeni sokaklara yürünebilir ve vagon iki uçta alanın dışına çıkar',()=>{
+  const {buildings,roads,bounds}=istiklal();
+  assert.equal(istiklalArea,25392);
+  for(const n of ['Balo Sokağı','Turnacıbaşı Sokağı','Tütüncü Çıkmazı Sokağı'])
+    assert.ok(roads.some(r=>r.name===n));
+  for(const n of ['ATLAS PASAJI','MEPHISTO','HALEP PASAJI'])
+    assert.ok(buildings.find(b=>b.name===n)?.z0 < -120);
+  let min=0,max=0;
+  for(let i=0;i<10*tripSeconds;i++){
+    const {x,z,yaw}=tramAt(i/10);
+    min=Math.min(min,z);max=Math.max(max,z);
+    // Dönen vagonun fizik kutusu boyunca ön, orta ve arka açıklık.
+    for(const along of [-4.28,0,4.28]){
+      const u=x+along*Math.sin(yaw),v=z+along*Math.cos(yaw);
+      for(const b of buildings)
+        assert.ok(u<b.x0-1.11||u>b.x0+4*b.nx+1.11||v<b.z0-1.11||v>b.z0+4*b.nz+1.11,b.name);
+    }
+  }
+  assert.ok(min<bounds.minZ-4.28&&max>bounds.maxZ+4.28);
 });

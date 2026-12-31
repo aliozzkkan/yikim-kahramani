@@ -1,4 +1,4 @@
-import {bridgeApproaches} from './terrain.js?v=180';
+import {bridgeApproaches} from './terrain.js?v=181';
 import {zones,areaLabel,contains} from './flight-zone.js?v=166';
 import {paintSite} from './recreation.js?v=166';
 
@@ -23,6 +23,11 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
     add('Times Square',-399,-285);
     add('Bryant Park',-28,42);
   }else if(city.istiklal){
+    add('Atlas Pasajı',6,-134);
+    add('Halep Pasajı',-10,-137);
+    add('Mephisto',5,-155);
+    add('Balo Sokağı',-13,-93);
+    add('Turnacıbaşı Sokağı',22,-93);
     add('Galatasaray Meydanı',4,33);
     add('T2 · Galatasaray Lisesi',1.12,19);
     add('Çiçek Pasajı',-7,-26.6);

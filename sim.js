@@ -1,5 +1,5 @@
-import {passageArch,peraFront} from './pera-facade.js?v=180';
-import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=180';
+import {atlasDoor,passageArch,peraFront,peraShop} from './pera-facade.js?v=181';
+import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=181';
 import {aperture} from './city-lod.js?v=172';
 // =====================================================================
 // SİMÜLASYON İŞ PARÇACIĞI (Web Worker)
@@ -22,10 +22,10 @@ import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
 import {projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=173';
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=173';
 import RAPIER from './vendor/rapier.es.js';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=180';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=181';
 import { contactTime,price,pressureRange } from './combat.js?v=171';
 import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=177';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=180';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=181';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
 await RAPIER.init();
@@ -79,7 +79,7 @@ class DataMesh {
 const out = { particles: [], fx: [], sounds: [] };
 // Oyun modu (adres çubuğundan ?mod=): 'gorev' tek kişilik Lois görevi, 'serbest' yalnızca yıkım, 'cok' çok oyunculu
 import {facadeDetail} from './district-facade.js?v=166';
-import { neighborhood, groundOpening, districtPlan, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=180';
+import { neighborhood, groundOpening, districtPlan, districtFloor, spawns, safeRadius, circle } from './neighborhood.js?v=181';
 import {trainingMap,rangeZone,rangeStart,rangeCamera,rangeAim,stations,targetHP,trainingMeter} from './training.js?v=166';
 const MODE = (() => { const m = new URL(import.meta.url).searchParams.get('mod'); return ['gorev', 'serbest', 'cok', 'yaris', 'arena', 'mahalle', 'hikaye', 'antrenman'].includes(m) ? m : 'gorev'; })();
 const BLOCK=MODE==='mahalle', TRAINING=MODE==='antrenman';
@@ -89,7 +89,7 @@ const practice=TRAINING?trainingMeter():null;
 const STORY=MODE==='hikaye', MP = MODE === 'cok', ARENA = TRAINING || BLOCK || MODE === 'arena' || STORY;
 // zorluk (z=0 kolay, 1 normal, 2 zor) ve düşman dronları (dr=0 kapalı)
 const _prm = new URL(import.meta.url).searchParams;
-import {istiklal,fixedParts,tramAt} from './istiklal.js?v=180';
+import {istiklal,fixedParts,tramAt} from './istiklal.js?v=181';
 const ISTIKLAL=BLOCK&&_prm.get('harita')==='istiklal';
 const MAP = TRAINING||BLOCK?'hollywood':mapFromUrl(import.meta.url);
 const chapter=chapterFor(MAP), chapterIndex=chapters.indexOf(chapter);
@@ -188,7 +188,7 @@ world.timestep = 1 / 60;
 
 let groundHandle = -1;
 if(ISTIKLAL){
-  groundHandle=world.createCollider(RAPIER.ColliderDesc.cuboid(160,.25,160).setTranslation(0,-.25,0).setFriction(1)).handle;
+  groundHandle=world.createCollider(RAPIER.ColliderDesc.cuboid(64,.25,192).setTranslation(0,-.25,0).setFriction(1)).handle;
 }else if(BLOCK){
   const {vertices,indices}=districtFloor();
   const floor=RAPIER.ColliderDesc.trimesh(vertices,indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
@@ -586,6 +586,7 @@ function* constructGen(B) {
   B.elems = [];
   const K = (a, b, c) => (a === 'o' ? -1 : a === 'i' ? -2 : a) * 1048576 + b * 1024 + c;
   const floors=BLOCK?new Map():null;
+  const gallery=ISTIKLAL&&CITY.buildings[B.id].plot===672?Math.floor(nz/2):-1;
   const attach=(e,m,p,q,size,tint)=>e.decos.push({m,slot:addInst(B,m,p,q,size,tint)});
   // Büyük mobilya tek bir kırılabilir kutu. Raf ve kulp gibi küçük parçalar
   // aynı bağlantıya aittir ve ayrı çarpışma sorgusu gerektirmez.
@@ -627,8 +628,12 @@ function* constructGen(B) {
     const [i0, i1, k0, k1] = foot[L - 1];
     const y = L * H - BEAMH / 2;
     for (let i = i0; i < i1; i++) for (let k = k0; k <= k1; k++) beamAt(bx, K(i, k, L), new THREE.Vector3(x0 + (i + 0.5) * S, y, z0 + k * S), IDQ, L, [i, k], [i + 1, k], k > k0 && k < k1);
-    for (let i = i0; i <= i1; i++) for (let k = k0; k < k1; k++) beamAt(bz, K(i, k, L), new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, L, [i, k], [i, k + 1], i > i0 && i < i1);
+    for (let i = i0; i <= i1; i++) for (let k = k0; k < k1; k++){
+      if(L===1&&k===gallery&&i>i0&&i<i1)continue;
+      beamAt(bz, K(i, k, L), new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, L, [i, k], [i, k + 1], i > i0 && i < i1);
+    }
     for (let i = i0; i < i1; i++) for (let k = k0; k < k1; k++) {
+      if(L===1&&k===gallery)continue;
       const pos = new THREE.Vector3(x0 + (i + 0.5) * S, L * H - SLABT / 2, z0 + (k + 0.5) * S);
       if(BLOCK&&!ISTIKLAL&&B.id===7&&Math.abs(pos.x+46)<=2&&Math.abs(pos.z-46)<=2)continue;
       const e = makeElem(B, 'slab', pos, IDQ, slabHalf, L - 1);
@@ -667,7 +672,8 @@ function* constructGen(B) {
     if(BLOCK&&!j){
       if(!ISTIKLAL&&groundOpening(B.id,pos.x,pos.z))return;
       if(entryBay(CITY.buildings[B.id],quat===Y90,pos.x,pos.z)){
-        if(ISTIKLAL&&CITY.buildings[B.id].plot===672)passageArch(B,links[1],pos,quat,out,attach,CITY.buildings.length);
+        if(ISTIKLAL&&out>0&&CITY.buildings[B.id].plot===672)passageArch(B,links[1],pos,quat,out,attach,CITY.buildings.length);
+        else if(ISTIKLAL&&out<0&&CITY.buildings[B.id].plot===150)atlasDoor(links[1],pos,quat,attach);
         else doorway(B,links[1],pos,quat,out,attach);
         return;
       }
@@ -722,8 +728,11 @@ function* constructGen(B) {
           const at=V3(x,y,out*z).applyQuaternion(quat).add(pos);
           e.decos.push({m,slot:addInst(B,m,at,q,V3(w,dy,d),color)});
         };
-        facadeDetail(part,B,j,bay,principal,out,quat,gw,gh);
-        const periodFront=ISTIKLAL&&principal&&peraFront(CITY.buildings[B.id],part,j,bay,quat,gw);
+        const pera=ISTIKLAL&&principal&&CITY.buildings[B.id];
+        const custom=pera&&(!j?peraShop(pera,part,bay,quat,out,CITY.buildings.length,B.id):
+          pera.plot===672&&j===1&&bay===3||pera.plot===150&&j<4);
+        if(!custom)facadeDetail(part,B,j,bay,principal,out,quat,gw,gh);
+        const periodFront=ISTIKLAL&&principal&&peraFront(pera,part,j,bay,quat,gw,CITY.buildings.length);
         if(!j){
           // İnce doğrama, kapı kolu, lambri ve kat boyunca uzanan saçak.
           for(const s of [-1,1]){
@@ -775,7 +784,7 @@ function* constructGen(B) {
           if(j===ny-1&&!spec.roof&&!periodFront){
             part('deco',0,1.66,.17,4,.36,.8,dark);
             part('metal',0,1.89,.21,4,.11,1.1,rim);
-            if(B.id>=16&&bay===1)part('marquee',0,2.58,.63,4.8,1.23,.24,new THREE.Color().setRGB(B.id,0,0));
+            if(!ISTIKLAL&&B.id>=16&&bay===1)part('marquee',0,2.58,.63,4.8,1.23,.24,new THREE.Color().setRGB(B.id,0,0));
           }
         }
       }
@@ -1088,7 +1097,7 @@ function* constructGen(B) {
       panel(new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, out, ny, 'parapet', ph, [bz.get(K(i, k, ny))], [i, k], [i, k + 1]);
   }
   } else if (spec.round) buildRound(); else buildBridge();
-  if(BLOCK)furnish(B,CITY.buildings[B.id],floors,attach,fixture);
+  if(BLOCK)furnish(B,CITY.buildings[B.id],floors,attach,fixture,CITY.buildings.length);
   // simgesel yapı süslemeleri (her biri en yakın taşıyıcı elemana bağlanır: o eleman yıkılınca süs de gider)
   if (spec.lm && LM_DECOR[spec.lm]) {
     const deco = (e, m, pos, quat, scale, color) => { if (e) e.decos.push({ m, slot: addInst(B, m, pos, quat || IDQ, scale, color) }); };
