@@ -1,0 +1,26 @@
+#labConsole{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#0a1724db;color:#ecf4f7;padding:6px;border-radius:10px;box-shadow:0 3px 12px #14273e40;font:600 12px Inter,sans-serif;user-select:none;touch-action:manipulation}
+#labConsole div{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;padding:0 0 0 4px;white-space:pre;font-variant-numeric:tabular-nums}
+#labConsole .critical{color:#ffad71}
+#labConsole button{border:0;background:#405266;color:inherit;padding:7px 9px;border-radius:5px;font:inherit;white-space:nowrap;cursor:pointer}
+#labConsole>button:last-child{background:#e3b360;color:#161e28}
+#labConsole kbd{color:inherit;margin-right:6px;font-weight:bold;opacity:.76}
+#labConsole button:active{background:#268378}
+body:is(.menu,.starting,.finished) #labConsole,body.lab #combatHint,body.lab #osm,body.lab #score{display:none!important}
+@media(pointer:coarse),(max-width:850px){
+ #labConsole{font-size:10px;top:max(5px,env(safe-area-inset-top));padding:3px;gap:3px}
+ #labConsole kbd{display:none}
+ #labConsole button{padding:0 4px;min-height:34px;font-size:11px}
+}
+
+#labConsole button:disabled{opacity:.55;cursor:wait}
+@media(max-width:685px){
+ body.lab #hud{display:none}
+ #labConsole{left:calc(50% + 34px)}
+}
+@media(max-width:555px){
+ #labConsole{top:calc(58px + env(safe-area-inset-top));left:50%}
+}
+
+#labConsole div button{background:#153844;color:#70ece0;padding:4px 8px;min-height:26px;margin-left:5px}
+#labConsole div button[aria-pressed=true]{background:#68dfd3;color:#06292a}
+#labConsole div button[aria-pressed=true]::after{content:"";display:block;position:absolute;top:100%;left:12%;width:76%;height:4px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#48decf 0 50%,#ffba36 50% 75%,#ff392d 75%)}

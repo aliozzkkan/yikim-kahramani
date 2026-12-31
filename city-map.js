@@ -23,6 +23,10 @@ export function setupCityMap(map,city,blocks,piers,player,online,toggle) {
   }else if(map==='manhattan'){
     add('Times Square',-399,-285);
     add('Bryant Park',-28,42);
+  }else if(city.lab){
+    add('Sahil Han · Giriş',0,9.5);
+    add('Sağ köşe',11,9);
+    add('Gözlem noktası',...city.spawns[0]);
   }else if(city.istiklal){
     add('Cumhuriyet Anıtı',...plazaPoint(0,6));
     add('AKM · Ana giriş',...plazaPoint(0,akmZ+1.5));

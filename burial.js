@@ -1,45 +1,104 @@
-// Kül Meydanı. Oturan parçaların izdüşümü, Rapier'deki serbest parçalar
+// Oturan parçaların izdüşümü, Rapier'deki serbest parçalar
 // ve hâlâ birlikte düşen katlar üç ayrı evredir. Aynı beton iki kez sayılmaz.
 import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
 import {makeCapsule,setHeroCapsule} from './hero-hitbox.js?v=171';
 
-const n=256, step=.5, edge=n*step/2;
-const cell=v=>Math.floor((v+edge)/step);
-const coord=i=>(i+.5)*step-edge;
+const step=.5, maxHeight=2.45;
+const shift=4, size=1<<shift, mask=size-1, cells=size*size;
+const cell=v=>Math.floor(v/step);
+const coord=i=>(i+.5)*step;
+const offset=(i,j)=>(j&mask)*size+(i&mask);
 const clamp=v=>Math.max(0,Math.min(1,v));
 
 export function rubbleField(){
-  // Metre ve ton/m². Dökülen enkaz arttıkça alan sorgusunun maliyeti sabit.
-  const height=new Float32Array(n*n),load=new Float32Array(n*n);
+  // 8 × 8 m karolar. İlk isabette 2 KiB ayrılır. İlk yarı metre, ikinci
+  // yarı ton/m². Okuma boş bir karoyu oluşturmaz. İşaretli kaydırma
+  // negatif hücreleri de aşağı yuvarlar (-1 → karo -1, hücre 15).
+  const rows=new Map();
+  let tileCount=0,lastX,lastZ,last;
+  function clear(){
+    rows.clear();
+    tileCount=0;
+    lastX=lastZ=last=undefined;
+  }
+  function tileAt(i,j,write=false){
+    const tx=i>>shift,tz=j>>shift;
+    if(tx===lastX&&tz===lastZ&&(!write||last))return last;
+    let row=rows.get(tz);
+    let tile=row?.get(tx);
+    if(!tile&&write){
+      if(!row)rows.set(tz,row=new Map());
+      row.set(tx,tile=new Float32Array(cells*2));
+      tileCount++;
+    }
+    lastX=tx;lastZ=tz;last=tile;
+    return tile;
+  }
+  function deposit(i,j,h,rho){
+    const tile=tileAt(i,j,true),k=offset(i,j),base=tile[k];
+    tile[k]=Math.min(maxHeight,base+h);
+    tile[k+cells]+=h*rho;
+    return base;
+  }
   function lay(x,z,w,d,h,yaw,rho){
+    if(!(w>0&&d>0&&h>0)||!Number.isFinite(x+z+w+d+h+yaw+rho))return 0;
     const c=Math.cos(yaw),s=Math.sin(yaw);
     const rx=(Math.abs(c)*w+Math.abs(s)*d)*.5,rz=(Math.abs(s)*w+Math.abs(c)*d)*.5;
+    const thickness=h*Math.min(1,w/step)*Math.min(1,d/step);
+    const right=cell(x+rx),end=cell(z+rz);
     let count=0,base=0;
-    for(let j=Math.max(0,cell(z-rz));j<=Math.min(n-1,cell(z+rz));j++){
-      for(let i=Math.max(0,cell(x-rx));i<=Math.min(n-1,cell(x+rx));i++){
+    for(let j=cell(z-rz);j<=end;j++){
+      for(let i=cell(x-rx);i<=right;i++){
         const dx=coord(i)-x,dz=coord(j)-z;
         if(Math.abs(c*dx-s*dz)>w*.5||Math.abs(s*dx+c*dz)>d*.5)continue;
-        const k=j*n+i;
-        base+=height[k];count++;
-        const cover=Math.min(1,w/step)*Math.min(1,d/step);
-        height[k]=Math.min(2.45,height[k]+h*cover);
-        load[k]+=h*cover*rho;
+        base+=deposit(i,j,thickness,rho);
+        count++;
       }
     }
-    return count?base/count:0;
+    if(count)return base/count;
+    // İki hücre merkezinin arasına düşen ince kirişin yükünü uzun
+    // ekseni boyunca paylaştır. Küçük bir kırıntı tek hücrede kalır.
+    const alongX=w>=d,length=Math.max(w,d),n=Math.ceil(length/step);
+    const portion=h*w*d/(n*step*step);
+    let prevI,prevJ,prior;
+    for(let k=0;k<n;k++){
+      const t=((k+.5)/n-.5)*length;
+      const i=cell(x+(alongX?c:s)*t),j=cell(z+(alongX?-s:c)*t);
+      const value=deposit(i,j,portion,rho);
+      if(i!==prevI||j!==prevJ)prior=value;
+      base+=prior;
+      prevI=i;prevJ=j;
+    }
+    return base/n;
+  }
+  function height(i,j){
+    const tile=tileAt(i,j);
+    return tile?tile[offset(i,j)]:0;
+  }
+  // Zemin üstündeki yerleşmiş moloz yüksekliği. Örnekler hücre
+  // merkezindedir. Karo sınırlarında da aynı dört komşu kullanılır.
+  function support(x,z){
+    if(!tileCount)return 0;
+    const u=x/step-.5,v=z/step-.5,i=Math.floor(u),j=Math.floor(v);
+    const dx=u-i,dz=v-j;
+    const a=height(i,j)*(1-dx)+height(i+1,j)*dx;
+    const b=height(i,j+1)*(1-dx)+height(i+1,j+1)*dx;
+    return Math.min(maxHeight,a*(1-dz)+b*dz);
   }
   function sample(x,z,feet,r){
+    if(!tileCount)return 0;
     // Gövdenin bir kenarı yığının dışına çıktığında basınç da azalır.
     let total=0;
     for(let i=0;i<5;i++){
       const u=cell(x+(i===1?r:i===2?-r:0)),v=cell(z+(i===3?r:i===4?-r:0));
-      if(u<0||v<0||u>=n||v>=n)continue;
-      const k=v*n+u,depth=height[k]-Math.max(0,feet);
-      if(depth>.17)total+=load[k]*clamp((depth-.17)/.55)*depth/height[k];
+      const tile=tileAt(u,v);
+      if(!tile)continue;
+      const k=offset(u,v),depth=tile[k]-Math.max(0,feet);
+      if(depth>.17)total+=tile[k+cells]*clamp((depth-.17)/.55)*depth/tile[k];
     }
     return total/5;
   }
-  return {lay,sample};
+  return {lay,sample,support,clear,get tileCount(){return tileCount;}};
 }
 
 const inverse=new Matrix4(),q=new Quaternion(),local=new Vector3(),cap=makeCapsule();

@@ -40,6 +40,7 @@ if (isMainThread) {
   scenario('Kül Meydanı · düşen döşeme ve boşluğun altında kalma','mahalle',{falling:true});
   scenario('İstiklal · tramvay teması, Galatasaray kapısı ve Çiçek Pasajı','mahalle',{map:'istiklal',hero:'vega'});
   scenario('İstiklal · vagon lazeri keser ve pasaj kat kat çöker','mahalle',{map:'istiklal',hero:'solar',passage:true});
+  scenario('Yıkım laboratuvarı · cephe, köşe, göçerken sıfırlama ve Titan yumruğu','mahalle',{map:'lab',hero:'titan'});
   scenario('Taksim · AKM fuayesi, meydan zemini ve Cumhuriyet Anıtı','mahalle',{map:'taksim',hero:'vega'});
   scenario('Taksim · tam maç ve sınırlar','mahalle',{map:'taksim',hero:'solar',fullMatch:true});
   scenario('İstiklal · tam maç ve sınırlar','mahalle',{map:'istiklal',hero:'solar',fullMatch:true});
@@ -522,6 +523,104 @@ if (isMainThread) {
     assert.equal(probe.gap,0);
     assert.equal(probe.ceiling,6);
     assert.ok(probe.peak>.3,JSON.stringify(probe));
+  }else if(map==='lab'){
+    async function advance(frames,action,opts={}){
+      for(let i=0;i<frames;i++)await step(opts,i===0&&action?[action]:[]);
+    }
+    // Görüntüdeki sayaçlarla birlikte gerçek Rapier gövdelerini ve yeniden
+    // kurulumdan sonraki bekleyen işleri de denetle.
+    async function inspect(){
+      await send({t:'eval',src:`
+        const [b]=S.buildings,l=b.labLoad;
+        const corner=b.byStory[0].find(e=>e.type==='col'&&e.pos.x===10&&e.pos.z===8);
+        return {
+          buildings:S.buildings.length,elems:S.builtElems,static:b.elems.every(e=>e.state==='static'&&!e.scheduled),
+          bodies:S.world.bodies.len(),colliders:S.world.colliders.len(),refs:S.colRef.size,
+          stress:S.stressed.size,failing:S.failing.size,cores:S.fallingCores.length,
+          tiles:S.rubble.tileCount,chunks:S.chunks.size,pieces:S.pieces.size,corner:corner.hp,score:S.score.pts,
+          mass:l.groundMass,balance:Math.abs(l.groundMass-l.carriedMass)
+        };`});
+      assert.ok(probe.balance<1e-7);
+      return probe;
+    }
+    await advance(80);
+    const initial=await inspect(),start=state.game.lab,home=state.player.pos;
+    assert.equal(state.bots.length,0);
+    assert.equal(initial.buildings,1);
+    assert.equal(initial.refs,initial.elems);
+    assert.equal(initial.static,true);
+    assert.ok(initial.mass>0);
+    assert.equal(start.cols,150);
+    assert.equal(start.intact,start.cols);
+    assert.ok(start.load>0&&start.load<100);
+    assert.equal(start.unstable,false);
+    async function reset(run){
+      // Önceki sıradaki son tetik ve bekleyen kopmalar için yeterli süre.
+      await advance(160,'labReset');
+      assert.deepEqual(state.game.lab,{...start,run});
+      assert.deepEqual(await inspect(),initial);
+      assert.equal(state.game.end,null);
+      assert.deepEqual(state.player.pos,home);
+    }
+    assert.equal(start.scan,false);
+    await advance(2,'labScan');
+    assert.equal(state.game.lab.scan,true);
+    await advance(25,'labGlass');
+    assert.equal(state.game.lab.broken,1);
+    assert.ok((await inspect()).mass<initial.mass);
+    assert.equal(state.game.lab.intact,start.cols);
+    assert.equal(state.game.lab.unstable,false);
+    await advance(45,'labCorner');
+    assert.equal(state.game.lab.intact,start.cols-1);
+    assert.ok(state.game.lab.load>100&&state.game.lab.unstable);
+    await reset(2);
+
+    // Henüz vurulmamış beş kolona ait gecikmeli komutlar da silinmeli.
+    await advance(8,'labRow');
+    assert.ok(state.game.lab.pending>0);
+    await reset(3);
+
+    // Bu kez gerçek bir kat hâlâ düşerken sıfırla.
+    await advance(1,'labRow');
+    for(let n=0;n<360&&!state.stats.chunks;n++)await step();
+    const falling=await inspect();
+    assert.ok(falling.chunks>0&&falling.pieces>0,JSON.stringify(falling));
+    assert.ok(falling.failing||falling.stress);
+    await reset(4);
+
+    await advance(750,'labRow');
+    const end=state.game.lab,settled=await inspect();
+    assert.ok(end.intact<start.cols-6&&end.intact>start.cols/2);
+    assert.ok(end.broken>1&&end.broken<end.panes);
+    assert.ok(end.load<100&&!end.unstable);
+    assert.ok(settled.tiles>0&&settled.mass<initial.mass);
+    assert.equal(state.game.end,null);
+    await reset(5);
+
+    // Titan'ı çubuk girdisiyle sağ köşeye yürüt ve aynı taşıyıcıyı vur.
+    const aim={yaw:0,pitch:0};
+    for(let i=0;i<200;i++){
+      const [x,,z]=state.player.pos;
+      if(Math.hypot(10-x,z-10.2)<.2)break;
+      const reach=Math.max(4,Math.hypot(10-x,z-10.2));
+      await step({...aim,moveX:(10-x)/reach,moveY:(z-10.2)/reach});
+    }
+    await advance(8,null,aim);
+    assert.ok(Math.hypot(10-state.player.pos[0],state.player.pos[2]-10.2)<.8,JSON.stringify(state.player.pos));
+    await advance(20,'punch',aim);
+    const hit=await inspect();
+    assert.ok(hit.corner>0&&hit.corner<initial.corner);
+    assert.ok(state.game.lab.load>start.load&&state.game.lab.broken>0);
+    await advance(20,'punch',aim);
+    assert.ok((await inspect()).corner<hit.corner);
+    await reset(6);
+
+    await advance(1080,'labBase');
+    const total=await inspect();
+    assert.equal(state.game.lab.pending,0);
+    assert.equal(state.game.lab.intact,0);
+    assert.ok(total.tiles>0);
+    await reset(7);
   }else if(map==='taksim'&&!workerData.fullMatch){
     const {plazaPoint,plazaYaw,akmZ,focus}=await import('../taksim-layout.js');
     assert.equal(state.bots.length,6);

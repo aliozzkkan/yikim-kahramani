@@ -87,6 +87,7 @@ export function masonry(scene,camera,terrain,low,dust){
       b.mesh.setColorAt(r.index,tint.setHex(wall&&i%3?0xc27956:0xddd5cc).multiplyScalar(.61+Math.random()*.54));
       uploadSpan(b.mesh.instanceColor,r.index,r.index);
       b.mesh.count=Math.max(b.mesh.count,r.index+1);
+      b.mesh.visible=true;
       b.active.add(r);
     }
   }
@@ -126,7 +127,21 @@ export function masonry(scene,camera,terrain,low,dust){
       uploadSpan(b.mesh.instanceMatrix,first,last);
     }
   }
-  return {scatter,step,batches};
+  function clear(){
+    piles.clear();
+    quota=40;
+    for(const b of batches){
+      // Duran parçalar active kümesinden çıkmıştır. Karo bağlantısı da
+      // silinmeli ki yeniden kullanılan parça yeni yığından eksiltmesin.
+      for(const r of b.items)r.tile=null;
+      b.active.clear();
+      b.cursor=b.mesh.count=0;
+      b.mesh.visible=false;
+      b.mesh.instanceMatrix.clearUpdateRanges();
+      b.mesh.instanceColor?.clearUpdateRanges();
+    }
+  }
+  return {scatter,step,clear,batches};
 }
 
 // Rapier kutusunu koru. Kırık düzlemdeki ortak koordinatları aynı miktarda

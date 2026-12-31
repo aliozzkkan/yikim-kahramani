@@ -171,5 +171,11 @@ export function detonation(scene,camera,noise,software){
       a.clearUpdateRanges();a.addUpdateRange(0,4*n);a.needsUpdate=true;
     }
   }
-  return {emit,update,mesh};
+  function clear(){
+    for(const b of list)b.life=b.delay=0;
+    cursor=visible.length=geo.instanceCount=0;
+    mesh.visible=false;
+    budget=cap;
+  }
+  return {emit,update,mesh,clear};
 }

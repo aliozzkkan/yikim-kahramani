@@ -75,7 +75,7 @@ export function makeTerrain(CITY) {
     return a * (1 - v) + b * v;
   }
   function terrainH(x, z) {
-    if(CITY.neighborhood)return CITY.istiklal?0:garageRise(x,z);
+    if(CITY.neighborhood)return CITY.istiklal||CITY.lab?0:garageRise(x,z);
     if (CITY.terrain === 'flat') {   // Manhattan: düz ada; haritanın dışında çok hafif dalgalanma
       const out = Math.max(CB.minX - x, x - CB.maxX, CB.minZ - z, z - CB.maxZ, 0);
       return sm(out, 100, 900) * (4 + 3 * Math.sin(x * 0.004) * Math.cos(z * 0.005));

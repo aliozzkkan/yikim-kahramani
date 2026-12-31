@@ -197,7 +197,7 @@ export function battleView(scene,camera,heroId,mode,map){
     damage.style.opacity=Math.max(P.hit*.82,P.hp<.22*P.maxHp?.32:0);
     const hint= G.outside?'Çemberin dışındasın · Meydana dön':G.phase===3 && mode==='mahalle'?'Son düello · Can azalıyor':P.respawn>0 ? `Yeniden doğuş · ${Math.ceil(P.respawn)}` :
       G.waveT>0 ? `Sonraki dalga · ${Math.ceil(G.waveT)}` :
-      P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : mode==='mahalle'&&G.elapsed<3.5 ? 'Rakibe dön · '+(touchParry?'KONTRA':parry.firstElementChild.textContent+' ile kontra yap') : '';
+      P.stun>0 ? 'Sersemledin' : P.knock>.1 ? 'Savruldun' : mode==='mahalle'&&!G.lab&&G.elapsed<3.5 ? 'Rakibe dön · '+(touchParry?'KONTRA':parry.firstElementChild.textContent+' ile kontra yap') : '';
     write(msg,hint || (P.counter>0?'Kontra · E hazır':P.parry>0?'Savunma':''));
     msg.classList.toggle('counter',P.counter>0);
     if(!duel)return;

@@ -15,7 +15,7 @@ import {hybridRenderer} from './hybrid.js?v=169';
 import {createMotionGuard} from './motion-view.js';
 import { Sky } from './vendor/Sky.js';
 import { mergeGeometries, mergeVertices } from './vendor/BufferGeometryUtils.js';
-import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=182';
+import { makeTerrain, mapFromUrl, mapFile, WATER_Y } from './terrain.js?v=183';
 import { createGameWorker, resource } from './resources.js';
 
 // =====================================================================
@@ -26,8 +26,11 @@ import {istiklal} from './istiklal.js?v=182';
 import {neighborhood} from './neighborhood.js?v=182';
 import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
+import {laboratory,labYaw,labPitch} from './lab.js?v=183';
+const LAB=BLOCK&&sel.district==='lab';
+document.body.classList.toggle('lab',LAB);
 const ISTIKLAL=BLOCK&&['istiklal','taksim'].includes(sel.district);
-const avenue=ISTIKLAL?istiklal(sel.district==='taksim'):null;
+const avenue=LAB?laboratory():ISTIKLAL?istiklal(sel.district==='taksim'):null;
 const districtName=avenue?.name??'Kül Meydanı';
 const rangeVisuals=TRAINING?await import('./training-view.js?v=167'):null;
 document.body.classList.toggle('training',TRAINING);
@@ -37,7 +40,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=182';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=183';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -134,7 +137,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:182, harita: ISTIKLAL?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:183, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -368,7 +371,7 @@ function box8(w, h, d, full=false) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(16), 2));
-  g.setIndex(mobileDistrict&&!full?frontIndices:[1, 3, 7, 1, 7, 5, 0, 4, 6, 0, 6, 2, 2, 6, 7, 2, 7, 3, 0, 1, 5, 0, 5, 4, 4, 5, 7, 4, 7, 6, 0, 2, 3, 0, 3, 1]);
+  g.setIndex(mobileDistrict&&!LAB&&!full?frontIndices:[1, 3, 7, 1, 7, 5, 0, 4, 6, 0, 6, 2, 2, 6, 7, 2, 7, 3, 0, 1, 5, 0, 5, 4, 4, 5, 7, 4, 7, 6, 0, 2, 3, 0, 3, 1]);
   g.computeBoundingSphere(); g.computeBoundingBox();
   return g;
 }
@@ -475,7 +478,11 @@ if(BLOCK){
   STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial(signs,addresses,ISTIKLAL);
   STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial(signs,addresses);
 }
-if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP,BLOCK?'mahalle':MAP);
+const labTools=LAB?await import('./lab-view.js?v=183'):null;
+if(LAB){
+  await labTools.labBuilding(STATIC_GEO,STATIC_MAT,mobileDistrict);
+  boxTypes.clear();
+} else if (urban && !TRAINING) urban.finishPanels(STATIC_MAT,MAP,BLOCK?'mahalle':MAP);
 const bridgeView=MAP==='istanbul'?await import('./bridge-view.js'):null;
 bridgeView?.detailBridge(STATIC_MAT);
 const cityLod=createFacadeLod();
@@ -486,6 +493,7 @@ if(mobileDistrict)for(const mat of new Set([...boxTypes].map(key=>STATIC_MAT[key
 
 // Gerçek harita (OpenStreetMap) + arazi (simülasyonla aynı formül: terrain.js)
 async function loadCity() {
+  if(LAB)return avenue;
   if(TRAINING)return trainingMap();
   if(ISTIKLAL){
     const [view,data,north]=await Promise.all([
@@ -509,7 +517,7 @@ const [CITY, landmarks, district] = await Promise.all([
   MAP!=='hollywood' ? import('./landmarks.js') : null,
   MAP==='manhattan' ? import('./midtown-streets.js') : MAP==='istanbul' ? import('./bosphorus.js') : null
 ]).catch(err=>{worker.terminate();throw err;});
-import { setupCityMap } from './city-map.js?v=182';
+import { setupCityMap } from './city-map.js?v=183';
 import { expandCity } from './districts.js?v=166';
 import { parkTypes } from './park-props.js?v=166';
 import { buildVenues, makeParkModels, makeDistantTree } from './recreation.js?v=166';
@@ -854,6 +862,7 @@ const KIND_RENDER = {
   rebar: [new THREE.CylinderGeometry(0.035, 0.035, 1.8, 5), MAT.steel],
   brick: [UNIT, MAT.brick], stucco: [UNIT, MAT.stucco], metal: [UNIT, MAT.metal],
 };
+labTools?.labPieces(KIND_RENDER);
 // İstanbul'da palmiye yerine yapraklı ağaç (çınar / ıhlamur görünümü)
 function makeTreeGeo() {
   const parts = [colorize(new THREE.CylinderGeometry(0.22, 0.36, 5.5, 8).translate(0, 2.75, 0), () => new THREE.Color(0.33, 0.27, 0.2))];
@@ -1212,8 +1221,11 @@ import {streetProfile} from './street-profile.js?v=169';
 let distantTraffic,curbs;
 import { detailStreets } from "./streets.js";
 let drawTraining;
+const labCloud=labTools?.labClouds(scene,mobileDistrict);
+const yard=LAB?await import('./lab-yard.js?v=183'):null;
 let avenueView;
 function buildGround() {
+  if(LAB){avenueView=yard.labYard(scene,mobileDistrict);return;}
   if(ISTIKLAL){
     avenueView=CITY.createView(scene,CITY,mobileDistrict,urban?.elm());
     return;
@@ -1354,7 +1366,7 @@ import {contactTime} from './combat.js?v=171';
 import { makeHero, lightFighters, prepareHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
 import {heroLight} from './heroes/light.js?v=166';
 import {skillView} from './skill-view.js?v=171';
-import {pressure} from './compression-wave.js?v=171';
+import {pressure} from './compression-wave.js?v=183';
 const pressureFX=pressure(scene);
 const skills=skillView(scene,software);
 const contacts=footShadows(scene,camera,TERR,renderer.shadowMap.enabled);
@@ -1402,21 +1414,22 @@ function spawnParticles(at,n,color,speed,life,grav){
     TERR.terrainH(at.x,at.z),color.r,color.g,color.b,0,0,grav))return;
   fragments.add(at,n,color,speed,life,grav);
 }
-import {impactFX,sparkTrails} from './impact-fx.js';
+import {impactFX,sparkTrails} from './impact-fx.js?v=183';
 const sparks=sparkTrails(scene,camera,software,TERR);
 import { roadLights } from './street-light.js?v=166';
-import { fractures } from './fracture-fx.js?v=168';
+import { fractures } from './fracture-fx.js?v=183';
 const illuminate=urban && !TRAINING ? roadLights(scene,camera):null;
 const debris=fractures(scene,camera,TERR,software);
 const impacts=impactFX(scene,camera,TERR,software,settings);
-import {masonry,splitConcrete} from './rubble.js?v=168';
+import {masonry,splitConcrete} from './rubble.js?v=183';
 const dusts=impacts.slots,spawnDust=impacts.dust;
-import {stressView} from './stress-view.js';
+import {stressView} from './stress-view.js?v=183';
 const stressFX=TRAINING?null:stressView(scene,software);
 const masonryFX=!TRAINING?masonry(scene,camera,TERR,software,spawnDust):null;
 function updateDust(dt) {
   impacts.step(dt,qual.level);
   debris.step(dt,qual.level);
+  labCloud?.step(dt);
   masonryFX?.step(dt,qual.level);stressFX?.update();
   sparks.step(dt,qual.level);
 }
@@ -1490,6 +1503,7 @@ scene.add(heatLight);
 // SES EFEKTLERİ (Web Audio ile sentezlenir; dosya yok)
 // =====================================================================
 import { soundscape } from './soundscape.js';
+let labSound;
 const Sfx = (() => {
   let ctx = null, master = null, noiseBuf = null, laserG = null, laserHiss = null, windG = null, windF = null;
   let voices = [], thanksBuf = null, roomIR = null;
@@ -1512,6 +1526,7 @@ const Sfx = (() => {
     comp.attack.value = .003; comp.release.value = .21;
     master = ctx.createGain(); master.gain.value = 0;
     field = soundscape(ctx,master,camera,TERR,MAP,motionGuard.occlusion);
+    if(LAB)labSound=labTools.labAcoustics(ctx,master);
     // Üst üste gelen darbelerin çok kısa tepeleri kompresörü aşabilir.
     const limiter=ctx.createWaveShaper();
     limiter.curve=Float32Array.from({length:1025},(_,i)=>{
@@ -2721,7 +2736,7 @@ function updateInteriorVis(dt){
     const detail=spec.ny>=20 && !spec.lm ? radius*.67 : radius;
     const inView=d2<12*12||propFrustum.intersectsBox(b.viewBounds);
     const distance=Math.sqrt(d2);
-    const amount=detailStep(b,distance,detail,inView,dt);
+    const amount=LAB?1:detailStep(b,distance,detail,inView,dt);
     // Tente, tabela ve balkon döşemesi uzaktan bile silueti belirler.
     // Bunlar için iç hacmi ya da camları tekrar çizme.
     let accent=amount;
@@ -2742,8 +2757,8 @@ function updateInteriorVis(dt){
     const c=cellOf(b);
     c.blocks.push(b);
     selectFloors(b,c,d2,propFrustum,software,qual.level);
-    if(BLOCK)roomVisibility(b,c,pos,distance,inView);
-    const inside=b.touched || (BLOCK?d2<(b.inside?18**2:14**2):d2<(b.inside?8*8:5*5));
+    if(BLOCK&&!LAB)roomVisibility(b,c,pos,distance,inView);
+    const inside=LAB || b.touched || (BLOCK?d2<(b.inside?18**2:14**2):d2<(b.inside?8*8:5*5));
     if(b.inside!==inside){b.inside=inside;c.revision++;}
     c.interior ||= inside;
   }
@@ -2771,7 +2786,7 @@ function updateInteriorVis(dt){
         for(let k=start;k<end;k++){
           const off=k*16;
           if(transforms[off]===0 && transforms[off+1]===0 && transforms[off+2]===0) continue;
-          if(BLOCK&&a.array[k]===0&&skipPart(b,u,transforms,off))continue;
+          if(BLOCK&&!LAB&&a.array[k]===0&&skipPart(b,u,transforms,off))continue;
           if(a.array[k]===0 && ((u.interior && b.hideInner) || transforms[off+13]<b.low || transforms[off+13]>b.high))continue;
           if(u.slots){
             // Kopmuş parçaların matrisi shader'da değişir. Eski konuma bakarak eleme.
@@ -3086,7 +3101,8 @@ function applyState(m) {
   }
   builtCount=builtSet.size;
   for (let i = 0; i < m.hw.length; i += 2) { const sm = meshById[m.hw[i]]; if (sm) sm.count = m.hw[i + 1]; }
-  if(TRAINING && m.training.resetAt!==st?.training?.resetAt){
+  const newTrial=LAB&&m.game.lab?.run>1&&m.game.lab.run!==st?.game.lab?.run;
+  if(newTrial||TRAINING && m.training.resetAt!==st?.training?.resetAt){
     // Düşük kare hızında eski saldırının görseli yeni ölçüme sarkmasın.
     graphics.reset();impacts.front.reset();
     skills.clear();
@@ -3095,7 +3111,17 @@ function applyState(m) {
     pounds.length=0;fragments.reset();
     for(const cloud of dusts)cloud.remain=0;
   }
-  if (!document.hidden && playing()) playEffects(m);
+  if(newTrial){
+    // Görüntü duraklatılsa bile önceki koşudan tek karelik enkaz kalmasın.
+    debris.clear();masonryFX?.clear();stressFX?.clear();
+    impacts.clear();sparks.clear();pressureFX.clear();
+    trailCount=0;trailMesh.visible=machCone.visible=false;
+    for(const s of sonicFx)s.ring.visible=s.cone.visible=false;
+    flashEl.style.opacity=0;shake=0;
+    labCloud.event(['labReset'],labSound,camera);
+    labButtons.sync(m.game.lab);
+    player.yaw=labYaw;player.pitch=labPitch;frame.cameraReady=false;
+  }else if (!document.hidden && playing()) playEffects(m);
   else shake=0;
   for (const cm of civMeshes) cm.count = m.civCount;
   if (m.res) { m.res.forEach(([al, x, y, z], i) => { residentData[i].alive = !!al; residentData[i].pos.set(x, y, z); }); writeResidents(); }
@@ -3121,6 +3147,13 @@ function playEffects(m){
   const P = m.parts;
   for (let i = 0; i < P.length; i += 10) spawnParticles(_v.set(P[i], P[i + 1], P[i + 2]), P[i + 3], new THREE.Color(P[i + 4], P[i + 5], P[i + 6]), P[i + 7], P[i + 8], P[i + 9]);
   for (const f of m.fx) {
+    if(LAB){
+      if(f[0]==='labLoads'){labButtons.draw(f[1]);continue;}
+      labCloud.event(f,labSound,camera);
+      if(f[0]==='labHome'){
+        player.yaw=labYaw;player.pitch=labPitch;frame.cameraReady=false;
+      }
+    }
     if(skills.add(f))continue;
     else if(f[0]==='impact'){
       const at=_v.set(f[1],f[2],f[3]);
@@ -3300,6 +3333,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 addEventListener('blur',()=>{keys.clear();heatMouse=false;if(playing() && !locked && !endShown) pauseGame();});
 addEventListener('keydown', (e) => {
+  if(LAB&&playing()&&!opening?.active&&!e.ctrlKey&&!e.metaKey&&labButtons.key(e))return;
   const code=mappedKey(e.code,settings.bind);
   if(!code || (opening?.active && code!=='Escape'))return;
   if(code==='KeyM' && !e.ctrlKey && !e.metaKey && (mapDialog.open || playing())){
@@ -3373,6 +3407,10 @@ function setPlaying(on, keepMenuHidden) {
   }
 }
 function duelControls(){return DUEL&&!(TRAINING&&settings.onlineRules);}
+const labButtons=labTools?.labControls(scene,action=>{
+  if(!playing()||opening?.active)return;
+  actions.push(action);sendInput();
+});
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
   if(touchPad)for(const code of touchPad.keys)k.push(code);
@@ -3947,7 +3985,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=178';
+import { battleView } from './battle-view.js?v=183';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const coach=TRAINING?practiceHints(heroById(HERO_ID),settings,IS_TOUCH):null;
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
@@ -4021,7 +4059,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:182,mode:MODE,map:ISTIKLAL?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:183,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -4041,7 +4079,8 @@ function updateHud(dt) {
   const P=st.player,spec=heroById(P.hero);
   const move=P.slowed?'Yavaşladı':P.dash||P.flight||P.ram?spec.dash:P.hero==='vega'?'Sıçrayış ×'+P.jumps:spec.move;
   const velocity=`${Math.round(sp)} m/sn · ${move}${st.player.held?' · Fırlat [G]':''}`;
-  const title=TRAINING?'TEST SAHASI':BLOCK?districtName.toLocaleUpperCase('tr-TR')+'   /   '+(G.leftBots+1)+' KİŞİ\n'+G.kills+' nakavt · '+fmtTime(G.elapsed)+' · '+(G.countdown?'Çember '+G.countdown+' sn':G.phase===3?'Son düello':Math.ceil(G.radius)+' m'):
+  labButtons?.sync(G.lab);
+  const title=LAB?'YIKIM LABORATUVARI   /   '+(G.lab?.run||1)+'\n'+fmtTime(G.elapsed):TRAINING?'TEST SAHASI':BLOCK?districtName.toLocaleUpperCase('tr-TR')+'   /   '+(G.leftBots+1)+' KİŞİ\n'+G.kills+' nakavt · '+fmtTime(G.elapsed)+' · '+(G.countdown?'Çember '+G.countdown+' sn':G.phase===3?'Son düello':Math.ceil(G.radius)+' m'):
     STORY?chapterFor(MAP).city.toLocaleUpperCase('tr-TR')+'   /   '+fmtTime(G.elapsed)+'\n'+G.kills+' nakavt':
     RIVAL?'DÜELLO   /   '+heroById(RIVAL).name.toLocaleUpperCase('tr-TR')+'\n'+fmtTime(G.elapsed)+' · '+G.counters+' kontra':
     MODE==='arena'?`ARENA   /   DALGA ${G.wave} / ${G.waves}\n${G.leftBots} rakip · ${G.kills} nakavt · ${fmtTime(G.elapsed)}`:

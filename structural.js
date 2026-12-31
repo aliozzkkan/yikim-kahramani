@@ -1,5 +1,6 @@
 // Hacim m³, kütle ton. Kaplamalarda boşluklu duvarın etkin yoğunluğu kullanılır.
 import {Vector3, Matrix4} from './vendor/three.module.min.js';
+import {loadPaths,labStages,labRelease} from './lab-structure.js?v=183';
 
 const density={roomI:.24,col:2.4,beam:2.4,slab:2.25,metal:.54,brick:1.75,stucco:1.38,glass:2.5};
 function wallMass(size,kind){
@@ -54,7 +55,14 @@ export function pointVelocity(point,center,velocity,omega){
 // Yük üstten aşağı aktarılır. Kayıp ve zayıflayan kolonların yükü
 // kalanlara dağılır. Eğilme payı yük merkezi yönündeki kolonlara biner.
 // Buradaki eşik ve süreler oyun için ayarlanmıştır.
+export function labLoadPaths(B,hp={col:220,beam:160,slab:110},shock=null){
+  return loadPaths(B,massOf,hp,shock);
+}
 export function bearingRisk(B,support,fullHealth,reserve=2.08){
+  if(B.spec.lab){
+    const state=B.labLoad&&B.labLoad.support===support?B.labLoad:labLoadPaths(B,{col:fullHealth??220,beam:160,slab:110});
+    return state.risk;
+  }
   if(B.spec.bridge||B.spec.round)return null;
   let load=0,design=0,mx=0,mz=0,worst=null;
   for(let level=B.byStory.length-1;level>=0;level--){
@@ -194,6 +202,7 @@ export function sweptMember(e,previous,current,boxes){
 // Desteksiz bir kanadı döşeme derzlerinden böl. En yakın kolonun
 // kaybından uzağa ve yukarı doğru ilerleyen kopma cephesini sırala.
 export function fractureStages(parts,origin,building,shock=null){
+  if(building.spec?.lab)return labStages(parts,origin,building,shock,massOf);
   const {cx,cz}=building;
   const dx=origin.x-cx,dz=origin.z-cz;
   const vx=shock?.v.x||0,vz=shock?.v.z||0;
@@ -251,6 +260,11 @@ export function islands(list){
 // Kırılma cephesine en yakın düğümden düşey darbe uygula. Açısal hız
 // için r × J ve katın kütle merkezindeki atalet tensörünü kullan.
 export function releaseMotion(list,origin,properties=floorProperties(list),shock=null){
+  if(list[0]?.B?.spec?.lab){
+    // Bitişik kattaki mobilyalar da aynı taşıyıcıda kalmış olabilir.
+    if(list.some(e=>e.story!==list[0].story))properties=floorProperties(list);
+    return labRelease(list,origin,properties,shock);
+  }
   const {center,mass,inertia}=properties;
   let distance=Infinity,edge;
   for(const e of list){

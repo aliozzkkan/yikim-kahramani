@@ -47,5 +47,11 @@ export function stressView(scene,low){
     }
     mesh.count=index;mesh.visible=index>0;mesh.instanceMatrix.needsUpdate=true;
   }
-  return {change,update};
+  function clear(){
+    damage.clear();
+    dirty=false;
+    mesh.count=0;
+    mesh.visible=false;
+  }
+  return {change,update,clear};
 }

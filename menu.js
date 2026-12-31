@@ -15,7 +15,7 @@ const maps = {
   manhattan: ['Manhattan', 'New York · Midtown', 'manhattan-midtown'],
 };
 const modes = {
-  mahalle: ['Mahalle kapışması', `İstiklal Caddesi veya Kül Meydanı · ${playableHeroes.length} savaşçı. Dükkânları ve üst katları kullan, enkazdan uzaklaş ve daralan çemberde son ayakta kalan ol.`],
+  mahalle: ['Mahalle kapışması', `Taksim, İstiklal ve Kül Meydanı’nda ${playableHeroes.length} kahraman savaşır. Tek başına bir binayı sınamak için Yıkım Laboratuvarı’nı seç.`],
   hikaye:['Kırılma Hattı','Hikâye · Üç şehri karanlıktan kurtar. Bölüm sonu rakiplerini yen, kahramanını güçlendir.'],
   antrenman: ['Antrenman', 'Test sahası · Boş alandaki beş sabit mankene vur. Hasarını ölç, yeteneklerini yenile ve süresiz çalış.'],
   arena: ['Arena', 'Bire bir düello için rakibini seç veya üç dalgada altı kahramanı yen.'],
@@ -58,7 +58,9 @@ if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather
 if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'mahalle',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:playableHero(query.get('hero') || settings.hero).id};
+import {labArea} from './lab.js?v=183';
 const districts={
+  lab:['Yıkım Laboratuvarı','Tek bina · Rakipsiz ve süresiz. Cepheyi kır, kolonları zorla ve binayı anında yenile.',labArea,'lab-183.jpg'],
   taksim:['Taksim Meydanı','Cumhuriyet Anıtı’nda başla. AKM’nin fuayesine veya T2 raylarını izleyerek İstiklal’e ulaş.',istiklalArea,'istiklal/taksim-182.jpg'],
   istiklal:['İstiklal Caddesi','Beyoğlu · Galatasaray’dan başla, pasajların içinden geç ve rayları Taksim Meydanı’na kadar izle.',istiklalArea,'istiklal/arena-181.jpg'],
   kul:['Kül Meydanı','Dört kavşak, çatılar, dükkânlar ve otoparklar arasında savaş.',districtArea,'kul-meydani.jpg']
@@ -230,14 +232,14 @@ export function refreshMenu(){
   }else if(sel.mode==='mahalle'){
     const [name,,area]=districts[sel.district];
     $('mapTitle').textContent=name;
-    $('mapCaption').textContent=area.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
+    $('mapCaption').textContent=sel.district==='lab'?'5 KAT  /  RAKİPSİZ  /  SÜRESİZ':area.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
     $('mapSelect').style.setProperty('--map',districtImage(sel.district));
   }
   for(const el of $('mapCards').children)el.hidden=el.hasAttribute('data-district')!==(sel.mode==='mahalle');
   for(const el of document.querySelectorAll('.card'))
     el.classList.toggle('on',el.dataset.mode===sel.mode||el.dataset.map===sel.map||el.dataset.district===sel.district);
   for (const el of document.querySelectorAll('[data-d]')) el.classList.toggle('on',+el.dataset.d===sel.diff);
-  $('diffRow').hidden=!['gorev','arena','hikaye','mahalle'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
+  $('diffRow').hidden=sel.mode==='mahalle'&&sel.district==='lab'||!['gorev','arena','hikaye','mahalle'].includes(sel.mode);$('nameRow').hidden=sel.mode!=='cok';
   $('lobbyRow').hidden=sel.mode!=='cok';
   $('leave').hidden=!game;
   $('play').querySelector('strong').textContent=game ? applied===volatile()?'DEVAM ET':'YENİ OYUN':'OYNA';
@@ -434,7 +436,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?districts[sel.district][0]:maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=182');
+    game=await import('./game-mt.js?v=183');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

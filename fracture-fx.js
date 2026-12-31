@@ -124,5 +124,18 @@ export function fractures(scene,camera,terrain,software) {
       uploadSpan(mesh.instanceMatrix,first,last);
     }
   }
-  return {impact,step,marks,rocks,panes};
+  function clear(){
+    slot=0;quota=48;scarBudget=3;
+    marks.count=0;
+    marks.visible=false;
+    marks.instanceMatrix.clearUpdateRanges();
+    for(const b of batches){
+      b.active.clear();
+      b.cursor=b.mesh.count=0;
+      b.mesh.visible=false;
+      b.mesh.instanceMatrix.clearUpdateRanges();
+      b.mesh.instanceColor?.clearUpdateRanges();
+    }
+  }
+  return {impact,step,clear,marks,rocks,panes};
 }

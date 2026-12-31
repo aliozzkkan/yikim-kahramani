@@ -11,6 +11,11 @@ export function pressure(scene){
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.visible=mesh.frustumCulled=false;scene.add(mesh);
   return {
+    clear(){
+      pool.length=0;
+      mesh.count=0;
+      mesh.visible=false;
+    },
     add([,x,y,z,a,b,c,hex,heavy]){
       const origin=new T.Vector3(x,y,z),dir=new T.Vector3(a,b,c).sub(origin),d=dir.length();
       if(d<=pressureRange)return;

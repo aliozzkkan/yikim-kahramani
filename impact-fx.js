@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
-import {dustFront} from './dust-front.js?v=168';
-import {blasts,detonation} from './detonation.js?v=167';
+import {dustFront} from './dust-front.js?v=183';
+import {blasts,detonation} from './detonation.js?v=183';
 
 // Tekrarlanan çok ölçekli gürültüyü bir kere örnekle. Her duman kümesi için
 // yalnızca iki doku okuması gerekir, kare döngüsünde tuval üretimi yok.
@@ -268,7 +268,17 @@ export function impactFX(scene, camera, terrain, software,settings={}) {
   function wave(x,y,z,r){
     puff(4,x,y+.16,z,0,0,0,r,Math.max(.34,r/115),.96);
   }
-  return {slots,dust,blast,step,wave,collapse,front};
+  function clear(){
+    front.reset();
+    fire.clear();
+    flash.intensity=0;
+    cloud.material.uniforms.hotSpot.value.set(0,0,0,0);
+    for(const p of slots)p.remain=p.delay=0;
+    cursor=visible.length=geo.instanceCount=0;
+    cloud.visible=false;
+    budget=[44,36,24,16][tier];
+  }
+  return {slots,dust,blast,step,wave,collapse,front,clear};
 }
 
 // Darbeden kopan sıcak parçalar. Başlangıç hızı, sürüklenme ve düşüşü tek
@@ -361,5 +371,10 @@ export function sparkTrails(scene,camera,software,terrain) {
       dirty=false;
     }
   }
-  return {burst,step};
+  function clear(){
+    next=until=clock.value=geo.instanceCount=0;
+    dirty=mesh.visible=false;
+    budget=capacity;
+  }
+  return {burst,step,clear};
 }

@@ -102,5 +102,11 @@ export function dustFront(scene,camera,terrain,noise,software){
     geo.instanceCount=n;mesh.visible=n>0;
     if(n)origin.needsUpdate=flow.needsUpdate=slope.needsUpdate=true;
   }
-  return {emit,step,mesh,reset(){for(const b of slots)b.age=1;mesh.visible=false;}};
+  function reset(){
+    for(const b of slots)b.age=1;
+    index=geo.instanceCount=0;
+    budget=2;
+    mesh.visible=false;
+  }
+  return {emit,step,mesh,reset};
 }
