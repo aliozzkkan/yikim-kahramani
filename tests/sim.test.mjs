@@ -28,6 +28,10 @@ if (isMainThread) {
     scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
   scenario('Solar · kısa ses darbesi, dalga ilerlemesi, yön değiştirme ve kesme','antrenman',{hero:'solar',soundWave:true});
   scenario('Solar · çevrimiçi ses dalgası yalnızca bir hasar iletir','cok',{hero:'solar',wavePeer:true});
+  scenario('Solar · Koru 24 hız, ses duvarı ve çarpma','mahalle',{hero:'solar',map:'lab',flightLab:true});
+  scenario('Solar · Koru 24 düşen döşemenin ikincil kırılması','mahalle',{hero:'solar',map:'lab',splitLab:true});
+  scenario('Solar · Koru 24 dokunmatik kesim ve geçiş','mahalle',{hero:'solar',map:'lab',circleCut:true,touch:true});
+  scenario('Solar · Koru 24 daire kesimi ve açık delikten geçiş','mahalle',{hero:'solar',map:'lab',circleCut:true});
   scenario('Solar · Koru 24 vitrin, mobilya, soğuma ve moloz fırlatma','mahalle',{hero:'solar',map:'lab',koru:true});
   scenario('Solar · havadan ses dalgasının cepheye çarpması','mahalle',{hero:'solar',map:'lab',waveWall:true});
   scenario('Solar · sürekli lazerin enerji tüketimi ve yeniden dolması','antrenman',{hero:'solar',laserDrain:true});
@@ -388,6 +392,87 @@ if (isMainThread) {
     assert.equal(state.player.hp,hp-5.4);
     assert.ok(state.player.pos[2]<z);
     assert.equal(state.sonic.length,0);
+  }else if(workerData.flightLab){
+    await send({t:'eval',src:'return S'});
+    const S=probe,input={keys:['KeyV'],pitch:0,yaw:0},p=S.player;
+    const fly=async(x,y,z,frames)=>{
+      p.pos.set(x,y,z);p.vel.setScalar(0);
+      const samples=[];
+      for(let i=0;i<frames;i++){
+        await step(input,i?[]:['dash']);
+        samples.push([p.pos.z,p.vel.length(),state.fx.some(f=>f[0]==='sonic'),p.crash]);
+      }
+      await step({pitch:0,yaw:0});
+      assert.equal(p.vel.length(),0);
+      return samples;
+    };
+    const aerial=await fly(0,24,47,19);
+    const first=aerial.findIndex(a=>a[2]);
+    assert.ok(first>0&&aerial[first][1]>=343&&aerial[first-1][1]<343,JSON.stringify(aerial));
+    assert.equal(aerial.filter(a=>a[2]).length,1);
+    assert.equal(Math.max(...aerial.map(a=>a[1])),450);
+    await step({},['labReset']);
+    for(let i=0;i<60;i++)await step();
+    const slow=await fly(2,1.2,10,5);
+    assert.ok(slow.every(a=>a[0]>=8),JSON.stringify(slow));
+    const fast=await fly(2,1.2,40,13);
+    assert.ok(fast.some(a=>a[3]>0&&a[1]<300),JSON.stringify(fast));
+  }else if(workerData.splitLab){
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings[0];
+    for(let i=0;i<8;i++)await step();
+    const slab=b.elems.find(e=>e.story===5&&e.type==='slab'&&!e.stairs);
+    S.breakElem(slab,null,0,'fall');
+    const p=[...S.pieces.values()].find(p=>p.kind==='slabQ');
+    const mass=p.mass;
+    p.body.setTranslation({x:24,y:11,z:23},true);
+    p.body.setLinvel({x:0,y:-12,z:0},true);
+    let burst=false;
+    for(let i=0;i<60;i++){
+      await step();
+      if(state.fx.some(f=>f[0]==='impactDust'&&f[1]>20)){burst=true;break;}
+    }
+    assert.ok(!p.alive&&burst);
+    const parts=[...S.pieces.values()].filter(p=>p.split&&p.body.translation().x>20);
+    assert.equal(parts.length,2);
+    assert.ok(Math.abs(mass-parts[0].mass-parts[1].mass)<.0001);
+  }else if(workerData.circleCut){
+    if(workerData.touch)await send({t:'set',touch:true,maxFreePieces:108});
+    await send({t:'eval',src:'return S'});
+    await step({cam:'pov'},['labSection']);
+    for(let i=0;i<50;i++)await step({cam:'pov',yaw:-Math.PI/2,pitch:-.27});
+    assert.ok(state.game.lab.guide&&state.game.lab.practice);
+    const S=probe,e=S.buildings[0].elems.find(p=>p.partition&&p.story===1&&p.pos.x===2&&p.pos.z===2);
+    const place=(x,y,z)=>{S.player.pos.set(x,y,z);S.player.vel.setScalar(0);};
+    assert.ok(S.player.pos.distanceTo(new S.THREE.Vector3(-.7,4.58,2))<.1);
+    let released=false,mark=false,inside=false;
+    for(let i=-9;i<=106;i++){
+      // Dokunmatik ekranda nişan koordinatı üç fizik adımında bir yenilensin.
+      const tick=workerData.touch?3*Math.floor(i/3):i;
+      const a=Math.max(tick,0)*Math.PI/48,dx=1.03*Math.cos(a),dy=1.03*Math.sin(a)-.75;
+      await step({cam:'pov',yaw:-Math.atan2(2.63,dx),pitch:Math.atan2(dy,Math.hypot(dx,2.63)),heat:true});
+      released||=state.fx.some(f=>f[0]==='section'&&typeof f[1]==='string'&&f[2]?.xyz.length>200);
+      mark||=state.fx.some(f=>f[0]==='labHeat');
+      inside||=state.fx.some(f=>f[0]==='labHeat'&&(f[12]&2));
+      if(i===50){
+        const arcs=state.game.lab.arcs;
+        assert.ok(arcs.includes('0')&&arcs.includes('1')&&state.game.lab.guide);
+      }
+    }
+    assert.ok(inside);
+    assert.ok(mark&&released,JSON.stringify([mark,released,e.cut?.remaining,e.state]));
+    assert.ok(e.cut.remaining>1&&e.cut.remaining<e.items[0].size.x*2.71-2.3);
+    assert.equal(e.colliders.size,1);
+    for(let i=0;i<82;i++)await step({cam:'pov',yaw:-Math.PI/2,pitch:0});
+    assert.equal(e.state,'static');
+    assert.equal(state.game.lab.guide,false);
+    place(-.4,4.58,2);
+    for(let i=0;i<56;i++)await step({cam:'pov',yaw:-Math.PI/2,pitch:0,moveY:.78});
+    assert.ok(state.player.pos[0]>2.5,JSON.stringify(state.player.pos));
+    await step({},['labReset']);
+    for(let i=0;i<75;i++)await step();
+    assert.equal(S.pieces.size,0);
+    assert.ok(S.buildings[0].elems.every(a=>!a.cut));
   }else if(workerData.koru){
     await send({t:'eval',src:'return S'});
     const S=probe,b=S.buildings[0],aim={cam:'pov',yaw:0,pitch:0};

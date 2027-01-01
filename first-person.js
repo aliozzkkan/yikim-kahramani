@@ -136,6 +136,12 @@ export function viewArms(scene,hero,drawFirst=false){
       }
       if(sun){
         const chamber=lead?m.load:0;
+        const shock=(sun.collision||0)/.52,land=(sun.landing||0)/.52;
+        const absorb=Math.sin(shock*Math.PI)*shock+.47*Math.sin(land*Math.PI);
+        const squat=Math.sin(Math.PI*Math.min(1,(sun.hoist||0)*1.54));
+        point.x+=side*ratio*zoom*(.061*absorb-.032*squat);
+        point.y+=zoom*(.126*absorb-.079*squat-.024*sun.gForce);
+        point.z+=.09*absorb+.055*squat+.026*sun.gForce;
         const follow=lead?m.returning:0;
         const guardHand=lead?0:m.attack;
         // Garddaki el yüzü korur. Aparkatın yayı başın önünden yükselir.

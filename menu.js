@@ -4,7 +4,7 @@ import {DEFAULT_FOV,povFov} from './pov-camera.js?v=174';
 import { chapters,chapterFor,readProgress,reward,campaignKey,perks } from './campaign.js?v=171';
 import { resource } from './resources.js';
 import { kits, playableHeroes, playableHero, isPlayable } from './roster.js?v=186';
-import {zones,areaLabel} from './flight-zone.js?v=166';
+import {zones,areaLabel} from './flight-zone.js?v=188';
 import { mapFromUrl } from './terrain.js?v=8';
 
 const $ = id => document.getElementById(id);
@@ -58,7 +58,7 @@ if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather
 if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'mahalle',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:playableHero(query.get('hero') || settings.hero).id};
-import {labArea} from './lab.js?v=187';
+import {labArea} from './lab.js?v=188';
 const districts={
   lab:['Yıkım Laboratuvarı','Koru 24 · Kafeden çatıya çık, daireleri keşfet ve taşıyıcıları sınayıp binayı yenile.',labArea,'lab-187.jpg'],
   taksim:['Taksim Meydanı','Cumhuriyet Anıtı’nda başla. AKM’nin fuayesine veya T2 raylarını izleyerek İstiklal’e ulaş.',istiklalArea,'istiklal/taksim-182.jpg'],
@@ -253,7 +253,7 @@ let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js?v=187');
+    viewer ??= await import('./showcase.js?v=188');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
@@ -436,7 +436,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?districts[sel.district][0]:maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=187');
+    game=await import('./game-mt.js?v=188');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

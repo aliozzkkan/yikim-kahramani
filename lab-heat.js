@@ -1,6 +1,6 @@
 // Isı birikimi oyun ölçeğinde boyutsuzdur. Kalıcı hasar ve geçici
 // yumuşama ayrı tutulur. Sabit adımda da 30/60 Hz girdide de aynı çözüm.
-const rate={col:1.32,beam:1.68,slab:2.15,plaster:6.3,partition:7.7,deck:2.8,wood:4.85};
+const rate={col:1.32,beam:1.68,slab:2.15,plaster:6.3,partition:7.7,deck:2.8,wood:4.85,metal:3.24};
 export function warm(part,material,dt,flux=1){
   const decay=material==='wood'?.74:1.17;
   const a=Math.exp(-dt*decay);

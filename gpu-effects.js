@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {jointStream} from './hero-stream.js?v=169';
-import * as wgsl from './gpu-shaders.js?v=169';
+import * as wgsl from './gpu-shaders.js?v=188';
 
 // Kuyruk yalnızca olayları taşır. Bir grup 64 ayrı parçacık üretir.
 // Başlangıç ve son daima grup sınırında, bir kare kendini ezemez.
@@ -104,7 +104,7 @@ export async function createEffects(device,canvas){
   ctx.configure({device,format,alphaMode:'opaque'});
   const usage=GPUBufferUsage,storage=usage.STORAGE|usage.COPY_DST;
   const buffer=(label,size,flags=storage)=>device.createBuffer({label,size,usage:flags});
-  const uniform=buffer('Kamera',320,usage.UNIFORM|usage.COPY_DST);
+  const uniform=buffer('Kamera',336,usage.UNIFORM|usage.COPY_DST);
   const poseBuffer=buffer('Eklem izleri',1024),stream=jointStream();
   const pool=buffer('Yıkım',capacity*64),events=buffer('Olaylar',groups*64);
   const visible=buffer('Görünür parçalar',capacity*8),args=buffer('Çizim',32,storage|usage.INDIRECT);
@@ -119,7 +119,7 @@ export async function createEffects(device,canvas){
   const cameraPos=new T.Vector3(),look=new T.Vector3(),lastPos=new T.Vector3(),lastLook=new T.Vector3();
   const sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
   const matrix=new T.Matrix4(),screen=new T.Vector4(),wave=new T.Vector3();
-  const values=new Float32Array(80),counts=new Uint32Array([6,0,0,0,12,0,0,0]);
+  const values=new Float32Array(84),counts=new Uint32Array([6,0,0,0,12,0,0,0]);
   let source,reduced,illumination,composite,billboards,shards,ribbons,seconds=0,frames=0;
   let waveAge=10,wavePower=0,clear=false;
   function resize(w,h,tier){
@@ -155,7 +155,7 @@ export async function createEffects(device,canvas){
     if(waveAge<.17&&power<wavePower*.9)return;
     wave.set(x,y,z);wavePower=Math.min(3,power);waveAge=0;
   }
-  function present(input,camera,tier,dt,soft,climate={},sun,hero){
+  function present(input,camera,tier,dt,soft,climate={},sun,hero,laser){
     const {width:w,height:h}=input;
     resize(w,h,tier);
     const queue=device.queue;
@@ -187,6 +187,14 @@ export async function createEffects(device,canvas){
         values[26]=(1+waveAge*27)*Math.sqrt(wavePower)*.5*focal/depth;
         values[27]=.0036*Math.min(1,wavePower)*(1-waveAge/.39)**2;
         values[28]=depth;
+      }
+    }
+    values[83]=0;
+    if(!soft&&laser?.intensity>0){
+      screen.copy(laser.position);screen.w=1;screen.applyMatrix4(matrix);
+      if(screen.w>.45&&screen.w<64){
+        values[80]=.5+.5*screen.x/screen.w;values[81]=.5-.5*screen.y/screen.w;
+        values[82]=Math.min(.23,.51*focal/screen.w);values[83]=screen.w;
       }
     }
     waveAge+=dt;

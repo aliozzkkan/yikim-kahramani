@@ -103,6 +103,23 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// Anlık takılmayı kalıcı yüke dönüştürme. Yalnız yeni bulutların
+// katman sayısı ve görsel parçacıklar değişir, temaslar ve hasar aynıdır.
+export function detailBudget(mobile){
+  const target=mobile?33:21;
+  let total=0,n=0,good=0,value=1;
+  return {get value(){return value;},observe(ms){
+    if(!(ms>1&&ms<240))return;
+    total+=Math.min(ms,target*2.5);
+    if(++n<12)return;
+    const avg=total/n;
+    total=n=0;
+    if(avg>target*1.19){value=Math.max(.46,value-.27);good=0;}
+    else if(avg<target*.93){
+      if(++good>=5){value=Math.min(1,value+.135);good=0;}
+    }else good=0;
+  }};
+}
 export function labDust(scene,mobile=false){
   const limit=mobile?6:12,lobes=mobile?4:6;
   const slots=Array.from({length:limit},()=>({active:false}));
@@ -126,7 +143,15 @@ export function labDust(scene,mobile=false){
   cloud.frustumCulled=false;
   cloud.renderOrder=4;
   scene.add(cloud);
-  let live=0;
+  let live=0,time=0;
+  // Darbe ile havalanmış toza, kaynağa uzaklıkla zayıflayan ikinci bir itki ver.
+  function gust(x,y,z,vx,vz){
+    for(const b of slots){
+      if(!b.active)continue;
+      const weight=Math.max(0,1-Math.hypot(x-b.x,y-b.y,z-b.z)/18);
+      b.wx+=vx*weight;b.wz+=vz*weight;
+    }
+  }
   function clear(){
     for(const b of slots)b.active=false;
     live=geometry.instanceCount=0;
@@ -156,12 +181,13 @@ export function labDust(scene,mobile=false){
     if(near>=2||(!empty&&weak>=s*e*.7))return;
     const b=empty||replace;
     if(empty)live++;
-    b.active=true;b.age=0;b.x=x;b.y=y;b.z=z;b.s=s;
+    b.active=true;b.age=0;b.wx=b.wz=b.dx=b.dz=0;b.detail=0;b.x=x;b.y=y;b.z=z;b.s=s;
     b.energy=e;b.vx=vx;b.vz=vz;
     b.life=1.32+.086*s+.31*e;
     b.seed=Math.random()*8;
   }
-  function step(dt){
+  function step(dt,budget=1){
+    time+=dt;
     if(!live)return;
     if(light){
       sun.subVectors(light.position,light.target.position).normalize();
@@ -172,7 +198,13 @@ export function labDust(scene,mobile=false){
       if(!b.active)continue;
       b.age+=dt;
       if(b.age>=b.life){b.active=false;live--;continue;}
-      const count=b.s>=6?lobes:b.s>=3&&!mobile?2:1;
+      const wind=.49+.26*Math.sin(time*.65+b.z*.19),eddy=time*2.1+b.seed;
+      const decay=Math.exp(-dt*3.8);
+      b.dx+=b.wx*(1-decay)/3.8+dt*(wind+.32*Math.sin(eddy));
+      b.dz+=b.wz*(1-decay)/3.8+dt*(-.19+.34*Math.cos(eddy));
+      b.wx*=decay;b.wz*=decay;
+      b.detail||=budget;
+      const count=b.s>=6?Math.max(2,Math.round(lobes*b.detail)):b.s>=3&&!mobile&&b.detail>.6?2:1;
       const impulse=Math.min(.26,4/Math.max(1,Math.hypot(b.vx,b.vz)));
       for(let i=0;i<count;i++){
         // Önce çevreye yayılan basınç, ardından yukarı kıvrılan çekirdek.
@@ -180,13 +212,13 @@ export function labDust(scene,mobile=false){
         const age=b.age-delay;
         if(age<=0)continue;
         const t=age/(b.life-delay),spread=1-Math.exp(-age*2.9);
-        const angle=b.seed+Math.PI*2*i/Math.max(1,count-1)+.17*i;
+        const angle=b.seed+Math.PI*2*i/Math.max(1,count-1)+.17*i+.35*age*Math.cos(eddy*.6);
         const seed=b.seed+i*1.783;
         const jitter=1+.154*Math.sin(seed*13);
         const reach=core?0:spread*(.28*b.s+.74*b.energy)*jitter;
         const r=(.64+.32*b.s+.46*b.energy)*(.17+.49*spread+.46*t)*jitter*(core?1.06:.76);
-        const dx=Math.cos(angle)*reach+b.vx*impulse*spread+.52*age;
-        const dz=Math.sin(angle)*reach+b.vz*impulse*spread-.19*age;
+        const dx=Math.cos(angle)*reach+b.vx*impulse*spread+b.dx;
+        const dz=Math.sin(angle)*reach+b.vz*impulse*spread+b.dz;
         const lift=core?.37*r+age*(.46+.2*b.energy):.23*r+.22*age;
         const alpha=Math.min(1,age*15)*(1-t*t)*(1-t)*(.77+.31*b.energy);
         origin.setXYZW(n,b.x+dx,Math.max(0,b.y)+lift,b.z+dz,r);
@@ -198,5 +230,5 @@ export function labDust(scene,mobile=false){
     cloud.visible=n>0;
     if(n)origin.needsUpdate=flow.needsUpdate=true;
   }
-  return {burst,step,clear};
+  return {burst,step,clear,gust};
 }

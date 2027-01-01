@@ -38,8 +38,8 @@ export function confine(zone,p,pad=0) {
 
 // Kenara dik hız bileşenini azalt. Yana uçuşu, dalışı veya merkeze doğru
 // hareketi engelleme. Frenleme süresi kare hızından bağımsızdır.
-export function brake(zone,pos,vel,dt) {
-  const factor=dt>0 ? -Math.expm1(-4.6*dt)/dt : 4.6;
+export function brake(zone,pos,vel,dt,rate=4.6) {
+  const factor=dt>0 ? -Math.expm1(-rate*dt)/dt : rate;
   for(const {axis,sign,key} of sides){
     const speed=vel[axis]*sign;
     if(speed<=0)continue;

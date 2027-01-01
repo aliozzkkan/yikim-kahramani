@@ -2,9 +2,15 @@
 
 Taksim Meydanı, İstiklal Caddesi veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=187) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=188) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 [**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=182) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+
+**v188 · Solar ile duvar kesimi**
+
+[**Yıkım Laboratuvarı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=solar&v=188) · [On aşamanın raporu ve oyun içi görüntüler](docs/v188.md)
+
+**5 · Kesit** ile iç duvarın karşısına geç. **F** tuşunu basılı tutup çemberi izle. Orta parça düşünce açtığın delikten geçebilirsin. **H** yükü, ısıyı ve performansı gösterir. **R** ile dışarı dönüp binayı yenile.
 
 **v187 · Koru 24**
 

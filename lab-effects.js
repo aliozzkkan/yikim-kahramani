@@ -48,6 +48,7 @@ export function heatMarks(scene,mobile){
     }else if(f[0]==='labReset'){
       marks.length=0;mesh.visible=false;
     }else if(f[0]==='labHeat'){
+      if(f[10]==='partition'&&f[8]>.56)return;
       n.fromArray(f,4);
       p.fromArray(f,1).addScaledVector(n,.008);
       const key=f[7];
@@ -74,4 +75,111 @@ export function heatMarks(scene,mobile){
     fade.needsUpdate=mesh.instanceMatrix.needsUpdate=true;
   }
   return {step,event,mesh};
+}
+
+// Only touched partitions allocate geometry. Pieces and static openings use
+// the worker's exact vertex soup. Rebuilding a hole retires its old buffers.
+export function sections(scene,mobile,material){
+  const objects=new Map(),mat=material||new T.MeshStandardMaterial({vertexColors:true,roughness:.84,side:T.DoubleSide});
+  function erase(id){
+    const m=objects.get(id);
+    if(m){scene.remove(m);m.geometry.dispose();objects.delete(id);}
+  }
+  return f=>{
+    if(f[0]==='labReset'){for(const key of objects.keys())erase(key);return;}
+    if(f[0]==='sectionMove'){
+      const m=objects.get(f[1]);
+      if(m){m.position.fromArray(f,2);m.quaternion.fromArray(f,5);}
+    }
+    if(f[0]!=='section')return;
+    const [,id,shape,tint]=f;
+    erase(id);
+    if(!shape)return;
+    const g=new T.BufferGeometry(),rgb=new Float32Array(shape.xyz.length);
+    const tones=[tint,[.63,.48,.31],[.33,.073,.026]];
+    shape.color.forEach((t,i)=>rgb.set(tones[t],3*i));
+    // Kesimden önceki duvar düzlemini UV olarak sakla. Parça dönerken
+    // pigment ve sıva izi de onunla döner.
+    const uv=new Float32Array(shape.color.length*2),vert=new T.Vector3();
+    const origin=new T.Vector3().fromArray(f,4),rest=new T.Quaternion().fromArray(f,7);
+    const side=Math.abs(rest.y)>.45&&Math.abs(rest.y)<.9;
+    for(let i=0;i<shape.color.length;i++){
+      vert.fromArray(shape.xyz,3*i).applyQuaternion(rest).add(origin);
+      uv[i*2]=side?vert.z:vert.x;uv[i*2+1]=vert.y;
+    }
+    g.setAttribute('uv',new T.BufferAttribute(uv,2));
+    g.setAttribute('position',new T.BufferAttribute(shape.xyz,3));
+    g.setAttribute('color',new T.BufferAttribute(rgb,3));
+    g.setIndex(new T.BufferAttribute(shape.index,1));
+    g.computeVertexNormals();
+    const m=new T.Mesh(g,mat);
+    m.position.fromArray(f,4);m.quaternion.fromArray(f,7);
+    m.receiveShadow=true;m.castShadow=!mobile;objects.set(id,m);scene.add(m);
+  };
+}
+
+// Kabuklar ayrılırken çekilen demirler, ışın çekildiğinde sönümlenen iz
+// ve darbe çatlakları aynı sınırlı tamponu paylaşır.
+export function seams(scene,mobile){
+  const count=mobile?190:460,pts=[],g=new T.BufferGeometry();
+  const xyz=new T.BufferAttribute(new Float32Array(count*6),3).setUsage(T.DynamicDrawUsage);
+  const rgb=new T.BufferAttribute(new Float32Array(count*6),3).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',xyz);g.setAttribute('color',rgb);
+  const lines=new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true}));
+  lines.visible=false;lines.frustumCulled=false;scene.add(lines);
+  const last=new Map();
+  function line(a,b,life,heat,owner){
+    if(pts.length===count)pts.shift();
+    pts.push({a,b,life,heat,owner,age:0});
+  }
+  function event(f){
+    if(f[0]==='labReset'){pts.length=0;last.clear();lines.visible=false;}
+    if(f[0]==='labCool'){
+      last.delete(f[1]);
+      for(let i=pts.length-1;i>=0;i--)if(pts[i].owner===f[1])pts.splice(i,1);
+    }
+    if(f[0]==='strand'){
+      for(const s of [-1,1]){
+        const a=new T.Vector3().fromArray(f,1),b=new T.Vector3().fromArray(f,4);
+        a.x+=s*.071;b.x+=s*.071;
+        const p=a.clone().lerp(b,.58);p.z+=s*(.016+f[7]*.28);
+        line(a,p,.066,false);line(p,b,.066,false);
+      }
+    }
+    if(f[0]==='labHeat'){
+      const p=new T.Vector3().fromArray(f,1).addScaledVector(new T.Vector3().fromArray(f,4),.012);
+      const id=f[7],old=last.get(id);
+      if(old&&old.age<.18&&old.p.distanceToSquared(p)<.52)line(old.p,p,3,true,id);
+      last.set(id,{p,age:0});
+    }
+    if(f[0]==='fracture'){
+      const p=new T.Vector3().fromArray(f,1),n=new T.Vector3().fromArray(f,4);
+      const tangent=new T.Vector3(n.z,0,-n.x);
+      for(let i=0;i<6;i++){
+        let previous=p;
+        for(let j=0;j<5;j++){
+          const a=i*1.047+.26*Math.sin(i+7*j),r=f[7]*(1+j*.135);
+          const next=p.clone().addScaledVector(tangent,r*Math.cos(a));
+          next.y+=r*Math.sin(a);
+          line(previous,next,4,false,f[8]);previous=next;
+        }
+      }
+    }
+  }
+  function step(dt){
+    for(const [key,obj] of last)if((obj.age+=dt)>.2)last.delete(key);
+    let n=0;
+    for(let i=pts.length-1;i>=0;i--){
+      const p=pts[i];
+      if((p.age+=dt)>p.life){pts.splice(i,1);continue;}
+      const t=p.heat?Math.exp(-p.age*2.5):0;
+      for(const pt of [p.a,p.b]){
+        xyz.setXYZ(n,pt.x,pt.y,pt.z);
+        rgb.setXYZ(n++,.046+t*5,.022+t*t*.73,.012+t*.028);
+      }
+    }
+    if(n){xyz.needsUpdate=rgb.needsUpdate=true;g.setDrawRange(0,n);}
+    lines.visible=n>0;
+  }
+  return {event,step};
 }

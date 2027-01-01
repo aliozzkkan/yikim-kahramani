@@ -121,7 +121,7 @@ export function hybridRenderer(renderer,cinema,settings,software,compact){
     const timer=setTimeout(()=>stop('WebGPU zaman aşımı'),manual?90000:18000);
     try{
       const [adapter,{createEffects}]=await Promise.all([
-        navigator.gpu.requestAdapter({powerPreference:'high-performance'}),import('./gpu-effects.js?v=169')]);
+        navigator.gpu.requestAdapter({powerPreference:'high-performance'}),import('./gpu-effects.js?v=188')]);
       if(closed)return;
       if(!adapter)return stop('WebGPU aygıtı bulunamadı');
       fallback=!!(adapter.info?.isFallbackAdapter||adapter.isFallbackAdapter);
@@ -163,7 +163,7 @@ export function hybridRenderer(renderer,cinema,settings,software,compact){
           capture=sceneCapture(renderer);
         }
         capture.draw(scene,camera);
-        fx.present(source,camera,protection===1?2:tier,dt,settings.softFX,climate,sun,hero);
+        fx.present(source,camera,protection===1?2:tier,dt,settings.softFX,climate,sun,hero,scene?.userData?.laser);
         enable(true);
         return;
       }catch(err){stop('WebGPU aktarım hatası',err);}

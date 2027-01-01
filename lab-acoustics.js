@@ -3,6 +3,10 @@
 const rate=24000,tau=2*Math.PI;
 // Süre, tepe kazancı, tekrar aralığı, referans mesafesi, kanal sınırı.
 const materials={
+  tear:    [.92,.15,.13,17,2],
+  mach:    [1.31,.195,.4,35,1],
+  metal:   [.68,.095,.125,12,2],
+  impactDust:[1.04,.104,.158,14,2],
   fuse:    [.49,.084,.18,11,2],
   wood:    [.77,.156,.11,15,2],
   strain:  [.96,.135,.24,18,1],
@@ -80,6 +84,29 @@ function synthesize(context,type){
     }
   }
   switch(type){
+    case 'tear':
+      scrape(0,.18,411,515,.19);
+      thud(.167,132,.5);
+      for(const h of [622,1200,2331,4117])ring(.169,h,.113,.17);
+      grit(.164,.27,.001,782,6100,.72);
+      break;
+    case 'mach':
+      // İki kısa basınç darbesi ve ardından uzaklaşan türbülans.
+      for(const t of [0,.056]){thud(t,48,1.7);grit(t,.052,.0008,120,4890,1);}
+      grit(.03,1.19,.058,36,342,4.2);
+      scrape(.015,.51,285,-212,.16);
+      break;
+    case 'impactDust':
+      thud(0,86,.74);shower(.028,.83,30,false);dust(.072,.86);
+      break;
+    case 'metal':
+      grit(0,.55,.01,1920,8900,.56);
+      for(let i=0;i<13;i++){
+        const t=rand()*.39;
+        ring(t,2810+rand()*2810,.012,.15);grit(t,.011,.0006,1660,8610,.56);
+      }
+      ring(.019,941,.18,.071);
+      break;
     case 'fuse':
       grit(0,.456,.017,1505,8740,.54);
       scrape(.015,.208,1711,-484,.064);
@@ -175,11 +202,14 @@ export function labAcoustics(context,output){
     const low=context.createBiquadFilter(),gain=context.createGain(),pan=context.createStereoPanner();
     low.type='lowpass';low.Q.value=.63;
     low.connect(gain);gain.connect(pan);pan.connect(output);
-    const v={low,gain,pan,source:null,release:0};
+    const echo=context.createGain(),delay=context.createDelay(.06);
+    echo.gain.value=0;delay.delayTime.value=.026;
+    pan.connect(delay);delay.connect(echo);echo.connect(output);
+    const v={low,gain,pan,echo,source:null,release:0};
     voices.push(v);
     return v;
   }
-  function hit(type,position,force=1){
+  function hit(type,position,force=1,path=0){
     if(context.state!=='running'||!Object.hasOwn(materials,type)||!(force>0))return;
     const [ ,gain,gap,range,polyphony]=materials[type],now=context.currentTime;
     if(now-(last.get(type)??-10)<gap)return;
@@ -192,7 +222,7 @@ export function labAcoustics(context,output){
       if(v.type===type)same++;
     }
     // Son iki kanalı büyük taşıyıcı hasarı ve kat göçmesine ayır.
-    const cap=type==='collapse'?capacity:type==='column'?capacity-1:capacity-2;
+    const cap=type==='collapse'||type==='mach'?capacity:type==='column'?capacity-1:capacity-2;
     if(active>=cap||same>=polyphony)return;
     last.set(type,now);
     const buffer=prepare(type);
@@ -200,9 +230,11 @@ export function labAcoustics(context,output){
     const strength=Math.min(3,force);
     const start=Math.max(lane.release,context.currentTime+Math.min(.32,d/343));
     const behind=Math.max(0,z/Math.max(1,d));
-    const volume=gain*Math.sqrt(strength)*(1-.22*behind)/(1+d/range);
+    const blocked=path&1,inside=path&2;
+    lane.echo.gain.setValueAtTime(inside?.235:0,start);
+    const volume=gain*(blocked?.46:1)*Math.sqrt(strength)*(1-.22*behind)/(1+d/range);
     const cutoff=(1150+10700/(1+d*.038))*(1-.52*behind);
-    lane.low.frequency.setValueAtTime(Math.min(cutoff,context.sampleRate*.46),start);
+    lane.low.frequency.setValueAtTime(Math.min(cutoff,blocked?1460:context.sampleRate*.46),start);
     lane.pan.pan.setValueAtTime(.91*x/Math.max(2,d),start);
     lane.gain.gain.setValueAtTime(volume,start);
     const source=context.createBufferSource();
@@ -223,6 +255,8 @@ export function labAcoustics(context,output){
     for(const v of voices){
       if(!v.source)continue;
       v.release=now+.012;
+      v.echo.gain.cancelScheduledValues(now);
+      v.echo.gain.setValueAtTime(0,now);
       v.low.frequency.cancelScheduledValues(now);
       v.pan.pan.cancelScheduledValues(now);
       const param=v.gain.gain;

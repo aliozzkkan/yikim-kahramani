@@ -236,3 +236,13 @@ test('Isınan kolon yükü yakına aktarır, soğuyunca eski rijitliğini kazan�
   e.softening=0;
   assert.deepEqual(labLoadPaths(B,hp).loads,cold.loads);
 });
+
+test('Kesitte donatı yalnız çekmede yük alır, plastik uzamadan sonra kopar',async()=>{
+  const {tieResponse}=await import('../lab-structure.js');
+  const t={bars:2,slip:0,age:0};
+  assert.equal(tieResponse(t,.03,2,15,.016),0);
+  assert.ok(tieResponse(t,.18,2,15,.016)>0);
+  let j=0;
+  for(let i=0;i<40&&j>=0;i++)j=tieResponse(t,.32,1,15,.016);
+  assert.ok(t.slip>.1&&j<0);
+});

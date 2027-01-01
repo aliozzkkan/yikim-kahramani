@@ -2,7 +2,7 @@
 // üret. Yan yüzlerde sıva altında görünen tuğlanın kesiti ayrı renktedir.
 // Aynı köşe listesi işçide dışbükey çarpışma kabuğunu da tanımlar.
 const seeds=[[-.365,-.19],[-.12,-.38],[.28,-.235],[.04,.01],[-.285,.274],[.13,.31],[.405,.145]];
-function bisect(points,a,b){
+export function bisect(points,a,b){
   const dx=b[0]-a[0],dy=b[1]-a[1],cut=(dx*(a[0]+b[0])+dy*(a[1]+b[1]))/2;
   const zone=([x,y])=>x*dx+y*dy-cut;
   const next=[];

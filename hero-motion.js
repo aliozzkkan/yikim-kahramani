@@ -122,6 +122,7 @@ export function heroSweep(grid,storyHeight) {
         if(e.state!=='static' || !overlaps(e.pos,e.half,e.quat))continue;
         if(e.type!=='panel'){cuboid(e.pos,e.half,e.quat,e);continue;}
         if(frameOnly)continue;
+        if(e.cut?.open&&e.items[0].col){cast(e.items[0].col.shape,e.pos,e.quat,e);continue;}
         // Tek bir büyük kutu kullanmak, kırılmış cam ve açılmış duvar
         // deliklerini tekrar kapatır. Yalnız kalan malzemeyi sına.
         for(const it of e.items)if(it.alive)cuboid(it.pos,it.hc,e.quat,e);

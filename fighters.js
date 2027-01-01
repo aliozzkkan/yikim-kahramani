@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {contactTime} from './combat.js?v=171';
 import {titanScale} from './titan-kit.js?v=171';
 import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=171';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=187';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=188';
 import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=171';
 import {createDynamics} from './heroes/dynamics.js?v=169';
 import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=186';
@@ -836,8 +836,25 @@ function flyCape(h,dt,speed,fly) {
     const shock=sun?.cover||0;
     tail[0].set(h.motion.bank-shock*(h.motion.gust||0)*1.82,h.surge-h.brake,
       h.motion.land+.45*h.motion.attack+wind+shock*1.48);
-    const rate=1-Math.exp(-dt*(17+16*k));
-    for(let i=rows;i>0;i--)tail[i].lerp(tail[i-1],rate);
+    if(sun){
+      // Sönümlü yay zinciri. Uçlar fren anında geri yaylanır. Alt adım
+      // sayısını sınırla, sekmeye dönüldüğünde kumaşın enerjisi patlamasın.
+      const rates=sun.velocities??=tail.map(()=>new THREE.Vector3());
+      tail[0].y-=.69*(sun.gForce||0);
+      tail[0].z+=.33*(sun.collision||0);
+      const h=Math.min(.08,dt),steps=Math.max(1,Math.ceil(h*145)),step=h/steps;
+      const frequency=26+15*k;
+      for(let j=0;j<steps;j++)for(let i=rows;i>0;i--){
+        const v=rates[i],node=tail[i];
+        v.multiplyScalar(Math.exp(-1.63*frequency*step));
+        const impulse=frequency**2*step;
+        v.addScaledVector(tail[i-1],impulse).addScaledVector(node,-impulse);
+        node.addScaledVector(v,step).clampLength(0,2.2);
+      }
+    }else{
+      const rate=1-Math.exp(-dt*(17+16*k));
+      for(let i=rows;i>0;i--)tail[i].lerp(tail[i-1],rate);
+    }
   }
   for (let i=1;i<=rows;i++) {
     const r=i/rows, swing=Math.sin(a-7*r), twist=Math.cos(a*1.6-11*r);

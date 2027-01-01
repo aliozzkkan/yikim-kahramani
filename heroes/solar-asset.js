@@ -3,8 +3,8 @@ import {kickPhase} from '../combat.js?v=171';
 import {sonic} from '../solar-kit.js?v=186';
 import {rigAsset} from './rig-asset.js?v=166';
 
-const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=167',
-  ['Kick','Breath','Hover','Takeoff','Cruise','Sunrush','Brake','Jab','Cross','Uppercut','Focus','Ray','Helios']);
+const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=188',
+  ['Kick','Breath','Hover','Takeoff','Cruise','Sunrush','Brake','Jab','Cross','Uppercut','Focus','Ray','Helios','Lift','Launch','Sonic','Dive','Crash','Touchdown']);
 export const {load:loadSolar,skin:solarSkin}=asset;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const ease=(x,lo,hi)=>T.MathUtils.smoothstep(x,lo,hi);
@@ -35,6 +35,14 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   const m=h.motion,p=h.solarPose??={bones:{},joints:{},laserAge:0,light:0,flight:0,
     accel:0,brake:0,drive:0,combo:0,lastPhase:1,voice:0,beat:0,star:0,load:0,release:0,dive:0,grasp:0,rush:0};
   const ground=state.planted||(state.ground&&Math.abs(state.tilt||0)<.32);
+  const lost=Math.max(0,(p.lastVelocity||0)-speed);
+  p.lastVelocity=speed;
+  if(state.crash>0&&(p.lastImpact||0)<state.crash)p.collision=.52;
+  p.lastImpact=state.crash||0;
+  p.collision=Math.max(0,(p.collision||0)-dt);
+  if(ground&&p.air&&lost>8)p.landing=.52;
+  p.landing=Math.max(0,(p.landing||0)-dt);
+  p.air=!ground;
   const drive=ground?0:Math.max(fly,ease(speed,6,23)*.85);
   const blend=state.preview?1:1-Math.exp(-dt*18);
   const firing=!!state.laser;
@@ -65,6 +73,8 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   p.cover=(p.cover||0)+(m.dustGuard-(p.cover||0))*(1-Math.exp(-dt*21));
   const carrying=state.rubbleKg>0;
   const release=state.castRubble||0;
+  p.hoist=carrying?Math.min(1,(p.hoist||0)+dt*1.75):0;
+  p.gForce=((p.gForce||0)+(Math.min(1,lost/68)-(p.gForce||0))*(1-Math.exp(-dt*25)));
   p.carryLoad=clamp((state.rubbleKg||0)/1100);
   const held=(state.held&&!carrying)||state.caught||state.parry||state.seismic>0;
   p.weight=held?0:(1-limp)*(ground&&speed>1&&phase===1&&!firing&&!ult&&!speaking&&!state.grip&&!state.pound&&!state.powerT?.33:.96);
@@ -91,10 +101,10 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   // Güç, yakın dövüş ve lazer için fizik işçisinin zamanını izle.
   if(state.pound){
     p.action='Dive';
-    sample(p,'Sunrush',loop('Sunrush'),.85);
+    sample(p,'Dive',p.dive*.75+.25,.92);
   }else if(carrying||release){
     p.action=carrying?'Lift':'Launch';
-    sample(p,'Focus',.62,.85,false,p.flight);
+    sample(p,p.action,carrying?p.hoist:1-release/.38,.96);
   }else if(state.grip){
     p.action='Grasp';
     sample(p,'Focus',.65,.79,false,p.flight);
@@ -118,11 +128,18 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     sample(p,p.action,u,1-ease(u,.67,1),m.hand<0,p.flight);
   }else if(speaking&&!firing){
     p.action='Sonic';
-    sample(p,'Focus',.27+.58*p.beat,p.voice*.74,false,p.flight*.72);
+    sample(p,'Sonic',.25+.39*ease(pulse,0,1),p.voice*.92,false,p.flight*.72);
   }else if(firing){
     p.action=p.laserAge<.15?'Focus':'Ray';
     sample(p,p.action,p.action==='Focus'?p.laserAge/.15:(p.laserAge-.15)/asset.clips.Ray.duration%1,
       1-p.flight*.36,false,p.flight*.46);
+  }
+  if(!p.action&&p.collision>0){
+    p.action='Crash';
+    sample(p,'Crash',1-p.collision/.52,ease(p.collision,0,.14));
+  }else if(!p.action&&p.landing>0){
+    p.action='Touchdown';
+    sample(p,'Touchdown',1-p.landing/.52,ease(p.landing,0,.17));
   }
   for(const key in p.bones){
     const v=p.joints[key]??=new T.Euler();
@@ -172,6 +189,10 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     // Ağırlık merkezi çift elle öne taşınır. Atışta önce bacak,
     // sonra omuz ve en son bilek açılır.
     const load=p.carryLoad;
+    const initial=carrying?ease(p.hoist,.32,.71):ease(release,.16,.32);
+    const blendWeight=initial*.82;
+    const original=p.saved??={};
+    for(const key in j)(original[key]??=new T.Euler()).copy(j[key]);
     const reach=carrying?0:Math.sin(Math.PI*(1-release/.38));
     const pitch=T.MathUtils.clamp(state.pitch||0,-.8,.82);
     j.torso.x=-.13-.14*load+.37*reach;
@@ -184,12 +205,21 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
       j['leg'+s].x=.24+.18*load+s*.14;
       j['kit'+s].z=-s*(.34+reach*.12);
     }
+    // Preserve the authored lift and throw arcs. Only bias the hold
+    // towards the loaded grip as the arms reach the object's mass centre.
+    for(const key in original){
+      const a=original[key],b=j[key];
+      b.x=a.x+(b.x-a.x)*blendWeight;
+      b.y=a.y+(b.y-a.y)*blendWeight;
+      b.z=a.z+(b.z-a.z)*blendWeight;
+    }
     if(!carrying)p.weight*=ease(release,0,.13);
   }
   if(p.action==='Dive'||p.action==='Grasp'){
     // Dalışta omuzları kapatıp sağ yumruğu öne al. Kavramada rakibi
     // iki elle çekerken dirsekleri ve dizleri aynı anda kilitleme.
     const dive=p.action==='Dive';
+    if(dive&&p.dive<.96)return;
     j.torso.x=dive?-.085:-.19;
     j.torso.y=dive?.12:-.12;
     j.head.x=dive?.28:.16;

@@ -153,6 +153,14 @@ def upper(door=False, fins=False):
     lo, hi = (.11,2.365) if door else (.66,2.2)
     y, h = (hi+lo)/2, hi-lo
     m.box(night, 0, y, .055, h, -.07, .117)
+    # Silikon fitil, damlalık, menteşe ve panjur yuvası
+    for s in (-1,1):
+        m.box(night,s*.795,y,.026,h-.06,.135,.177)
+        for level in [lo+.24,hi-.54]:
+            m.box(ash,s*.8,level,.066,.122,.177,.226)
+            m.box(zinc,s*.8,level,.031,.081,.226,.245)
+    m.box(ash,0,hi+.057,1.98,.032,.201,.313)
+    m.box(zinc,0,lo-.105,1.952,.02,.331,.356)
     m.box(zinc, .017, y, .013, h, .117, .121)
     m.box(iron, 0, hi-.325, 1.724, .044, -.054, .109)
     m.box(iron, 0, hi, 1.88, .102, -.08, .199)
@@ -197,6 +205,9 @@ def rail():
         m.box(iron, 0, y, 3.84, .065, -.045, .034)
     for i in range(27):
         m.box(ash,(i-13)*.145,.54,.026,1.08,-.01,.017)
+    for x in (-1.74,-.58,.58,1.74):
+        m.box(iron,x,.044,.094,.088,-.049,.046)
+        m.box(zinc,x,.047,.042,.033,.046,.05)
     m.box(teak,0,1.124,3.85,.038,-.05,.05)
     return m
 

@@ -30,7 +30,7 @@ test('Solar · ısı lazeri, özel güç, uçuş ve yumruk değerleri',()=>{
   assert.deepEqual([h.move,h.dash,h.power],['Uçuş','Süper Hız','Yıldız Hüzmesi']);
 });
 
-for(const lite of [false,true])test('Solar · 13 Blender hareketi ve pelerin '+(lite?'bot':'oyuncu'),()=>{
+for(const lite of [false,true])test('Solar · 19 Blender hareketi ve pelerin '+(lite?'bot':'oyuncu'),()=>{
   const h=makeHero('solar',{lite}),g=h.mesh.geometry;
   assert.equal(g.name,'Solar · Şafak');
   assert.equal(h.cloth.length,21);
@@ -74,7 +74,7 @@ for(const lite of [false,true])test('Solar · 13 Blender hareketi ve pelerin '+(
   }
   for(let i=0;i<16;i++)step({laser:true});
   step({powerT:.34});step({kick:.31});
-  assert.deepEqual([...seen].sort(),['Brake','Breath','Cross','Cruise','Focus','Helios','Hover','Jab','Kick','Ray','Sunrush','Takeoff','Uppercut']);
+
   assert.equal(step({held:true}).weight,0);
   const light=step({held:true,rubbleKg:42});
   assert.equal(light.action,'Lift');
@@ -82,6 +82,10 @@ for(const lite of [false,true])test('Solar · 13 Blender hareketi ve pelerin '+(
   const heavy=step({held:true,rubbleKg:820});
   assert.ok(heavy.joints.elbow1.x>elbow);
   assert.equal(step({castRubble:.31}).action,'Launch');
+  step({pound:true});step({sonic:.35});step({crash:1});
+  for(let i=0;i<40;i++)step({});
+  step({vel:[0,0,-44]});step({ground:true});
+  assert.deepEqual([...seen].sort(),['Brake','Breath','Crash','Cross','Cruise','Dive','Focus','Helios','Hover','Jab','Kick','Launch','Lift','Ray','Sonic','Sunrush','Takeoff','Touchdown','Uppercut']);
   h.motion.dustGuard=.9;
   assert.ok(step({ground:true}).cover>0);
   assert.equal(step({knock:1}).weight,0);

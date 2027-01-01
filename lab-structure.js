@@ -382,3 +382,16 @@ export function labRelease(list,origin,properties,shock){
   angular.z/=Math.max(.01,inertia.z);
   return {v,angular:angular.clampLength(0,1.72),edge,mass};
 }
+
+// Açığa çıkan donatı yalnız çekme alır. Boy uzadıkça kesit akmaya, biriken
+// kalıcı uzama arttıkça taşıma kapasitesi azalmaya başlar. Birim kN ve ton.
+export function tieResponse(tie,extension,rate,mass,dt){
+  if(!(mass>0)||extension>.49||tie.age>.44)return -1;
+  tie.age+=dt;
+  const strain=Math.max(0,extension-.045-tie.slip);
+  tie.slip+=Math.max(0,strain-.073)*(1-Math.exp(-dt*8.2));
+  const capacity=95*tie.bars*(1-Math.min(.93,tie.slip*3.1));
+  if(tie.slip>.204)return -1;
+  if(strain===0)return 0;
+  return Math.min(mass*13,capacity,1800*strain+mass*Math.max(0,rate)*1.9)*dt;
+}

@@ -13,6 +13,7 @@ struct Frame {
   weather: vec4f, // ıslaklık, ışık, alacakaranlık, geçmiş
   sun: vec4f,
   motion: vec4f,
+  hot: vec4f,
 }
 @group(0) @binding(0) var<uniform> f: Frame;
 fn meters(a:f32)->f32 {
@@ -149,7 +150,15 @@ fn integrate(@builtin(global_invocation_id) index:vec3u){
   p.life=max(0.,p.life-dt);
   if(p.kind==3.){
     let swirl=f.screen.w*2.8+6.28*p.seed;
-    p.vel+=(vec3f(.62+cos(swirl),.18+sin(swirl)*.44,sin(swirl))-p.vel)*min(1.,dt*2.3);
+    let vortex=vec3f(.62+cos(swirl),.18+sin(swirl)*.44,sin(swirl));
+    var flow=vortex;
+    if(p.gravity<11.){
+      let a=p.pos*.84+f.screen.w*vec3f(.82,-.66,.32);
+      let curl=sin(a.yzx)*cos(a.zxy)-cos(a.zxy)*sin(a.xyz);
+      let rise=2.8*max(0.,p.life/p.duration-.44);
+      flow+=1.31*curl+vec3f(.26*sin(a.z),rise-.48,-.19);
+    }
+    p.vel+=(flow-p.vel)*min(1.,dt*2.3);
   }else{
     let drag=select(.37,1.48,p.kind==0.||p.kind==4.);
     p.vel.x*=1./(1.+dt*drag);
@@ -393,6 +402,14 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
     let fall=1.-smoothstep(.0,.016+f.ring.z*.13,abs(r-f.ring.z));
     let uncovered=smoothstep(f.range.x*.78,f.range.x,depth);
     uv+=delta*(fall*uncovered*f.ring.w/max(r,.003));
+  }
+  if(f.hot.w>0. && depth>f.hot.w-.55){
+    let p=(uv-f.hot.xy)*vec2f(f.screen.x/f.screen.y,1.)/f.hot.z;
+    let radius=length(p+vec2f(0.,.34));
+    if(radius<1.){
+      let shift=sin(p.y*19.+f.screen.w*13.)+cos(p.x*17.-p.y*11.-f.screen.w*7.);
+      uv+=vec2f(shift,-.44*sin(shift*2.))*px*(1.-smoothstep(.13,1.,radius))*1.42;
+    }
   }
   var color=sampleAt(uv).rgb;
   let dx=vec2f(px.x,0.);

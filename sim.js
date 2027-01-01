@@ -1,7 +1,10 @@
-import {warm,soften,dissipate} from './lab-heat.js?v=187';
+import {labAcceleration,sonicSpeed,transferEnergy} from './lab-speed.js?v=188';
+import {tieResponse} from './lab-structure.js?v=188';
+import {section,incise,occupied,skin,guideGaps} from "./lab-cut.js?v=188";
+import {warm,soften,dissipate} from './lab-heat.js?v=188';
 import {furnishApartment} from './lab-rooms.js?v=187';
-import {laboratory,labPitch,labTypes,furnishings,trials,labSnapshot} from './lab.js?v=187';
-import {cells as fractureCells,hull as fractureHull} from './lab-cells.js?v=183';
+import {laboratory,labPitch,labTypes,furnishings,trials,labSnapshot} from './lab.js?v=188';
+import {cells as fractureCells,hull as fractureHull} from './lab-cells.js?v=188';
 import {atlasDoor,passageArch,peraFront,peraShop} from './pera-facade.js?v=182';
 import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=182';
 import {aperture} from './city-lod.js?v=172';
@@ -15,7 +18,7 @@ import {sonic,sonicAperture} from './solar-kit.js?v=186';
 import {area,areas,stepArea,ringStats,sphereStats} from './skill-zones.js?v=185';
 import {titan,titanForce,titanScale,jumpInput,stone} from './titan-kit.js?v=171';
 import { legs } from './locomotion.js?v=166';
-import { zones, fieldSize, atLimit, brake, confine, constrainActor, contains } from './flight-zone.js?v=182';
+import { zones, fieldSize, atLimit, brake, confine, constrainActor, contains } from './flight-zone.js?v=188';
 import { parkTypes, parkFurniture } from './park-props.js?v=166';
 import { expandCity } from './districts.js?v=166';
 import { roadNetwork, roadPosition, driverStep } from './road-flow.js?v=166';
@@ -24,13 +27,13 @@ import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
-import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=187';
+import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=188';
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=184';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
 import { contactTime,price,energyCost,sunlightRegen,pressureRange } from './combat.js?v=185';
 import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=186';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=182';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=188';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
 await RAPIER.init();
@@ -285,7 +288,7 @@ for (const [name, K] of Object.entries(KINDS)) { K.name = name; K.pool = new Dyn
 
 const physicalLimit=BLOCK?156:420;
 let maxFreePieces=physicalLimit;
-function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
+function spawnPiece(kind, pos, quat, vel, color, force = false, size = null, cutShape = null) {
   // Büyük parçalar için son 12 yuvayı ayır. Eşzamanlı darbeler de bütçeyi aşamaz.
   if(spawnBudget<=0)return null;
   const limit=maxFreePieces-(force?0:12);
@@ -305,7 +308,8 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   let half;
   if (K.unit) { sc.copy(size); half = [size.x / 2, size.y / 2, size.z / 2]; }
   else {
-    if(LAB&&(kind==='col'||kind==='colPart'))sc.copy(colScale);
+    if(LAB&&size)sc.copy(size);
+    else if(LAB&&(kind==='col'||kind==='colPart'))sc.copy(colScale);
     else if(LAB&&(kind==='beam'||kind==='beamHalf'))sc.copy(beamScale);
     else sc.setScalar(kind==='rubble' ? .6+Math.random()*.8 : 1);
     half=[K.half[0]*sc.x,K.half[1]*sc.y,K.half[2]*sc.z];
@@ -322,10 +326,10 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   const thin=Math.min(...half);
   // Yüksek hızda bir zaman adımında ince yüzeyi aşan beton ve sac.
   if(vel.lengthSq()>(90*thin)**2)body.setSoftCcdPrediction(Math.min(.42,thin*2));
-  const shell=K.shape&&RAPIER.ColliderDesc.convexHull(fractureHull(K.shape,size));
+  const shell=cutShape?RAPIER.ColliderDesc.convexHull(cutShape.xyz):K.shape&&RAPIER.ColliderDesc.convexHull(fractureHull(K.shape,size));
   const col = world.createCollider(
     (shell||RAPIER.ColliderDesc.cuboid(...half)).setDensity(furnishings[kind]?furnishings[kind]/(8*half[0]*half[1]*half[2]):rho).setFriction(friction).setRestitution(bounce)
-      .setCollisionGroups(K.big ? GR_BIG : GR_DEBRIS),
+      .setCollisionGroups((K.big||cutShape) ? GR_BIG : GR_DEBRIS),
     body
   );
   const area=4*Math.max(half[0]*half[1],half[1]*half[2],half[0]*half[2]);
@@ -344,6 +348,7 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
 function removePiece(p) {
   if (!p.alive) return;
   if(LAB&&held?.piece===p)held=null;
+  if(p.cutId)out.fx.push(['section',p.cutId]);
   p.alive = false;
   pieces.delete(p.body.handle);
   colRef.delete(p.col.handle);
@@ -1675,7 +1680,7 @@ function shatterGlass(e, at, nParts = 22) {
   g.alive = false;
   if(LAB){
     e.B.supportDirty=true;
-    out.fx.push(['labGlass',...(at||g.pos).toArray(),.8]);
+    out.fx.push(['labGlass',...(at||g.pos).toArray(),.8,...g.pos.toArray()]);
     // Camı kaldırınca tek parça duvar kutusu açıklığı kapatmamalı.
     refinePanel(e);
   }
@@ -1738,9 +1743,87 @@ function settlePanel(e) {
   for (let i = 0; i < grid.length; i++) if (grid[i] && !seen[i]) { knockItem(e, grid[i], e.refined ? 'fall' : 'heat'); alive--; }
   if (alive <= 0) { shatterGlass(e); hideDecos(e); removeElemColliders(e); unStatic(e); e.state = 'gone'; }
 }
+// Bölme duvarının görünür yüzü ve statik Rapier üçgen ağı aynı kesiti
+// paylaşır. Deliğin karşısına tam boy eski bir kutu bırakma.
+function cutPanel(e,point,dir,radius,heat=false){
+  const it=e.items[0],at=point.clone().sub(it.pos).applyQuaternion(_inv.copy(e.quat).invert());
+  const {x,y}=at;
+  if(Math.abs(at.z)>radius+.18||Math.abs(x)>it.hc.x+radius||Math.abs(y)>it.hc.y+radius)return;
+  const w=e.cut??=section(it.size.x,it.size.y,e.id,inp.touch?.185:.151);
+  const prev=heat&&w.last&&game.elapsed-w.last.time<.22&&Math.hypot(w.last.x-x,w.last.y-y)<.86?w.last:null;
+  const {broken,islands}=incise(w,x,y,radius,prev);
+  if(heat){w.last={x,y,time:game.elapsed};weld=e;}
+  if(!broken.length)return;
+  const normal=V3(0,0,1).applyQuaternion(e.quat);
+  if(dir&&dir.dot(normal)<0)normal.negate();
+  const pos=(a,b)=>V3(a,b,0).applyQuaternion(e.quat).add(it.pos);
+  // Büyük kesit tek bir gövde olarak düşer. Darbe artıkları sınırlı sayıda.
+  for(const group of islands){
+    if(group.length>7){
+      if(group.some(c=>c.p[0]**2+c.p[1]**2<.25))w.released=true;
+      if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
+    }
+    const area=group.reduce((a,c)=>a+c.area,0);
+    const u=group.reduce((a,c)=>a+c.area*c.p[0],0)/area;
+    const v=group.reduce((a,c)=>a+c.area*c.p[1],0)/area;
+    const shell=skin(group,it.size.z,u,v);
+    const p=spawnPiece('stucco',pos(u,v),e.quat,normal.clone().multiplyScalar(heat?1.9:6),
+      it.color,true,V3(Math.sqrt(area),Math.sqrt(area),it.size.z),shell);
+    if(p){
+      p.cutId='plug'+p.slot;
+      p.body.setAngvel(V3(.33,.07,-.47),true);
+      out.fx.push(['section',p.cutId,shell,it.color.toArray(),...pos(u,v).toArray(),...e.quat.toArray()]);
+    }
+  }
+  const step=Math.ceil(broken.length/(heat?2:9));
+  for(let j=0;j<broken.length;j+=step){
+    const cell=broken[j],a=Math.sqrt(cell.area);
+    const velocity=normal.clone().multiplyScalar(heat?.95:5+Math.random()*6).add(V3(rnd(2),rnd(2),rnd(2)));
+    spawnPiece('masonry'+(cell.i%fractureCells.length),pos(...cell.p),e.quat,velocity,C(0xffffff),false,V3(a,a,it.size.z));
+  }
+  e.B.touched=e.B.supportDirty=true;
+  if(!w.open){
+    w.open=true;
+    hideStatic(e.B,it.m,it.slot);hideDecos(e);
+    removeElemColliders(e);
+    e.refined=true;
+  }else if(it.col){
+    colRef.delete(it.col.handle);e.colliders.delete(it.col);world.removeCollider(it.col,true);it.col=null;
+  }
+  const atWorld=pos(x,y);
+  out.fx.push(['labDust',...atWorld.toArray(),heat?.52:1.38,heat?.23:.8,normal.x,normal.z]);
+  if(!heat){
+    Sfx.brick(atWorld);
+    it.mark??=e.id*32+1;
+    out.fx.push(['fracture',...atWorld.clone().addScaledVector(normal,-it.hc.z-.011).toArray(),...normal.toArray(),radius,it.mark]);
+  }
+  if(w.remaining<.018){
+    it.alive=false;unStatic(e);e.state='gone';return;
+  }
+  it.remaining=w.remaining/(it.size.x*it.size.y);
+  w.mesh=skin(w.cells.filter(c=>c.live),it.size.z);
+  if(labPractice&&!w.released&&e.story===1&&e.pos.x===2&&e.pos.z===2)w.arcs=guideGaps(w);
+  out.fx.push(['section',e.id,w.mesh,it.color.toArray(),...it.pos.toArray(),...e.quat.toArray()]);
+  if(e.B.active)addElemColliders(e);
+}
+function cutCollider(e){
+  const it=e.items[0],m=e.cut.mesh;
+  const desc=RAPIER.ColliderDesc.trimesh(m.xyz,m.index).setTranslation(it.pos.x,it.pos.y,it.pos.z)
+    .setRotation(e.quat).setCollisionGroups(GR_STATIC).setFriction(.83);
+  it.col=world.createCollider(desc);
+  colRef.set(it.col.handle,{elem:e,item:it});
+  e.colliders=new Set([it.col]);return 1;
+}
+function throughCut(e,o,d,hit){
+  if(!hit||!e.cut?.open)return hit;
+  const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
+  return occupied(e.cut,p.x,p.y)?hit:null;
+}
 function hitPanel(e, point, radius, kind, dir, speed) {
   if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static') return;
+  if(e.partition&&(kind==='punch'||kind==='smash'&&radius<2))
+    return cutPanel(e,point,dir,kind==='punch'?.48:Math.min(.7,radius*.51));
   let any=false,chipped=false;
   const refine=()=>{
     if(LAB||kind!=='heat')refinePanel(e);
@@ -1825,6 +1908,7 @@ function activate(B) {
 }
 function addElemColliders(e) {
   if (e.state !== 'static' || e.colliders.size) return 0;
+  if(e.cut?.open)return cutCollider(e);
   if (e.type !== 'panel' || !e.refined) { addCollider(e, e.half, e.pos, e.quat, { elem: e }); return 1; }
   let n = 0;
   for (const it of e.items) if (it.alive) { it.col = addCollider(e, it.hc, it.pos, e.quat, { elem: e, item: it }); n++; }
@@ -1999,6 +2083,10 @@ function breakElem(e, dir, speed, kind) {
     if (e.type === 'panel') {
       for (const it of e.items) if (it.alive) {
         const ip = it.pos.clone().applyMatrix4(W);
+        if(e.cut?.open){
+          for(const c of fractureCells)spawnPiece(c.name,ip.clone().add(V3(c.cx*it.size.x,c.cy*it.size.y,0).applyQuaternion(q)),q,vel(),C(0xffffff),false,it.size);
+          continue;
+        }
         if (!spawnPiece(it.m, ip, q, vel(), it.color, false, it.size)) spawnParticles(ip, 1, DUST, 3, 1.2, 2);
       }
       if (e.glass && e.glass.alive) spawnParticles(e.glass.pos.clone().applyMatrix4(W), 15, GLASSC, 5, 1.2, 18);
@@ -2234,13 +2322,30 @@ function scheduleFailure(B,parts){
     out.fx.push(['strain',...origin.toArray(),2.5]);
   }
 }
-// Son 140 ms'de şekil değiştirme. Rapier devralırken ilk matrise dön.
+// Ayrılmadan hemen önce şekil değiştirme. Rapier devralırken ilk matrise dön.
 function flex(stage,progress){
   for(const e of stage.list){
-    if(e.type!=='beam'||e.state!=='static')continue;
+    if(e.state!=='static'||(e.type!=='beam'&&(!e.B.spec.lab||e.stairs||!['col','slab'].includes(e.type))))continue;
     const mesh=e.B.cell.sm[e.pk].mesh;
     _stM.fromArray(mesh.m,e.slot*16);
-    if(e.B.spec.lab&&stage.pivot){
+    if(e.B.spec.lab&&stage.pivot&&e.type!=='beam'){
+      e.restMatrix??=_stM.clone();
+      _stM.copy(e.restMatrix);
+      const m=_stM.elements;
+      const dx=e.pos.x-stage.pivot.x,dz=e.pos.z-stage.pivot.z;
+      const arm=Math.max(1,Math.hypot(dx,dz));
+      const sag=progress*stage.sag*Math.min(1,arm/4);
+      if(e.type==='col'){
+        // Alt uç sabitken ezilme ve yana burkulma.
+        m[5]-=sag/2.75;m[13]-=sag*.5;
+        m[4]=sag*dx/arm*.35;m[6]=sag*dz/arm*.35;
+        m[12]+=m[4]*1.375;m[14]+=m[6]*1.375;
+      }else{
+        m[13]-=sag;
+        m[1]=-sag*dx/(arm*4);m[9]=-sag*dz/(arm*4);
+      }
+      if(!progress)delete e.restMatrix;
+    }else if(e.B.spec.lab&&stage.pivot){
       // Kirişin yerel X uçlarının kalan desteğe göre sehimleri farklı.
       // Her karede özgün eksenden ölç. Bir önceki eğimi tekrar ekleme.
       const m=_stM.elements,p=stage.pivot;
@@ -2263,8 +2368,9 @@ function advanceFailures(dt){
     plan.age+=dt;
     if(B.ruined||!B.built){failing.delete(B);continue;}
     const stage=plan.queue[0];
-    if(stage.delay-plan.age<.14){
-      const k=THREE.MathUtils.clamp(1-(stage.delay-plan.age)/.14,0,1);
+    const yieldTime=B.spec.lab?.235:.14;
+    if(stage.delay-plan.age<yieldTime){
+      const k=THREE.MathUtils.clamp(1-(stage.delay-plan.age)/yieldTime,0,1);
       flex(stage,k*k);
       if(!stage.creak&&stage.list.length>=12){
         stage.creak=true;Sfx.crack(stage.p);
@@ -2276,7 +2382,11 @@ function advanceFailures(dt){
     // adacıkları ikinci binanın bütün payını tüketmesin.
     let share=!BLOCK&&failing.size>1?3:budget;
     flex(stage,0);
-    const list=stage.list.filter(e=>e.state==='static');
+    const list=stage.list.filter(e=>{
+      if(e.state!=='static')return false;
+      if(!e.cut?.open)return true;
+      breakElem(e,null,0,'fall');return false;
+    });
     plan.queue.shift();
     if(list.length){
       const groups=islands(list);
@@ -2294,7 +2404,7 @@ function advanceFailures(dt){
         budget--;share--;
         const c=makeChunk(B,part);
         if(!c)continue;
-        c.staged=true;
+        c.staged=true;bindSteel(c,part);
         const motion=releaseMotion(part,stage.origin,c.st.values().next().value.properties,stage.shock);
         c.body.setAngvel(motion.angular,true);
         c.body.setLinvel(motion.v,true);
@@ -2708,6 +2818,35 @@ function sideImpact(c){
   }
 }
 let crushLeft = 0, dustLeft = 0;
+// Son mesnette kalan donatı, düşen kütlenin yalnız bağlantı noktasını tutar.
+function bindSteel(c,part){
+  if(!LAB||part.length<4)return;
+  let anchor,root;
+  for(const e of part){
+    if(e.type!=='slab'&&e.type!=='beam')continue;
+    for(const n of e.nbrs)if(n.state==='static'&&!n.scheduled&&n.type!=='panel'){
+      if(!anchor||n.pos.distanceToSquared(c.O)<anchor.pos.distanceToSquared(c.O)){anchor=n;root=e;}
+    }
+  }
+  if(!anchor)return;
+  const fixed=root.pos.clone().lerp(anchor.pos,.74);
+  c.tie={fixed,anchor,age:0,slip:0,bars:root.type==='beam'?3:2};
+}
+function yielding(c,dt){
+  const t=c.tie,end=t.fixed.clone().applyMatrix4(chunkMatrix(c));
+  const link=t.fixed.clone().sub(end),length=link.length();
+  if(length>1e-5)link.divideScalar(length);
+  const vel=pointVelocity(end,c.body.worldCom(),c.body.linvel(),c.body.angvel());
+  const j=t.anchor.state==='static'&&!t.anchor.scheduled?
+    tieResponse(t,length,-vel.dot(link),c.body.mass(),dt):-1;
+  if(j<0){
+    if(length>.062)out.fx.push(['tear',...end.toArray(),Math.min(1.5,length*3)]);
+    c.tie=null;
+  }else if(j>0){
+    c.body.applyImpulseAtPoint(link.multiplyScalar(j),end,true);
+    out.fx.push(['strand',...t.fixed.toArray(),...end.toArray(),t.slip]);
+  }
+}
 function updateChunks(dt) {
   if(fallingCores.length)stepCores(dt);
   tickStress(dt);
@@ -2743,6 +2882,7 @@ function updateChunks(dt) {
       continue;
     }
     const v = c.body.linvel();
+    if(c.tie)yielding(c,dt);
     if(BLOCK)fallingFloor(c,Math.max(-v.y,-c.prevV.y),dt);
     if(!c.B.spec.bridge && crushLeft && sideBudget)sideImpact(c);
     const dv = Math.hypot(v.x - c.prevV.x, v.y - c.prevV.y, v.z - c.prevV.z);
@@ -3525,7 +3665,7 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
           curActor = owner;
         }
       } else if(LAB){
-        resetPractice(true);player.invuln=1;player.pressure=0;
+        labPractice=false;resetPractice(true);player.invuln=1;player.pressure=0;
         out.fx.push(['labHome']);
       } else finishArena(false);
     } else {
@@ -4863,6 +5003,7 @@ function fallingFloor(c,speed,dt){
 }
 // Deney düzeneği doğrudan sonuç atamaz. Kahramanlarla aynı hasar ve
 // taşıyıcı yolunu kullanarak camlı bir göze veya zemin kolonlarına vurur.
+let labPractice=false;
 let trialQueue=[],trialStart=0,labClock=0,labRun=1;
 let labScan=false,lastScan,lastScanCount=0;
 function labStep(dt){
@@ -4915,19 +5056,25 @@ function labStep(dt){
     for(const d of b.labLoad.deflection)shift=Math.max(shift,d);
     for(const p of hotParts)thermal=Math.max(thermal,p.temperature);
   }
-  arena.lab={scan:labScan,run:labRun,cols,intact,broken,panes,
+  const demo=labPractice&&b.elems.find(e=>e.partition&&e.pos.x===2&&e.pos.z===2&&e.story===1);
+  arena.lab={scan:labScan,run:labRun,practice:labPractice,arcs:demo?.cut?.arcs,guide:!!(demo&&demo.state==='static'&&!demo.cut?.released),cols,intact,broken,panes,
     tonnes:Math.round(b.labLoad?.carriedMass||0),mm:Math.round(shift*10000)*.1,heat:Math.round(thermal*100),
     load:Math.min(999,Math.round(peak*100)),
     pending:trialQueue.length,falling:chunks.size,unstable:failing.has(b)||stressed.has(b)};
 }
-function rebuildLab(){
+function rebuildLab(sectionMode=false){
   const b=buildings[0];
   if(!b?.built)return;
-  hotParts.clear();player.castRubble=0;
+  hotParts.clear();weld=null;player.castRubble=0;player.crash=0;dash.supersonic=false;
   sentTouched.delete(b.id);
-  trialQueue=[];labRun++;labClock=0;labScan=false;lastScan=null;burialTime=0;
+  roomCheck=-1;trialQueue=[];labRun++;labClock=0;labScan=false;lastScan=null;burialTime=0;
   Object.assign(score,{pts:0,combo:1,heat:0,t:0});
   resetPractice(true);
+  labPractice=sectionMode;
+  if(sectionMode){
+    player.pos.set(-.7,4.58,2);player.prev.copy(player.pos);
+    inp.yaw=player.yaw=-Math.PI/2;inp.pitch=player.pitch=-.27;
+  }
   landings.delete(player);
   player.pressure=arena.pressure=player.load=0;
   for(const p of pieces.values())removePiece(p);
@@ -5100,7 +5247,52 @@ function slideFighter(a, remaining) {
 // ardından konumu değiştir. Böylece görünür bir duvarın öbür tarafında
 // hasar kuyruğunu bekleyen bir kahraman olmaz.
 const BOOST_R = 1.12; // En büyük gövdenin, dönüş dahil, azami uzanımı + pay
+// Düşük kare hızında da önündeki ilk sağlam yüzeyden sonraya ışınlanma.
+// Her kopmadan sonra kalan yol ve hız ile yeni bir kapsül taraması yap.
+function driveThrough(a,goal){
+  confine(zone,goal);
+  const line=goal.clone().sub(a.pos);
+  let remaining=line.length(),speed=a.vel.length(),hits=0;
+  if(!remaining)return hits;
+  line.divideScalar(remaining);
+  for(let i=0;i<8&&remaining>.0001;i++){
+    const delta=line.clone().multiplyScalar(remaining),hit=sweepCity(a,delta,false);
+    const e=hit.part;
+    if(!e){a.pos.add(delta);break;}
+    const travel=Math.max(0,hit.time*remaining-.004);
+    a.pos.addScaledVector(line,travel);remaining-=travel;
+    if(!e.B||speed<26)break;
+    const glass=e.glass?.alive&&Math.abs(e.glass.pos.y-a.pos.y)<.5*e.glass.size.y+.07;
+    const kind=glass?'glass':e.type!=='panel'?'frame':e.partition?'partition':e.fixture?'fixture':'wall';
+    const strike=transferEnergy(speed,kind,massOf(e));
+    if(!strike.perforates||e.ramUntil>game.elapsed){speed=0;break;}
+    const at=a.pos.clone().addScaledVector(line,.39);
+    hits++;
+    if(glass)shatterGlass(e,at);
+    else if(e.type==='panel'){
+      if(e.partition)cutPanel(e,at,line,1.09);
+      else shatterElem(e,true,line.clone().multiplyScalar(Math.min(32,speed*.081)));
+    }else{
+      e.ramUntil=game.elapsed+.22;
+      hitElem(e,strike.damage,'smash',at,line,Math.min(53,speed*.114),0);
+    }
+    if(kind!=='glass'){
+      a.crash=Math.max(a.crash||0,Math.min(1,speed/220));
+      out.fx.push(['labDust',...at.toArray(),Math.min(5,speed/59),Math.min(1.7,speed/180),line.x*9,line.z*9]);
+      shake=Math.max(shake,Math.min(.82,speed/380));
+    }
+    remaining*=strike.exit/speed;
+    speed=strike.exit;
+    if(kind==='frame'&&e.state==='static'){speed=0;break;}
+  }
+  if(hits||speed===0){
+    a.contact=true;a.vel.copy(line).multiplyScalar(speed);
+    if(dash.on)dash.t=Math.max(0,(speed-60)/labAcceleration);
+  }
+  return hits;
+}
 function breakThrough(a, goal, radius = DASH_R,power=1) {
+  if(LAB&&a===player&&a.hero==='solar'&&!pound.on&&!a.knock)return driveThrough(a,goal);
   confine(zone,goal);
   const delta = goal.clone().sub(a.pos);
   const hit = sweepCity(a, delta, true);
@@ -5390,7 +5582,7 @@ function traceStructure(B, o, d, maxT, span, hits = null, skipColliders = false,
       if(openings&&e.st&&e.type==='panel'&&(e.refined||e.glass&&!e.glass.alive||e.items.some(it=>!it.alive))){
         hit=null;
         for(const it of e.items)if(it.alive){
-          const h=elemRay({pos:it.pos,half:it.hc,quat:e.quat},o,d,maxT);
+          const h=throughCut(e,o,d,elemRay({pos:it.pos,half:it.hc,quat:e.quat},o,d,maxT));
           if(h&&(!hit||h[0]<hit[0]))hit=h;
         }
         if(e.glass?.alive){
@@ -5448,6 +5640,18 @@ function laserBuilding(B, o, d, maxT, seen, cut) {
 // İlk temas noktasını, geniş faz kutusunun içinde gerçek cam/duvar
 // hücresine indirge. Eşik aşılmadan ikinci yüzeye enerji geçmez.
 const hotParts=new Set();
+let weld=null;
+// A finite-width beam touches both lips of the kerf. While the spot moves
+// along the lip, catch the material in front before hitting the floor behind.
+function kerf(o,d,maxT){
+  if(!weld||!weld.cut?.open||game.elapsed-weld.cut.last.time>.124)return;
+  const e=weld,w=e.cut,hit=elemRay(e,o,d,maxT);
+  if(!hit)return;
+  const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
+  if(Math.hypot(p.x-w.last.x,p.y-w.last.y)>.72)return;
+  if(!w.cells.some(c=>c.live&&Math.abs(c.p[0]-p.x)<.235&&Math.hypot(c.p[0]-p.x,c.p[1]-p.y)<.235))return;
+  return {ref:{elem:e},part:e.items[0],toi:hit[0]};
+}
 function labContact(e,o,d,limit){
   if(e.type!=='panel')return {part:e,distance:limit};
   // İnce korkuluk, karakteri durdurur. Işın iki dikme arasından geçebilir.
@@ -5460,7 +5664,7 @@ function labContact(e,o,d,limit){
   let part=null,distance=Infinity;
   function test(it,half){
     if(!it.alive)return;
-    const h=elemRay({pos:it.pos,half,quat:e.quat},o,d,distance);
+    const h=throughCut(e,o,d,elemRay({pos:it.pos,half,quat:e.quat},o,d,distance));
     if(h&&h[0]<distance){part=it;distance=h[0];}
   }
   for(const it of e.items)test(it,it.hc);
@@ -5471,7 +5675,7 @@ function radiate(e,part,point,d,dt,flux){
   if(!part||e.state!=='static')return;
   if(e.glass===part){shatterGlass(e,point);return;}
   const member=e===part;
-  const kind=member?e.type:e.deck?'deck':e.partition?'partition':e.fixture?'wood':'plaster';
+  const kind=member?e.type:e.deck?'deck':e.partition?'partition':e.guard||part.m==='labHvac'?'metal':e.fixture?'wood':'plaster';
   const t=warm(part,kind,dt,flux);
   part.warming=true;hotParts.add(part);
   e.B.touched=true;
@@ -5488,12 +5692,14 @@ function radiate(e,part,point,d,dt,flux){
     const n=V3();n[axis]=-Math.sign(local[axis])||1;
     n.applyQuaternion(e.quat);
     part.mark=member?e.id*32:e.id*32+1+part.r*4+part.c;
-    out.fx.push(['labHeat',...point.toArray(),...n.toArray(),part.mark,t,flux]);
-    part.nextGlow=game.elapsed+.052;
+    out.fx.push(['labHeat',...point.toArray(),...n.toArray(),part.mark,t,flux,kind]);
+    part.nextGlow=game.elapsed+(e.partition?.028:.044);
   }
   if(member){
     soften(e,t);
     hitElem(e,dt*flux*(256+746*t),'heat',point,d,1.7,0);
+  }else if(e.partition&&t>.56){
+    cutPanel(e,point,d,flux>1?.335:.149,true);
   }else if(t>=.999){
     refinePanel(e);
     knockItem(e,part,'cut',d,2.7,point);
@@ -5502,6 +5708,7 @@ function radiate(e,part,point,d,dt,flux){
   }
 }
 function discharge(e){
+  if(e.cut){out.fx.push(['section',e.id]);e.cut=null;}
   if(e.mark!==undefined)out.fx.push(['labCool',e.mark]);
   if(e.items)for(const it of e.items)if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
 }
@@ -5540,6 +5747,7 @@ function laserCast(o, d, seen, cut) {
       h.toi=contact.distance;h.part=contact.part;
     }
   }
+  if(LAB&&weld){const h=kerf(o,d,end);if(h)hits.push(h);}
   laserHitsLale(o, d, end);
   laserHitsCivs(o, d, end);
   hits.sort((a, b) => a.toi - b.toi);
@@ -5875,7 +6083,7 @@ function updateHeat(dt, active) {
   player.beamAge=active?Math.min(2,(player.beamAge||0)+dt):0;
   laserState.on = active;
   if (active !== laserWas) { Sfx.laser(active); laserWas = active; }
-  if (!active) { prevLaserDir = null; return; }
+  if (!active) { weld=null;prevLaserDir = null; return; }
   const d = new THREE.Vector3();
   camera.getWorldDirection(d);
   const target=focusTarget();
@@ -6357,7 +6565,7 @@ function steerPlayer(f, dt) {
   }
   else if (dash.on) player.vel.copy(f).multiplyScalar(dash.speed); // süper hız modu: baktığın yöne sabit hız
   else player.vel.lerp(want, 1 - Math.exp(-(boost ? 3 : 5) * dt));
-  brake(zone,player.pos,player.vel,dt);
+  brake(zone,player.pos,player.vel,dt,LAB&&dash.on&&player.hero==='solar'?34:4.6);
   // Kapsülü bu adımda çizilecek açıyla tara. Sonradan dönen omuzlar duvara girmesin.
   turnBody(dt);
   const desired = player.vel.clone().multiplyScalar(dt);
@@ -6367,6 +6575,7 @@ function steerPlayer(f, dt) {
 }
 player.prev = player.pos.clone();
 function updatePlayer(dt) {
+  if(player.crash)player.crash=Math.max(0,player.crash-dt*3);
   const f = lookDir();
   player.prev.copy(player.pos);
   player.contact = false;
@@ -6422,8 +6631,31 @@ function updateCamera() {
   aim(TRAINING?rangeAim(player.pos.clone(),f):player.pos.clone().addScaledVector(f,12).add(new THREE.Vector3(0,1.2,0)));
   camera.updateMatrixWorld();
 }
+// Çarpışmanın bir adımda giderdiği düşey enerjiye göre en çok iki
+// gövdeyi ayır. Yeni iki parça aynı kütle ve toplam momentumu taşır.
+function secondaryBreak(p,energy){
+  if(!p.alive||spawnBudget<2||pieces.size>=maxFreePieces-4)return;
+  const b=p.body,t=b.translation(),q=b.rotation(),v=b.linvel();
+  const center=V3(t.x,t.y,t.z),rotation=new THREE.Quaternion(q.x,q.y,q.z,q.w);
+  const axis=p.hy>p.hx?'y':'x';
+  const half=p.sc.clone();
+  half[axis]*=.5;
+  const normal=V3(0,0,0);normal[axis]=1;normal.applyQuaternion(rotation);
+  const arm=p['h'+axis]*.5,spin=b.angvel();
+  const push=normal.clone().multiplyScalar(arm).cross(V3(spin.x,spin.y,spin.z))
+    .negate().addScaledVector(normal,Math.min(1.8,Math.sqrt(energy/p.mass)*.13));
+  removePiece(p);
+  for(const side of [-1,1]){
+    const piece=spawnPiece(p.kind,center.clone().addScaledVector(normal,arm*side),rotation,
+      V3(v.x,v.y,v.z).addScaledVector(push,side),null,true,half);
+    if(piece){piece.split=true;piece.body.setAngvel(spin,true);}
+  }
+  const force=Math.min(1.5,.42+energy*.013);
+  out.fx.push(['impactDust',t.x,t.y,t.z,force,v.x,v.z]);
+  spawnParticles(center,7,DUST,force*3,.72,2);
+}
 function syncPieces() {
-  const dead = [], now = nowS();
+  const dead = [], now = nowS(), impacts=[];
   for (const p of pieces.values()) {
     if(p.launch)thrownContact(p);
     if (now - p.born > p.K.life&&!(LAB&&p.K.big&&p.body.isSleeping())) { dead.push(p); continue; }
@@ -6433,11 +6665,21 @@ function syncPieces() {
     if (t.y < -30) { dead.push(p); continue; }
     const r = b.rotation();
     _p.set(t.x, t.y, t.z); _q.set(r.x, r.y, r.z, r.w);
-    _m.compose(_p, _q, p.sc);
+    if(LAB&&p.K.big&&!p.split&&!p.launch&&p!==held?.piece){
+      const vy=b.linvel().y,prev=p.prevY??0;
+      const energy=.5*p.mass*Math.max(0,prev*prev-vy*vy);
+      if(prev< -8.4&&vy-prev>6&&energy>12&&impacts.length<(inp.touch?1:2))impacts.push([p,energy]);
+      p.prevY=vy;
+    }
+    if(p.cutId){
+      out.fx.push(['sectionMove',p.cutId,t.x,t.y,t.z,r.x,r.y,r.z,r.w]);
+      _m.copy(ZERO_M);
+    }else _m.compose(_p, _q, p.sc);
     p.K.pool.mesh.setMatrixAt(p.slot, _m);
     p.K.pool.dirty = true;
     p.dirty = false;
   }
+  for(const [p,energy] of impacts)secondaryBreak(p,energy);
   for (const p of dead) {
     if (Math.random() < 0.3) { const t = p.body.translation(); spawnParticles(_p.set(t.x, t.y, t.z), 1, DUST, 1, 0.8, 1); }
     removePiece(p);
@@ -6728,7 +6970,7 @@ function looseTarget(){
   const facing=lookDir(),eye=player.pos.clone().addScaledVector(UP,.47);
   let best=null,score=Infinity;
   for(const p of pieces.values()){
-    if(!p.alive||p.launch||!(p.K.big||p.K.shape||p.kind==='rubble'||furnishings[p.kind]))continue;
+    if(!p.alive||p.launch||!(p.K.big||p.cutId||p.K.shape||p.kind==='rubble'||furnishings[p.kind]))continue;
     const line=V3().copy(p.body.translation()).sub(eye),d=line.length();
     if(d>7||!d||p.body.mass()>2.5)continue;
     line.divideScalar(d);
@@ -7042,7 +7284,7 @@ const DASH_SPEED = 150, DASH_DRAIN = 17, DASH_R = 2.6;
 const dash = {
   level: 0, t: 0, prev: new THREE.Vector3(),
   get on() { return this.level > 0; },
-  get speed(){return Math.min(player.hero==='pulse'?250:450,60+this.t*225);},
+  get speed(){return Math.min(player.hero==='pulse'?250:450,60+this.t*(LAB&&player.hero==='solar'?labAcceleration:225));},
 };
 function toggleDash() {
   if(player.hero==='titan')return toggleRam();
@@ -7054,6 +7296,10 @@ function toggleDash() {
   player.moveCd=player.spec.mobilityCd;
   dash.level = 1; dash.t = 0; dash.prev.copy(player.pos);
   energy.v -= (player.spec.energy?.boostStart??4); energy.idle = 0;
+  if(LAB&&player.hero==='solar'){dash.supersonic=false;return;}
+  sonicBreak(f);
+}
+function sonicBreak(f){
   out.fx.push(['sonic', player.pos.x, player.pos.y, player.pos.z, f.x, f.y, f.z]);
   Sfx.sonic(player.pos.clone(),player.hero);
   shake = Math.max(shake, 1.3);
@@ -7225,7 +7471,14 @@ function updateDash(dt) {
   }
   { const sg = player.pos.clone().sub(dash.prev), ln = sg.length(); if (ln > 1e-3) hitDronesRay(dash.prev, sg.divideScalar(ln), ln, 4); }
   speedHits(bots,null,dash.prev,player.pos,22+dash.speed*.08,80+dash.speed*.28,4);
-  dashWave(dash.prev, player.pos, dt);
+  if(LAB&&player.hero==='solar'){
+    if(!dash.supersonic&&player.vel.lengthSq()>=sonicSpeed**2){
+      dash.supersonic=true;sonicBreak(f);
+      out.fx.push(['mach',...player.pos.toArray(),1.23,f.x,f.z]);
+    }
+    if(player.vel.lengthSq()<305**2)dash.supersonic=false;
+    if(dash.supersonic)dashWave(dash.prev,player.pos,dt*.53);
+  }else dashWave(dash.prev, player.pos, dt);
   dash.prev.copy(player.pos);
   if (stop) endDash();
 }
@@ -7821,7 +8074,27 @@ function obscured(b){
   b.sightUntil=game.elapsed+(inp.focus===b.id?.05:.14);
   return b.covered=!clearShot(player.pos,ray.normalize(),d);
 }
+const audibleLab=new Set(['tear','mach','labHeat','labGlass','strain','shear','collapse','impactDust','wood','spall']);
+let roomCheck=-1,enclosed=false;
+function soundPaths(){
+  // Ağır bir göçmede yüzlerce olay gelebilir. Her ses türünün aynı
+  // fizik adımında yalnız ilk duyulabilir örneğini yokla.
+  let rays=3,seen;
+  for(const f of out.fx){
+    if(!audibleLab.has(f[0])||seen?.has(f[0]))continue;
+    if(roomCheck<game.elapsed||roomCheck>game.elapsed+.26){
+      enclosed=!clearShot(player.pos,V3(0,1,0),4.1);
+      roomCheck=game.elapsed+.22;
+    }
+    (seen??=new Set()).add(f[0]);
+    const dir=V3(f[1],f[2],f[3]).sub(player.pos),d=dir.length();
+    const blocked=d>1.25&&rays>0&&!clearShot(player.pos,dir.divideScalar(d),d-.49);
+    if(d>1.25)rays--;
+    f[12]=(blocked?1:0)+(enclosed?2:0);
+  }
+}
 function postState() {
+  if(LAB&&out.fx.length)soundPaths();
   for (const k in soundCount) soundCount[k] = 0;
   const upd = [], transfer = [];
   const zr = [];
@@ -7893,7 +8166,7 @@ function postState() {
       mine:b.attacker===player && game.elapsed-b.attackedAt<.55,yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack && (!BLOCK||b.attack.target===player) ? (1-b.windup)*b.attack.duration : null,
       attackType: b.boss && campaign.warning ? 'Alan saldırısı' : !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
     story: STORY ? {...campaign,route:undefined} : null,
-    player: { ...fighterState(player),gravity:player.hero==='esik'&&!!endsAt(null,'gravity'),yaw:player.yaw,canGrab:canGrab(), grip:melee.grip,strikePoint:punchAnim&&strikePoint?strikePoint.toArray():null, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, rubbleKg:held?.piece?Math.round(held.weight*1000):0,castRubble:player.castRubble||0, heldCar:held?.type==='car'?held.slot:-1, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
+    player: { ...fighterState(player),gravity:player.hero==='esik'&&!!endsAt(null,'gravity'),yaw:player.yaw,canGrab:canGrab(), grip:melee.grip,strikePoint:punchAnim&&strikePoint?strikePoint.toArray():null, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, rubbleKg:held?.piece?Math.round(held.weight*1000):0,castRubble:player.castRubble||0,crash:player.crash||0, heldCar:held?.type==='car'?held.slot:-1, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { ...arena, leftBots: bots.filter(b => b.hp > 0).length, state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },
@@ -8092,6 +8365,7 @@ self.onmessage = async (e) => {
       if (!inp.locked || inp.waitForDraw || game.endInfo || hidden) continue;
       if(LAB&&a.startsWith('lab')){
         if(a==='labReset')rebuildLab();
+        else if(a==='labSection'&&player.hero==='solar')rebuildLab(true);
         else if(a==='labScan'){labScan=!labScan;lastScan=null;labClock=0;}
         else if(!trialQueue.length){trialQueue=trials(a);trialStart=game.elapsed;}
         continue;

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(resolve(root, path), 'utf8');
 const mime = {
-  '.woff2':'font/woff2', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
+  '.ktx2':'image/ktx2','.wasm':'application/wasm','.js':'application/javascript', '.woff2':'font/woff2', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
   '.webp':'image/webp', '.png':'image/png', '.bin':'application/octet-stream',
   '.glb':'model/gltf-binary', '.json':'application/json', '.wav':'audio/wav',
 };
@@ -34,7 +34,7 @@ async function bundle(name) {
 }
 
 const [menu,sim,sound] = await Promise.all(['menu','sim','sound-bank'].map(bundle));
-const files = ['city.json','istanbul.json','manhattan.json',
+const files = ['vendor/basis_transcoder.js','vendor/basis_transcoder.wasm','city.json','istanbul.json','manhattan.json',
   'docs/istiklal/arena-181.jpg','docs/istiklal/plan.json','docs/istiklal/taksim.json','docs/istiklal/taksim-182.jpg','docs/lab-187.jpg','docs/kul-meydani.jpg','docs/test-sahasi.jpg','docs/capitol-records.jpg','docs/istanbul-bogaz.jpg','docs/manhattan-midtown.jpg'];
 for (const folder of ['assets','assets/art','sounds']) {
   for (const entry of readdirSync(resolve(root,folder),{withFileTypes:true})) {
@@ -46,7 +46,7 @@ const packed = files.map(path =>
   `<script type="application/octet-stream" id="packed-${path}" data-mime="${mime[extname(path)]}">${encode(path)}</script>`);
 for (const [id,source] of [['sim',sim],['sound-bank',sound]])
   packed.push(`<script type="text/plain" id="packed-${id}">${source}</script>`);
-const notices = ['LICENSE','vendor/LICENSE.three','vendor/LICENSE.meshopt','vendor/LICENSE.rapier','assets/fonts/LICENSE.barlow','assets/fonts/LICENSE.inter'];
+const notices = ['LICENSE','vendor/LICENSE.three','vendor/LICENSE.basis','vendor/LICENSE.smaa','vendor/LICENSE.meshopt','vendor/LICENSE.rapier','assets/fonts/LICENSE.barlow','assets/fonts/LICENSE.inter'];
 packed.push(`<script type="text/plain" id="licences">${notices.map(read).join('\n')}</script>`);
 packed.push(`<script type="module">${menu}</script>`);
 
