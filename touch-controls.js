@@ -7,6 +7,7 @@ export function stickVector(dx,dy,radius){
 }
 
 const icons={
+  sonic:'M3 10v4m4-7v10m4-13v16m4-13q5 5 0 10m3-13q8 8 0 16',
   heat:'M2 12Q12 -1 22 12Q12 25 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 10l7-7',
   rock:'M3 16 5 7 13 3 20 8 22 16 15 21 7 20ZM5 7l5 6 10-5m-10 5-3 7m3-7 5 8',
   hook:'M12 3a2 2 0 1 1 0 4 2 2 0 1 1 0-4m0 4v9a5 5 0 0 0 10 0v-5l-4 4M2 11h5M3 15h4',
@@ -34,7 +35,7 @@ const icons={
 };
 // Kısa etiketler ekranı açık bırakır. Erişilebilir adlar seçim ekranındaki tam isimlerdir.
 const labels={
-  solar:['Lazer','heat','Hız','Nefes','Dalış','Tut'],
+  solar:['Lazer','heat','Hız','Dalga','Dalış','Tut'],
   titan:['Kaya','rock','Hücum','Sismik','Darbe','Tut'],
   vega:['Kanca','hook','Adım','Bıçak','Pençe','Zincir'],
   volta:['Şimşek','bolt','Sıçra','Alan','İniş','Metal'],
@@ -70,7 +71,7 @@ export function createTouchPad({spec,kit,settings,duel,training,camera,playing,s
   button('heat',weapon,spec.weapon.name,icon);
   button('up',jump);button('down','Alçal');button('punch','Yumruk');
   button('dash',dash,spec.dash,spec.id==='esik'?'ring':'dash');
-  button('slam',slam,kit.e,spec.id==='solar'?'slam':'burst');
+  button('slam',slam,kit.e,spec.id==='solar'?'sonic':'burst');
   button('power','Ulti',spec.power);
   button('pound',pound,kit.x);
   button('grab',grab,kit.g,spec.id==='pulse'?'parry':'grab');

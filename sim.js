@@ -9,6 +9,7 @@ import {aperture} from './city-lod.js?v=172';
 // Çizim nesneleri yerine "veri modelleri" (DataMesh) kullanılır; değişen satırlar
 // her adımda ana iş parçacığına gönderilir.
 // =====================================================================
+import {sonic,sonicAperture} from './solar-kit.js?v=186';
 import {area,areas,stepArea,ringStats,sphereStats} from './skill-zones.js?v=185';
 import {titan,titanForce,titanScale,jumpInput,stone} from './titan-kit.js?v=171';
 import { legs } from './locomotion.js?v=166';
@@ -26,7 +27,7 @@ import {rubbleField,rubblePressure,floorHit} from './burial.js?v=184';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
 import { contactTime,price,energyCost,sunlightRegen,pressureRange } from './combat.js?v=185';
-import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=185';
+import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=186';
 import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=182';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
@@ -3139,7 +3140,7 @@ function initFighter(a, id, hpScale = 1) {
     spec, hero: spec.id, hp: Math.round(spec.hp * hpScale), maxHp: Math.round(spec.hp * hpScale),
     hit: 0, hitSeq:0, impactX:0, impactZ:0, knock: 0, powerCd: 0, powerT: 0, respawn: 0, invuln: 0,
     flight:false,ult:0,domain:false,suppressed:false,capacitor:0,staticT:0,stacks:0,
-    heat:0,still:0,hidden:false,charges:3,breath:0,marks:null,gCd:0,link:null,liftObjects:false,payload:null,
+    heat:0,still:0,hidden:false,charges:3,sonic:0,sonicBeat:0,marks:null,gCd:0,link:null,liftObjects:false,payload:null,
     zip:null,rageT:0,ram:null,leap:0,rock:0,seismic:0,thrownFighter:null,
     jumpHeld:false,jumps:spec.jumps,jet:1,grace:.09,lift:false,thrust:false,land:0,landedOnce:false,
     moveCd:0,returnT:0,anchor:null,burst:null,ward:0,wardT:0,slowed:0,shotCd:0,shotT:0,hook:null,exit:null,volley:0,
@@ -3164,6 +3165,7 @@ function fighterTimers(a, dt) {
   a.powerCd = Math.max(0, a.powerCd - dt);
   if(a.castAge!==undefined)a.castAge+=dt;
   if(a.rageT)a.rageT=Math.max(0,a.rageT-dt);
+  if(a.sonicBeat)a.sonicBeat=Math.max(0,a.sonicBeat-dt);
   if(a.seismic)a.seismic=Math.max(0,a.seismic-dt);
   a.powerT = Math.max(0, a.powerT - dt);
   a.invuln = Math.max(0, a.invuln - dt);
@@ -3189,7 +3191,7 @@ function fighterState(a) {
     hero: a.hero, hp: a.hp, maxHp: a.maxHp, powerCd: a.powerCd, powerT: a.powerT, hit: a.hit, hitSeq:a.hitSeq,impactX:a.impactX,impactZ:a.impactZ,
     collapse:a.hero==='esik'&&a.ult<.42?a.ult:0,flight:a.flight,ult:a.ult,domain:a.domain,suppressed:a.suppressed,capacitor:a.capacitor,static:a.stacks,
     heat:a.heat,hidden:a.hidden,still:a.still,charges:a.charges,marks:a.marks?.map(b=>b.id),
-    breath:a.breath,link:a.link?.pos.toArray(),linkT:a.link?a.linkT:0,gCd:a.gCd,rock:a.rock,seismic:a.seismic,
+    sonic:a.sonic,sonicBeat:Math.max(0,a.sonicBeat),link:a.link?.pos.toArray(),linkT:a.link?a.linkT:0,gCd:a.gCd,rock:a.rock,seismic:a.seismic,
     zip:a.zip?.pos.toArray(),liftObjects:a.liftObjects,
     tension:a.hook?.tension||0,release:a.release||0,
     jumps:a.spec.jump?a.jumps:undefined,jet:a.jet,thrust:a.thrust,land:a.land,moveCd:a.moveCd,ward:a.ward,wardT:a.wardT,returnT:a.returnT,
@@ -3492,13 +3494,18 @@ function hurt(a, by, damage, dir = null, speed = 0, stun = 0, ability='J') {
 }
 // Bir ışının isabeti aynı taramanın alt örnekleri arasında tek defa sayılır.
 function beamHits(victims, by, spec, o, f, len, dt, seen, past) {
+  let nearest=Infinity;
   for (const a of victims) {
-    if (seen.has(a) || a.hp <= 0) continue;
-    if (shotHit(a, o, f, len, 0.5, past)) {
+    if(a.hp<=0)continue;
+    const hit=rayCapsule(o,f,setHeroCapsule(hurtVolume,a),.5,len);
+    nearest=Math.min(nearest,hit);
+    if(seen.has(a))continue;
+    if(hit!==Infinity||(past&&rayCapsule(o,f,setHeroCapsule(hurtVolume,past),.5,len)!==Infinity)){
       seen.add(a);
       hurt(a, by, spec.beam * dt,null,0,0,'F');
     }
   }
+  return nearest;
 }
 function meleeHits(victims, by, spec, center, f, past) {
   const power=attackPower(by);
@@ -3698,7 +3705,7 @@ function markPoint(range){
   if(!point)out.fx.push(['noTarget',range]);
   return point;
 }
-const zonesActive=[];
+const zonesActive=[],soundWaves=[];
 let raining=false;
 function spawnArea(type,p,owner,by,dir,origin){
   if(zonesActive.length>=48)return;
@@ -3749,12 +3756,15 @@ function pulseZone(z,i){
   const {p,by,type,radius:r,owner}=z;
   const victims=victimsFor(by);
   if(type==='star'){
-    const f=owner===player?crosshair(300).sub(p).normalize():z.dir;
+    const aim=owner===player?crosshair(300):null;
+    z.contact=aim&&aim.distanceToSquared(p)<299.999**2?aim:null;
+    const f=aim?aim.clone().sub(p).normalize():z.dir;
     if(typeof by==='string'&&owner){
       const cp=Math.cos(owner.pitch||0);
       f.set(-Math.sin(owner.yaw)*cp,Math.sin(owner.pitch||0),-Math.cos(owner.yaw)*cp);
     }
     z.dir.copy(f);
+    if(!i)Sfx.ignition(p);
     for(const a of victims)if(shotHit(a,p,f,300,r))hurt(a,by,10.5,f,0,0,'B');
     for(const B of nearbyRay(p,f,300,r)){
       const span=rayBox(p,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,300);
@@ -3842,6 +3852,7 @@ function advanceAreas(dt){
     curActor=by===null?'me':typeof by==='string'?'remote':'env';
     if(typeof by==='string')z.owner=caster(by);
     if(z.cancel||z.owner?.hp<=0){zonesActive.splice(i,1);continue;}
+    if(type==='star'&&z.owner===player&&z.t<z.delay)camera.getWorldDirection(z.dir);
     const done=stepArea(z,dt,pulseZone);
     if(type==='wire'||type==='gravity'||type==='void'){
       for(const a of victimsFor(by)){
@@ -3909,6 +3920,60 @@ function castPower(a,f,aim=null){
   }
   applyPower(a,a===player?null:a,a.spec,a.pos,f,points,victimsFor(a));
 }
+// Bir darbenin yönü çıkış anında sabitlenir. Sonraki nişan hareketi
+// yalnızca yeni darbeleri yönlendirir. Tuş bırakıldığında yoldakiler sürer.
+function emitSonic(by,p,dir){
+  if(soundWaves.length>=sonic.capacity||dir.lengthSq()<.99)return;
+  const limit=Math.min(sonic.range,surfaceDistance(p,dir,sonic.range));
+  soundWaves.push({by,p,dir,limit,age:0,reach:0,scanned:0,seen:new Set()});
+  Sfx.pressurePulse(p);
+}
+function stepSonic(dt){
+  const saved=curActor,v=V3();
+  for(let i=soundWaves.length-1;i>=0;i--){
+    const w=soundWaves[i],{by,p,dir,limit,seen}=w;
+    w.age+=dt;
+    if(w.age>=limit/sonic.speed+sonic.tail){soundWaves.splice(i,1);continue;}
+    const prev=w.reach;
+    if(prev>=limit)continue;
+    curActor=by===null?'me':'remote';
+    w.reach=Math.min(limit,w.age*sonic.speed);
+    // Her adımda kat edilen aralığı tara. Bir hedef, dalgayla birlikte
+    // uzaklaşsa dahi bu darbenin hasarını ve itişini yalnız bir kez alır.
+    function crosses(obj,pos,from=prev,pad=0){
+      if(seen.has(obj))return false;
+      v.copy(pos).sub(p);
+      const d=v.length();
+      if(d+pad<from||d-pad>w.reach||v.dot(dir)<d*sonic.cosine)return false;
+      if(!clearShot(p,v.normalize(),Math.max(0,d-pad)))return false;
+      seen.add(obj);return true;
+    }
+    for(const a of victimsFor(by)){
+      if(!a.hp||!crosses(a,a.pos,prev,.3))continue;
+      if(hurt(a,by,sonic.damage,dir,29,0,'E')){
+        if(!a.dummy)a.vel.addScaledVector(dir,4);
+        Sfx.sonicHit(a.pos);
+      }
+    }
+    for(const d of drones)if(d.alive&&crosses(d,d.pos,prev,1.3))killDrone(d);
+    // Enkaz için geniş faz sorgusunu darbe başına en çok beş kez çalıştır.
+    if(w.reach-w.scanned>=7||w.reach>=limit){
+      const mid=(w.scanned+w.reach)*.5;
+      const radius=Math.hypot(w.reach*sonicAperture,mid-w.scanned*sonic.cosine);
+      const near=collect(v.copy(p).addScaledVector(dir,mid),radius);
+      for(const pr of near.props)if(pr.state!=='gone'&&crosses(pr,propCenter(pr),w.scanned,pr.half.length()))
+        hitProp(pr,6,'shot',dir,10);
+      let budget=16;
+      for(const pc of near.pieces)if(pc.alive&&crosses(pc,pc.body.translation(),w.scanned,.25)){
+        pushBody(pc.body,dir,9);
+        if(!--budget)break;
+      }
+      w.scanned=w.reach;
+    }
+    if(w.reach===limit&&limit<sonic.range)Sfx.sonicHit(p.clone().addScaledVector(dir,limit));
+  }
+  curActor=saved;
+}
 // E ve G basılı tutma davranışları. Kısa basış da ilk fizik adımında çözülür.
 function areaSkill(id,by,p,dir,point){
   const owner=caster(by);
@@ -3921,24 +3986,7 @@ function areaSkill(id,by,p,dir,point){
     const g=endsAt(by,'gravity');
     if(g){g.t=g.duration;g.index=Math.ceil(g.duration/g.interval);}
     else spawnArea('gravity',point,owner,by);
-  }else if(id==='solar'){
-    const victims=victimsFor(by);
-    for(const a of victims){
-      const v=a.pos.clone().sub(p),d=v.length();
-      if(d<34&&v.normalize().dot(dir)>.85&&clearShot(p,v,d)){
-        hurt(a,by,2.7,dir,29,0,'E');
-        if(!a.dummy)a.vel.addScaledVector(dir,4);
-      }
-    }
-    for(let i=1;i<5;i++){
-      const q=p.clone().addScaledVector(dir,i*7);
-      const near=collect(q,i*2.7);
-      for(const pr of near.props)hitProp(pr,3,'shot',dir,8);
-      for(const pc of near.pieces)if(pc.alive)pushBody(pc.body,dir,7);
-      hitDrones(q,i*2.7);
-    }
-    out.fx.push(['gust',...p.toArray(),...dir.toArray()]);
-  }
+  }else if(id==='solar')emitSonic(by,p,dir);
 }
 function doExtra(){
   const a=player,id=a.hero;
@@ -3953,8 +4001,8 @@ function doExtra(){
   if((range&&!mark)||!useEnergy(energyCost(a.spec,'slam')))return;
   reveal(a);
   slamCd=({hukum:5,vega:7,volta:10,esik:10,pulse:10,solar:3})[id];
+  if(id==='solar'){a.sonic=sonic.duration;a.sonicBeat=0;a.pulses=0;return;}
   a.seismic=.5;
-  if(id==='solar'){a.breath=3;a.gust=0;return;}
   if(id==='pulse'){a.marks=[];return;}
   const p=mark||crosshair(90),f=p.clone().sub(a.pos).normalize();
   areaSkill(id,null,a.pos,f,p);
@@ -3997,12 +4045,18 @@ function channelG(){
 }
 function channels(dt){
   const a=player,ok=inp.locked&&canAttack(a),g=ok&&inp.keys.has('KeyG');
-  if(a.breath){
-    if(!ok||(!inp.keys.has('KeyE')&&a.breath<3)||(a.breath-=dt)<=0)a.breath=0;
-    else if((a.gust-=dt)<=0){
-      const f=lookDir();a.gust+=.1;
-      areaSkill('solar',null,a.pos,f);
-      mpEmit({k:'s',c:a.pos.toArray(),f:f.toArray()});
+  if(a.sonic){
+    const initial=a.sonic===sonic.duration;
+    if(!ok||(!initial&&!inp.keys.has('KeyE')))a.sonic=0;
+    else{
+      if(sonic.duration-a.sonic+1e-6>=a.pulses*sonic.interval){
+        const p=a.pos.clone().addScaledVector(UP,.43);
+        const f=crosshair(sonic.range).sub(p).normalize();
+        a.sonicBeat=sonic.interval;a.pulses++;
+        emitSonic(null,p,f);
+        mpEmit({k:'s',c:p.toArray(),f:f.toArray()});
+      }
+      a.sonic=a.sonic<=dt+1e-6?0:a.sonic-dt;
     }
   }
   if(a.marks){
@@ -4220,7 +4274,7 @@ function resetPractice(home){
   }
   // Önceki denemenin gecikmiş alan darbeleri ve mermileri yeni sayaca girmesin.
   endDash();
-  shots.length=fields.length=waves.length=zonesActive.length=fissures.length=0;
+  shots.length=fields.length=waves.length=soundWaves.length=zonesActive.length=fissures.length=0;
   pound.on=false;
   swing=null;
   punchCd=slamCd=punchAnim=flashT=shake=0;
@@ -5350,7 +5404,8 @@ function laserCast(o, d, seen, cut) {
   }
   if (curActor === 'me') {
     hitDronesRay(o, d, end, 0.5);
-    beamHits(bots, null, player.spec, o, d, end, cut.dt*(1+player.beamAge*.18), seen);
+    const target=beamHits(bots, null, player.spec, o, d, end, cut.dt*(1+player.beamAge*.18), seen);
+    if(target<end&&(!first||target<first.distanceTo(o)))first=o.clone().addScaledVector(d,target);
   } else if (cut.spec) beamHits([player], cut.from, cut.spec, o, d, end, cut.dt, seen, cut.past);
   return { end, first };
 }
@@ -7576,7 +7631,8 @@ function postState() {
   for (const c of cells.values()) for (const t in c.sm) hw.push(c.sm[t].mesh.id, c.sm[t].alloc.high);
   postMessage({
     t: 'state', staged:!!inp.waitForDraw && !preparing, tw: performance.timeOrigin + performance.now(), nm, dm: deadMeshes.splice(0), zr, hw, bc: builtChanged.splice(0), layouts: takeLayouts(), upd, ku, ck, mp, touched, parts, fx: out.fx.splice(0), sounds: out.sounds.splice(0), shake,
-    zones:zonesActive.map(z=>[z.type,...z.p.toArray(),z.t,z.radius,...(z.dir?.toArray()||[])]),
+    sonic:soundWaves.map(w=>[...w.p.toArray(),...w.dir.toArray(),w.reach,w.limit,w.age]),
+    zones:zonesActive.map(z=>[z.type,...z.p.toArray(),z.t,z.radius,...(z.dir?.toArray()||[]),...(z.type==='star'?[z.owner===player,...(z.contact?.toArray()||[])]:[])]),
     shots:shots.filter(s=>!(s.delay>0)).map(s=>[s.id,s.spec.id,...s.p.toArray(),...s.v.toArray(),...s.origin.toArray(),s.by===null,s.w.radius,!!s.missile]),
     fields:fields.map(g=>[g.spec.id,...g.p.toArray(),g.t,g.index]),
     mastery:STORY?0:mastery.best,training:practice?.stats,
@@ -7674,6 +7730,7 @@ function tick() {
   if(player.hero==='titan'||player.hero==='hukum')loadStone(dt,firing);
   else if(firing && player.hero!=='solar' && (!dash.on||player.hero==='pulse') && !pound.on)fireWeapon(player,lookDir());
   channels(dt);
+  if(soundWaves.length)stepSonic(dt);
   updateWeapons(dt);
   const wantLaser=firing && player.hero==='solar'&&!player.ult;
   { const _t = performance.now(); updateHeat(dt, wantLaser && drainEnergy(player.spec.weapon.cost, dt)); sect('updateHeat', _t); }

@@ -117,3 +117,90 @@ test('Solar · iki vizör çıkışı, ortak hedef, ilk temas ve birinci şahıs
   fx.begin(3);fx.finish();assert.equal(fx.mesh.visible,false);
   fx.dispose();h.dispose();
 });
+
+test('Solar · Ses Dalgası kolları açar ve Helios son darbeye kadar sürer',()=>{
+  const h=makeHero('solar');
+  for(let n=0;n<20;n++)animate(h,{ground:true});
+  const calm=h.arms[0].quaternion.clone();
+  for(let n=0;n<6;n++)animate(h,{ground:true,sonic:3-n/60,sonicBeat:.2-n/60});
+  assert.equal(h.solarPose.action,'Sonic');
+  assert.ok(h.solarPose.beat>.6);
+  assert.ok(calm.angleTo(h.arms[0].quaternion)>.42);
+  for(let n=0;n<40;n++)animate(h,{ground:true});
+  assert.ok(h.solarPose.voice<.001);
+  for(let n=0;n<420;n++){
+    const p=animate(h,{ground:true,ult:7-n/60});
+    assert.equal(p.action,'Helios');
+    if(n===105)assert.ok(p.load>.92&&p.release===0&&p.joints.elbow1.x>1);
+    if(n===173)assert.ok(p.release===1&&p.joints.elbow1.x<.4);
+  }
+  assert.equal(animate(h,{}).star,0);
+  h.dispose();
+});
+
+test('Solar · ses cephesi yönü, yumuşak efekt, sönüm ve tampon sınırı',async()=>{
+  const {solarWaves}=await import('../solar-wave.js');
+  const {sonic}=await import('../solar-kit.js');
+  for(const low of [true,false]){
+    const scene=new T.Scene(),fx=solarWaves(scene,low),geo=fx.mesh.geometry;
+    const waves=[[2,7,3,0,1,0,6,34,.05],[2,7,3,0,-1,0,6,6,.05]];
+    fx.step(waves);
+    const {source,axisFade,age}=geo.attributes;
+    assert.equal(geo.instanceCount,2);
+    assert.equal(axisFade.getY(0),1);
+    assert.equal(axisFade.getY(1),-1);
+    assert.equal(source.getW(0),6);
+    assert.ok(Math.abs(age.getX(0)-.05)<1e-5);
+    const first=axisFade.getW(0);
+    waves[1][8]+=.12;
+    fx.step(waves,true);
+    assert.ok(axisFade.getW(0)<first&&axisFade.getW(1)<axisFade.getW(0));
+    fx.step(Array(200).fill(waves[0]));
+    assert.equal(geo.instanceCount,sonic.capacity);
+    fx.step([]);
+    assert.ok(!fx.mesh.visible&&geo.instanceCount===0);
+    fx.dispose();
+    assert.equal(scene.children.length,0);
+  }
+});
+
+test('Solar · Yıldız Hüzmesi iki kameradan da aynı çarpma noktasına yönelir',()=>{
+  const fx=solarRays(new T.Scene()),cam=new T.PerspectiveCamera(75,2,.1,1000);
+  const o=new T.Vector3(0,32,5),hit=new T.Vector3(3,2,6),dir=hit.clone().sub(o).normalize();
+  cam.position.copy(o);cam.lookAt(hit);
+  for(const pov of [cam,null]){
+    fx.begin(2.8);fx.star(o,dir,hit,pov,.9);fx.finish();
+    const g=fx.mesh.geometry,{aWidth,bKind}=g.attributes;
+    assert.equal(g.instanceCount,3);
+    assert.ok(new T.Vector3().fromBufferAttribute(bKind,0).distanceTo(hit)<.001);
+    assert.equal(bKind.getW(0),3);
+    assert.ok(new T.Vector3().fromBufferAttribute(aWidth,2).distanceTo(hit)<.33);
+  }
+  fx.dispose();
+});
+
+test('Solar · dalış, hız, yakalama ve yukarı nişan alırken omuzlar',()=>{
+  const h=makeHero('solar'),scene=new T.Scene(),cam=new T.PerspectiveCamera(78,1.8,.1,1000);
+  const arms=viewArms(scene,h);
+  function frame(action){
+    const state={hp:190,maxHp:190,heldCar:-1,...action};
+    const p=animate(h,state);
+    arms(true,cam,1/60,state,Math.hypot(...(state.vel||[0,0,0])));
+    scene.updateMatrixWorld();
+    for(const b of scene.getObjectByName('Birinci şahıs').skeleton.bones)
+      assert.ok(b.matrixWorld.elements.every(Number.isFinite),b.name);
+    return p;
+  }
+  for(let i=0;i<20;i++)frame({dash:true,vel:[0,0,-450],tilt:-1.55});
+  assert.ok(h.solarPose.rush>.95);
+  for(let i=0;i<12;i++)frame({pound:true,vel:[0,-170,0],tilt:-3.1});
+  assert.equal(h.solarPose.action,'Dive');
+  assert.ok(h.solarPose.dive>.99&&h.solarPose.joints.arm1.x>2.9);
+  for(let i=0;i<24;i++)frame({grip:2,ground:true});
+  assert.equal(h.solarPose.action,'Grasp');
+  assert.ok(h.solarPose.grasp>.97&&h.solarPose.joints.elbow1.x>.5);
+  for(let i=0;i<30;i++)frame({ground:true});
+  const low=frame({ground:true,ult:4,pitch:-.6}).joints.arm1.x;
+  assert.ok(frame({ground:true,ult:4,pitch:.6}).joints.arm1.x>low+.65);
+  h.dispose();
+});

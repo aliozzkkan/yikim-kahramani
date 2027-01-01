@@ -341,7 +341,7 @@ export function sparkTrails(scene,camera,software,terrain) {
   scene.add(mesh);
   let next=0,until=0,budget=capacity,dirty=false;
   const color=new THREE.Color();
-  function burst(at,power,hex=0xff9030){
+  function burst(at,power,hex=0xff9030,back=null){
     if(camera.position.distanceToSquared(at)>180**2)return;
     const count=Math.min(budget,Math.ceil(power*(software?10:24)));
     if(!count)return;
@@ -351,11 +351,17 @@ export function sparkTrails(scene,camera,software,terrain) {
     for(let i=0;i<count;i++){
       const index=next++%capacity;
       const angle=Math.random()*Math.PI*2,speed=(7+Math.random()*17)*Math.sqrt(power);
-      const delay=i%4===0?.055+Math.random()*.11:0;
-      const life=.29+Math.random()*.55+delay*2;
+      const delay=!back&&i%4===0?.055+Math.random()*.11:0;
+      const life=back?.13+Math.random()*.22:.29+Math.random()*.55+delay*2;
       floor.setX(index,ground);
       start.setXYZW(index,at.x,Math.max(ground,at.y),at.z,clock.value+delay);
-      velocity.setXYZW(index,speed*Math.sin(angle),speed*(Math.random()-.19),speed*Math.cos(angle),life);
+      let vx=speed*Math.sin(angle),vy=speed*(Math.random()-.19),vz=speed*Math.cos(angle);
+      if(back){
+        // Yüzeyden çıkan kıvılcımları ışının geldiği yarım uzaya saç.
+        const scatter=speed*.24-Math.min(0,vx*back.x+vy*back.y+vz*back.z);
+        vx+=back.x*scatter;vy+=back.y*scatter;vz+=back.z*scatter;
+      }
+      velocity.setXYZW(index,vx,vy,vz,life);
       tint.setXYZW(index,color.r+.3,color.g+.12,color.b+.04,.012+Math.random()*.019);
       until=Math.max(until,clock.value+delay+life);
     }

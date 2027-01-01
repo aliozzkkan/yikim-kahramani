@@ -1,7 +1,7 @@
 import {missingEnergy} from './combat.js?v=185';
 import * as THREE from 'three';
 import {chapterFor} from './campaign.js?v=171';
-import {kits,heroById,skillRules} from './roster.js?v=185';
+import {kits,heroById,skillRules} from './roster.js?v=186';
 import {makeHero,poseHero} from './fighters.js';
 
 const el=id=>document.getElementById(id);
@@ -95,6 +95,7 @@ export function battleView(scene,camera,heroId,mode,map){
   function signature(P,online){
     if(P.suppressed)return 'Mutlak Hâkimiyet · Uçuş kapalı';
     if(P.rock||P.leap)return (P.leap?'Sıçrayış':roster.weapon.name)+'  %'+Math.round((P.leap||P.rock)*100);
+    if(P.sonic)return 'Ses Dalgası · '+P.sonic.toFixed(1)+' sn';
     if(P.marks)return 'İşaretli hedef  '+P.marks.length+' / 6  ·  E bırak';
     if(P.ward)return 'Ön kalkan  '+Math.ceil(P.ward)+' / 100';
     if(P.hidden)return 'Gizlisin · Hareket edebilirsin';

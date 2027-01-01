@@ -4,13 +4,13 @@ import * as THREE from './vendor/three.module.min.js';
 import {contactTime} from './combat.js?v=171';
 import {titanScale} from './titan-kit.js?v=171';
 import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=171';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=171';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=186';
 import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=171';
 import {createDynamics} from './heroes/dynamics.js?v=169';
-import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=169';
+import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=186';
 import {styles} from './heroes/index.js?v=166';
 import {makeMotion} from './heroes/motion.js?v=171';
-import { heroById, HEROES } from './roster.js?v=171';
+import { heroById, HEROES } from './roster.js?v=186';
 
 const PI = Math.PI;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -832,7 +832,8 @@ function flyCape(h,dt,speed,fly) {
   // Sırt bağlantısı sabit. Etek ucuna doğru dalga ve fren tepkisi gecikir.
   if(cape){
     const tail=cape.tail??=Array.from({length:rows+1},()=>new THREE.Vector3());
-    tail[0].set(h.motion.bank,h.surge-h.brake,h.motion.land+.45*h.motion.attack);
+    const wind=sun?.weight?sun.light*.23+sun.beat*.66+sun.star*sun.release*.71:0;
+    tail[0].set(h.motion.bank,h.surge-h.brake,h.motion.land+.45*h.motion.attack+wind);
     const rate=1-Math.exp(-dt*(17+16*k));
     for(let i=rows;i>0;i--)tail[i].lerp(tail[i-1],rate);
   }
@@ -984,6 +985,7 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   root.rotation.x=h.tumble+.06*grip;
   root.rotation.y=.18*coil;
   root.position.y-=kick*.044;
+  if(h.solarPose&&state.ground&&!h.solarPose.action)root.position.y-=.115*h.motion.land;
   if(h.jaw){
     const blink=state.preview && !dt?0:Math.pow(Math.max(0,Math.cos(t*1.69+.5*Math.sin(t*1.3))),220);
     const tense=clamp(attack+kick+.67*cast+.5*grip+hit);
@@ -1083,6 +1085,11 @@ export function poseHero(dt,speed,blend,t,h,punch=0,state={}) {
   fx.glow.value=(h.solarPose?.light||0)*2.4+1.6*shot+.9+.18*breath+1.7*brace+1.6*cast+1.2*attack+kick;
   const em=h.mesh.material.emissive;
   em.setHex(h.beamColor).multiplyScalar(cast*.086+brace*.17+block*.26+riposte*.44);
+  if(h.solarPose){
+    const {star,beat,voice,light}=h.solarPose;
+    fx.glow.value+=1.5*star+.74*voice+beat;
+    em.r+=.029*light+.042*star;em.g+=.021*star+.028*beat;em.b+=.04*beat;
+  }
   if(state.rageT||state.flight||state.domain){
     fx.glow.value+=1.4+.35*Math.sin(t*8);
     if(state.rageT)em.r+=.08;else em.g+=.054;

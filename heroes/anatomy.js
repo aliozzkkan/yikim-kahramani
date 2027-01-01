@@ -205,7 +205,7 @@ export function bodyPose(h,state,dt,response,fly,limp,kick){
       s*(.17*raised-.027*m.idle)*lean);
     const staff=h.id==='volta' && s===1;
     const closed=staff||state.held||state.grip||state.pound;
-    const open=(m.shot>0 && ['esik','pulse','vega'].includes(h.id))||(h.id==='pulse' && (state.laser||power>.3)) || (h.id==='volta' && !staff && power>.15);
+    const open=(h.id==='solar'&&(state.sonic||state.sonicBeat||state.ult))||(m.shot>0 && ['esik','pulse','vega'].includes(h.id))||(h.id==='pulse' && (state.laser||power>.3)) || (h.id==='volta' && !staff && power>.15);
     const curl=closed?.94:open?.06:clamp(profile.rest+.95*reaching+.41*m.load+.2*fly+.28*power-.24*limp);
     a.curl[i]+=(curl-a.curl[i])*(state.preview?1:1-Math.exp(-dt*(reaching?52:22)));
     const grip=a.curl[i];

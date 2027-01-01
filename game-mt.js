@@ -40,7 +40,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=185';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=186';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -137,7 +137,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:185, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:186, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -1365,7 +1365,7 @@ import {footShadows,snapSun} from './foot-shadows.js?v=166';
 import {contactTime} from './combat.js?v=185';
 import { makeHero, lightFighters, prepareHero, poseHero as poseFighter, beamOrigin, prepareFighters } from './fighters.js';
 import {heroLight} from './heroes/light.js?v=166';
-import {skillView} from './skill-view.js?v=185';
+import {skillView} from './skill-view.js?v=186';
 import {pressure} from './compression-wave.js?v=183';
 const pressureFX=pressure(scene);
 const skills=skillView(scene,software);
@@ -1414,7 +1414,7 @@ function spawnParticles(at,n,color,speed,life,grav){
     TERR.terrainH(at.x,at.z),color.r,color.g,color.b,0,0,grav))return;
   fragments.add(at,n,color,speed,life,grav);
 }
-import {impactFX,sparkTrails} from './impact-fx.js?v=183';
+import {impactFX,sparkTrails} from './impact-fx.js?v=186';
 const sparks=sparkTrails(scene,camera,software,TERR);
 import { roadLights } from './street-light.js?v=166';
 import { fractures } from './fracture-fx.js?v=183';
@@ -1494,7 +1494,8 @@ function updatePounds(dt){
   }
 }
 function spawnRing(p){ impacts.wave(p.x,p.y,p.z,14); }
-import {solarRays} from './solar-rays.js?v=171';
+import {sonic as solarPulse} from './solar-kit.js?v=186';
+import {solarRays} from './solar-rays.js?v=186';
 const rays=solarRays(scene);
 const heatLight = new THREE.PointLight(hero.beamColor, 0, 18, 1.5);
 scene.add(heatLight);
@@ -1506,6 +1507,7 @@ import { soundscape } from './soundscape.js';
 let labSound;
 const Sfx = (() => {
   let ctx = null, master = null, noiseBuf = null, laserG = null, laserHiss = null, windG = null, windF = null;
+  let lasing=false,laserFilter;
   let voices = [], thanksBuf = null, roomIR = null;
   let rainGain;
   let field, masterLevel=0, lastWind=-1, nextMusic=0, chord, lastScan=false;
@@ -1552,7 +1554,7 @@ const Sfx = (() => {
       const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = base*2.012;
       const lfo = ctx.createOscillator(); lfo.frequency.value = pulse; const lfoG = ctx.createGain(); lfoG.gain.value = depth;
       lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
-      const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = cutoff;
+      const lf = laserFilter=ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = cutoff;
       laserG = ctx.createGain(); laserG.gain.value = 0;
       o1.connect(lf); o2.connect(lf); lf.connect(laserG); laserG.connect(master);
       const hn = loopNoise(); const hf = ctx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 3500;
@@ -1754,11 +1756,38 @@ const Sfx = (() => {
     rumble(pos, s = 1) { if (sample('rumble',pos,s)) return; if (!ok('rumble', 140)) return; noise({ dur: 1.4 + s * 0.6, freq: 260, gain: Math.min(1, 0.5 + s * 0.25), pos, attack: 0.05 }); tone({ f0: 55, f1: 30, dur: 1.2, gain: Math.min(0.8, 0.3 + s * 0.2), pos }); },
     boom(pos,s=1,kind='boom') { if (sample(kind,pos,s) || !ok('boom',90)) return; noise({ dur: 1.6 * s, freq: 1800, sweep: 120, gain: 1, pos }); tone({ f0: 110, f1: 28, dur: 1.2 * s, gain: 1, pos }); noise({ dur: 2.5, freq: 300, gain: 0.5, pos, attack: 0.1, delay: 0.1 }); },
     slam() { if (sample('slam')) return; tone({ f0: 70, f1: 22, dur: 1.1, gain: 1 }); noise({ dur: 1.0, freq: 700, sweep: 90, gain: 0.9 }); },
+    pressurePulse(pos){
+      if(!ok('pressurePulse',93))return;
+      // Keskin basınç darbesi ve telefon hoparlöründe duyulan üst bileşen.
+      tone({pos,f0:161,f1:43,dur:.26,gain:.49,attack:.009});
+      tone({pos,f0:498,f1:112,dur:.18,type:'triangle',gain:.19,attack:.012});
+      noise({pos,dur:.24,type:'bandpass',freq:2700,sweep:285,q:2.8,gain:.48});
+    },
+    sonicHit(pos){
+      if(!ok('sonicHit',95))return;
+      noise({pos,dur:.17,type:'bandpass',freq:720,sweep:102,q:1.2,gain:.65});
+      tone({pos,f0:114,f1:51,dur:.16,gain:.28});
+    },
+    ignition(pos){
+      if(!ok('ignition',250))return;
+      tone({pos,f0:182,f1:33,dur:.93,gain:.84});
+      noise({pos,dur:.62,type:'bandpass',freq:3100,sweep:273,q:.8,gain:.86});
+    },
     laser(on, intensity = 1) {
-      if (!laserG) return;
+      if (!laserG || lasing===on) return;
+      lasing=on;
       const t = ctx.currentTime;
-      laserG.gain.setTargetAtTime(on ? 0.16 : 0, t, 0.03);
-      laserHiss.gain.setTargetAtTime(on ? 0.05 * intensity : 0, t, 0.03);
+      if(on){
+        tone({f0:1250,f1:183,dur:.17,gain:.22,type:'triangle'});
+        noise({freq:3200,sweep:650,dur:.14,type:'bandpass',gain:.29});
+      }else{
+        tone({f0:327,f1:65,dur:.21,gain:.13});
+      }
+      laserFilter.frequency.cancelScheduledValues(t);
+      laserFilter.frequency.setValueAtTime(on?4300:1780,t);
+      laserFilter.frequency.exponentialRampToValueAtTime(on?1790:320,t+.17);
+      laserG.gain.setTargetAtTime(on ? .125 : 0, t, on?.012:.044);
+      laserHiss.gain.setTargetAtTime(on ? .064 * intensity : 0, t, .019);
     },
     rain(amount) {
       if(rainGain) rainGain.gain.setTargetAtTime(amount*.082*settings.ambience/100,ctx.currentTime,.16);
@@ -3106,6 +3135,7 @@ function applyState(m) {
     // Düşük kare hızında eski saldırının görseli yeni ölçüme sarkmasın.
     graphics.reset();impacts.front.reset();
     skills.clear();
+    nextBeamSpark=0;
     tracers.clear();
     hero.motion.contactPending=hero.motion.kickPending=hero.motion.castPending=false;
     pounds.length=0;fragments.reset();
@@ -3421,7 +3451,7 @@ const sightDirection=new THREE.Vector3();
 function sendInput() {
   const k = vkeys.size ? [...keys, ...vkeys] : [...keys];
   if(touchPad)for(const code of touchPad.keys)k.push(code);
-  const sight=playing()&&(actions.length||heatMouse||vHeat||k.includes('KeyF')||HERO_ID==='volta'||HERO_ID==='pulse')
+  const sight=playing()&&(actions.length||heatMouse||vHeat||k.includes('KeyF')||HERO_ID==='volta'||HERO_ID==='pulse'||(HERO_ID==='solar'&&(k.includes('KeyE')||st?.player.ult)))
     ?camera.getWorldDirection(sightDirection).toArray(camera.position.toArray(),3):null;
   worker.postMessage({ t: 'in', sight, moveX:touchPad?.x||0, moveY:touchPad?.y||0, cam: camMode, syncStart:!!opening?.active, focus:fightView?.lock || 0, keys: k, yaw: player.yaw, pitch: player.pitch, locked: playing() || !!window.__forceLocked,
     heat: heatMouse || vHeat || k.includes('KeyF') || !!window.__forceHeat, xray: k.includes('KeyQ') || !!window.__forceXray, act: actions.splice(0) });
@@ -3480,7 +3510,7 @@ function pollPad(dt) {
   if (edge(13)) actions.push('grab');
   if (edge(12)) cycleCam();
 }
-import { createTouchPad } from './touch-controls.js?v=178';
+import { createTouchPad } from './touch-controls.js?v=186';
 const IS_TOUCH=useTouchPad();
 const touchPad=IS_TOUCH?createTouchPad({
   spec:heroById(HERO_ID),kit:kits[HERO_ID],settings,duel:DUEL,training:TRAINING,
@@ -3510,7 +3540,7 @@ function showToast(t) { toastEl.textContent = t; toastEl.style.opacity = 1; clea
 // ÇOK OYUNCULU: başka kahramanların çizimi, hareket/olay alışverişi, Lois turları ve puanlar.
 // Fizik her bilgisayarda yerel; ağdan yalnızca konumlar ve hareketler (yumruk, lazer, süper hız…) gelir.
 // =====================================================================
-import { kits, HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=185';
+import { kits, HEROES as mpRoster, heroById, playableHeroes, playableHero } from './roster.js?v=186';
 let net = null;
 const remotes = new Map();
 const mp = {
@@ -3594,6 +3624,7 @@ function receiveActs(id, list) {
     for(const a of list){
       if(a.k==='f')r.shotAt=now;
       if(a.k==='b')r.ultAt=now;
+      if(a.k==='s'&&r.type.id==='solar')r.pulseAt=now;
       if(a.k==='v'&&(!r.moveAt||now-r.moveAt>400))r.moveAt=now;
     }
   }
@@ -3815,6 +3846,11 @@ function drawPeer(r, s, dt, now) {
     rageT:id==='titan'?Math.max(0,8-(now-(r.ultAt??-Infinity))*.001):0,
     thrust:id==='pulse'&&!!(s[9]&1)
   };
+  if(id==='solar'){
+    state.ult=Math.max(0,7-(now-(r.ultAt??-Infinity))*.001);
+    state.sonicBeat=Math.max(0,solarPulse.interval-(now-(r.pulseAt??-Infinity))*.001);
+    state.pitch=pitch;
+  }
   poseHero(dt, speed, blend, now / 1000 + r.phase, r.hero, s[10], state);
   const size = THREE.MathUtils.clamp(dist * 0.047, 0.7, 8);
   r.label.scale.set(4 * size, size, 1);
@@ -3994,7 +4030,7 @@ function checkEnd() {
 // =====================================================================
 // HUD + ÇİZİM DÖNGÜSÜ
 // =====================================================================
-import { battleView } from './battle-view.js?v=185';
+import { battleView } from './battle-view.js?v=186';
 const battle = battleView(scene,camera,HERO_ID,MODE,MAP);
 const coach=TRAINING?practiceHints(heroById(HERO_ID),settings,IS_TOUCH):null;
 const fightView=DUEL?encounters(scene,camera,MAP,MODE,player,settings):null;
@@ -4068,7 +4104,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:185,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:186,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -4101,25 +4137,43 @@ function updateHud(dt) {
   hudT = 0;
 }
 const beamEnd=new THREE.Vector3(),firstHit=new THREE.Vector3(),beamDir=new THREE.Vector3();
+const starOrigin=new THREE.Vector3(),starDir=new THREE.Vector3();
+let nextBeamSpark=0;
+function illuminateHit(contact,strong){
+  beamDir.subVectors(camera.position,contact).normalize();
+  heatLight.position.copy(contact).addScaledVector(beamDir,strong?.78:.38);
+  heatLight.intensity=(settings.softFX?.46:1)*(strong?74:34)*(1+.08*Math.sin(nowS()*37));
+  if(st.game.elapsed>=nextBeamSpark){
+    const lite=software||qual.level>=2||settings.softFX;
+    sparks.burst(contact,strong?(lite?.43:.82):(lite?.25:.44),0xff7e13,beamDir);
+    nextBeamSpark=st.game.elapsed+(lite?.14:.075);
+  }
+}
 function updateLaserView() {
-  const L=st?.laser;
+  const L=st?.laser,pov=camMode==='pov'?camera:null;
+  const exposure=settings.softFX?.69:1;
   heatLight.intensity=0;
   if(L?.on){
     beamEnd.fromArray(L.end);
     const range=heroById(hero.id).weapon.range;
-    // Fizik işçisinin ilk delme noktası ile son durma noktası farklı olabilir.
     const contact=L.gdist<range ? firstHit.fromArray(L.glow) : null;
     if(!contact&&!fightView?.lock){
       camera.getWorldDirection(beamDir);
       beamEnd.copy(camera.position).addScaledVector(beamDir,L.dist);
     }
-    rays.trace(hero,beamEnd,contact,camMode==='pov'?camera:null);
-    if(contact){
-      beamDir.subVectors(camera.position,contact).normalize();
-      heatLight.position.copy(contact).addScaledVector(beamDir,.49);
-      heatLight.intensity=35+6*Math.sin(nowS()*47);
-    }
+    const age=hero.solarPose?.laserAge||0;
+    rays.trace(hero,contact||beamEnd,contact,pov,exposure*(1+.18*Math.exp(-age*12)));
+    if(contact)illuminateHit(contact,false);
   }
+  for(const z of st?.zones||[]){
+    if(z[0]!=='star')continue;
+    const local=z[9],hit=z.length>=13?firstHit.fromArray(z,10):null;
+    starOrigin.fromArray(z,1);starDir.fromArray(z,6);
+    const gain=Math.min(1,(7-z[4])*5)*exposure;
+    rays.star(starOrigin,starDir,hit,local?pov:null,gain,z[4]);
+    if(local&&hit)illuminateHit(hit,true);
+  }
+  if(!heatLight.intensity)nextBeamSpark=0;
   if(st?.bots)for(const b of st.bots){
     if(!b.beamTarget||b.hp<=0)continue;
     const h=battle.bots.get(b.id)?.h;
@@ -4171,7 +4225,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=179';
+import {viewArms} from './first-person.js?v=186';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -4290,6 +4344,10 @@ function frame(now) {
     hero.group.rotation.set(st ? st.player.tilt : 0, player.yaw, frame.roll, 'YXZ');
     hero.torso.scale.set(1 + 0.012 * Math.sin(nowS() * 2.1) * (1 - blend), 1, 1 + 0.02 * Math.sin(nowS() * 2.1) * (1 - blend));
     const pose={...st?.player,jumps:heroById(hero.id).jump?st?.player.jumps:undefined,laser:!!st?.laser?.on};
+    if(hero.id==='solar'){
+      const star=pose.ult&&st.zones.find(z=>z[0]==='star'&&z[9]);
+      pose.pitch=star?Math.asin(THREE.MathUtils.clamp(star[7],-1,1)):player.pitch;
+    }
     if(hero.motion.kickPending){
       pose.kick=.46-contactTime(hero.id,true);
       hero.motion.kickPending=false;
@@ -4333,7 +4391,7 @@ function frame(now) {
     if(MODE==='cok')for(const {hero:h} of remotes.values())if(camera.position.distanceToSquared(h.group.position)<75**2)signature.draw(h,false);
     signature.finish();
     skills.light.setExposure(settings.softFX?.45:.88);
-    skills.step(st,dt,nowS(),pRender,battle.bots,remotes,camMode==='pov'?camera:null);
+    skills.step(st,dt,nowS(),pRender,battle.bots,remotes,camMode==='pov'?camera:null,settings.softFX);
     fightView?.draw(st,nowS(),battle);
     if (seaNormal) { seaNormal.offset.x = (nowS() * 0.004) % 1; seaNormal.offset.y = (nowS() * 0.0025) % 1; }
     if (seaU) seaU.uT.value = nowS();

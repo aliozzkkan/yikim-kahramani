@@ -1,11 +1,14 @@
 import * as T from './vendor/three.module.min.js';
 import {instancedSkill,singularities,powerSurfaces} from './skill-models.js?v=171';
-import {heroById,skillRules} from './roster.js?v=171';
+import {heroById,skillRules} from './roster.js?v=186';
+import {starEmitter} from './solar-kit.js?v=186';
+import {solarWaves} from './solar-wave.js?v=186';
 import {heroLight} from './heroes/light.js?v=166';
 
 // Geçit, çekim alanı, kalkan ve mermi izleri aynı ışık tamponunu paylaşır.
 // Kaya ve havan çekirdekleri dönerek ilerleyen katı, örneklenmiş gövdelerdir.
 export function skillView(scene,low){
+  const waves=solarWaves(scene,low);
   const light=heroLight(scene,low?1700:3400);
   const basalt=instancedSkill(scene,'assets/boulder.glb?v=166',80),core=singularities(scene),surfaces=powerSurfaces(scene);
   const solid=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
@@ -42,7 +45,7 @@ export function skillView(scene,low){
     }
     b.arc(0,.08*Math.sin(t*6),0,1.15,t,tau*ratio,.024,.87,'xz');
   }
-  const muzzle=new T.Vector3(),endpoint=new T.Vector3(),coreMatrix=new T.Matrix4();
+  const starCenter=new T.Vector3(),muzzle=new T.Vector3(),endpoint=new T.Vector3(),coreMatrix=new T.Matrix4();
   function cable(start,end,t){
     const b=light.world(mat.makeTranslation(start.x,start.y,start.z),0x64d7ff);
     const x=end[0]-start.x,y=end[1]-start.y,z=end[2]-start.z;
@@ -53,24 +56,36 @@ export function skillView(scene,low){
   }
   // Merkezler ve yarıçaplar simülasyondan gelir. Düşük ayarda telegraph ve
   // hedef sınırını koru, yalnızca ikincil motiflerin yoğunluğunu düşür.
-  function zoneView([kind,x,y,z,age,r,dx,dy,dz],t){
+  function zoneView([kind,x,y,z,age,r,dx,dy,dz,local],t,cam){
     if(kind==='portal'){portal(x,y,z,.16*Math.sin(t),1.55,t,false);return;}
     const color={star:0xffb234,dome:0x53ffae,magnet:0x995aff,storm:0xc1aaff,orbit:0x47ffeb,
       wire:0x47caff,blades:0x78eeff,void:0x4ef7cd,gravity:0x42ffc3}[kind];
     const b=light.world(mat.makeTranslation(x,y,z),color);
     if(kind==='star'){
-      const k=Math.min(1,age*.5),radius=.2+k*1.6;
-      b.flare(0,.38,0,radius,.45);
-      if(age<2){
-        for(let j=0;j<3;j++)b.arc(0,.5,0,radius+j*.5,t+j*2,4,.11,k,'xz');
-      }else{
-        const n=low?3:6;
-        for(let i=0;i<n;i++){
-          const a=i*tau/n+t*3,c=Math.cos(a),s=Math.sin(a);
-          b.line(dx*1.2,.35+dy*1.2,dz*1.2,dx*300+c*2,dy*300+s*2,dz*300,.65,.45);
-        }
-        b.line(dx*1.6,.35+dy*1.6,dz*1.6,dx*300,dy*300,dz*300,2.8,.76);
-        b.line(dx*1.6,.35+dy*1.6,dz*1.6,dx*300,dy*300,dz*300,5,.21);
+      // İki avuç arasında biriken kor, atışla dışa açılır. Halkalar
+      // yukarı ve aşağı nişan alırken de ışına dik kalır.
+      const pov=local&&cam;
+      const k=Math.min(1,age*.5),fire=Math.max(0,age-2);
+      const release=Math.min(1,fire*6);
+      const fade=Math.min(1,age*5,(7-age)*4);
+      dir.set(dx,dy,dz).normalize();
+      const size=starEmitter(endpoint,starCenter.set(x,y,z),dir,pov);
+      const radius=(.23+.21*k+.15*release)*size;
+      if(pov)q.copy(cam.quaternion);
+      else q.setFromUnitVectors(zAxis,dir);
+      const brush=light.world(mat.makeRotationFromQuaternion(q).setPosition(endpoint),0xff9021);
+
+      const count=low?6:12;
+      for(let i=0;i<count;i++){
+        const phase=(age*1.8+i*.618)%1,a=i*tau/count+age*(1.5+k);
+        const d=radius*(.42+1.46*(fire?phase:1-phase));
+        const c=Math.cos(a),s=Math.sin(a),z=fire?phase*radius*(pov?-3:4):0;
+        const w=radius*(fire?.028:.047);
+        brush.line(d*c,d*s,z,d*(c*.84-s*.13),d*(s*.84+c*.13),z,w,fade*Math.sin(Math.PI*phase)*.86);
+      }
+      for(let i=0;i<3;i++){
+        const a=i*tau/3+age*(2+2*k);
+        brush.arc(0,0,0,radius*(1.33-.44*k+release*.33),a,1.38,radius*.064,fade*(.38+.41*k));
       }
       return;
     }
@@ -128,11 +143,11 @@ export function skillView(scene,low){
   }
   function flash(f,age,t){
     const kind=f[0],storm=kind==='storm',tracer=kind==='tracer';
-    const life=kind==='scar'?9:kind==='gust'?.28:storm?.74:kind==='arc'?f[7]:tracer?.085:kind==='shards'?.32:.6;
+    const life=kind==='scar'?9:storm?.74:kind==='arc'?f[7]:tracer?.085:kind==='shards'?.32:.6;
     if(age>life)return false;
     const k=age/life,fade=1-k*k;
     const b=light.world(mat.makeTranslation(f[1],f[2],f[3]),storm||kind==='arc'?0xb08aff:
-      tracer||kind==='skyfall'?0x56ffce:kind==='spikes'?0x70ffba:kind==='gust'||kind==='blades'?0x66dfff:kind==='nova'?f[5]||0x56ffce:0xff8029);
+      tracer||kind==='skyfall'?0x56ffce:kind==='spikes'?0x70ffba:kind==='blades'?0x66dfff:kind==='nova'?f[5]||0x56ffce:0xff8029);
     if(kind==='skyfall'){
       const h=110*Math.max(0,1-k*7);
       b.line(0,h,0,0,124,0,2.6*fade,.48*fade);b.line(0,h,0,0,121,0,.72,fade);
@@ -160,12 +175,6 @@ export function skillView(scene,low){
         const h=scale*(1.9-.75*Math.abs(i));
         basalt.put(coreMatrix.makeRotationX(i*.42).scale(dir.set(.78,h,.71)).setPosition(f[1]+dx,f[2]+.15,f[3]+dz));
         b.line(dx,-.3,dz,dx,h,dz,.34,fade*.64);
-      }
-    }else if(kind==='gust'){
-      const d=1+31*k;
-      for(let j=0;j<6;j++){
-        const a=tau*j/6+t*3,u=d*.28*Math.cos(a),v=d*.28*Math.sin(a);
-        b.line(d*f[4]+u,d*f[5]+v,d*f[6],(d-3)*f[4]+u*.7,(d-3)*f[5]+v*.7,(d-3)*f[6],.27,.4*fade);
       }
     }else if(kind==='shieldEnd'){
       if(f[4]){
@@ -231,14 +240,15 @@ export function skillView(scene,low){
     }
     return true;
   }
-  function step(state,dt,t,player,bots,remotes,cam){
+  function step(state,dt,t,player,bots,remotes,cam,soft=false){
     if(!state)return;
     light.begin();solid.count=core.count=0;basalt.begin();surfaces.begin(t);
     core.material.uniforms.time.value=t;
     const p=state.player;
     if(cam)muzzle.set(.115,-.076,-.46).applyQuaternion(cam.quaternion).add(cam.position);
     else muzzle.copy(player).y+=.27;
-    for(const zone of state.zones||[])zoneView(zone,t);
+    waves.step(state.sonic,soft);
+    for(const zone of state.zones||[])zoneView(zone,t,cam);
     if(p.zip)cable(muzzle,p.zip,t);
     if(p.link){
       const b=light.world(mat.makeTranslation(muzzle.x,muzzle.y,muzzle.z),heroById(p.hero).color);
@@ -388,8 +398,8 @@ export function skillView(scene,low){
     if(core.visible)core.instanceMatrix.needsUpdate=true;
     light.finish();
   }
-  const accepted=new Set(['gust','skyfall','scar','rift','spikes','shieldEnd','gate','arc','storm','fault','nova','blades','tracer','shards']);
-  return {step,basalt,clear(){events.length=0;},add(fx){
+  const accepted=new Set(['skyfall','scar','rift','spikes','shieldEnd','gate','arc','storm','fault','nova','blades','tracer','shards']);
+  return {step,basalt,waves,clear(){events.length=0;waves.step(null);},add(fx){
     if(!accepted.has(fx[0]))return false;
     if(events.length<48)events.push({fx,age:-(fx[0]==='storm'?fx[4]||0:fx[0]==='arc'?fx[9]||0:0),first:true});
     return true;

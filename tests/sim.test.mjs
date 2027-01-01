@@ -8,7 +8,7 @@ import { isMainThread, Worker, workerData } from 'node:worker_threads';
 import {districtZone,circle,neighborhood} from '../neighborhood.js';
 import {istiklalZone} from '../istiklal.js';
 import { zones, contains } from '../flight-zone.js';
-import { HEROES, playableHeroes, skillRules } from '../roster.js?v=185';
+import { HEROES, playableHeroes, skillRules } from '../roster.js?v=186';
 import { bridgeApproaches } from '../terrain.js';
 
 if (isMainThread) {
@@ -26,6 +26,9 @@ if (isMainThread) {
   scenario('Pasif kahraman · eski oyuncu ve düello bağlantısı','arena',{oldLink:true});
   for(const h of playableHeroes.filter(h=>h.id!=='titan'))
     scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
+  scenario('Solar · kısa ses darbesi, dalga ilerlemesi, yön değiştirme ve kesme','antrenman',{hero:'solar',soundWave:true});
+  scenario('Solar · çevrimiçi ses dalgası yalnızca bir hasar iletir','cok',{hero:'solar',wavePeer:true});
+  scenario('Solar · havadan ses dalgasının cepheye çarpması','mahalle',{hero:'solar',map:'lab',waveWall:true});
   scenario('Solar · sürekli lazerin enerji tüketimi ve yeniden dolması','antrenman',{hero:'solar',laserDrain:true});
   scenario('Solar · botun kısa lazer atışının enerji bedeli','arena',{hero:'vega',rival:'solar',laserBot:true});
   scenario('Titan · F yükü, hücum, yarık, öfke, sıçrama ve meteor','antrenman',{hero:'titan',titanKit:true});
@@ -323,6 +326,84 @@ if (isMainThread) {
     assert.equal(state.player.hero,'solar');
     assert.equal(state.game.waves,3);
     assert.ok(state.bots.every(b=>b.hero!=='vortex'));
+  }else if(workerData.soundWave){
+    const pov={cam:'pov',yaw:0,pitch:0},hold={...pov,keys:['KeyE']};
+    const first=state.bots[0].id;
+    await step(pov,['slam']);
+    assert.equal(state.sonic.length,1);
+    assert.ok(state.player.slamCd>2.9&&Math.abs(state.energy.v-85)<.01);
+    assert.equal(state.training.total,0);
+    assert.ok(state.sounds.some(a=>a[0]==='pressurePulse'));
+    assert.ok(Math.abs(state.sonic[0][6]-2)<1e-5);
+    await step(pov);
+    assert.equal(state.player.sonic,0);
+    assert.equal(state.training.total,0);
+    await step(pov);
+    assert.equal(state.training.targets[first],5.4);
+    assert.ok(state.sounds.some(a=>a[0]==='sonicHit'));
+    for(let i=0;i<26;i++)await step(pov);
+    assert.equal(state.training.total,5.4);
+    assert.equal(state.sonic.length,0);
+    await step(pov,['home']);
+    await step(hold,['slam']);
+    for(let i=0;i<12;i++)await step({...hold,yaw:Math.PI/2});
+    assert.equal(state.sonic.length,2);
+    assert.ok(state.sonic[0][5]<-.99&&state.sonic[1][3]<-.99);
+    await step(pov,['home']);
+    assert.equal(state.sonic.length,0);
+    assert.equal(state.training.total,0);
+    let count=0;
+    for(let i=0;i<210;i++){
+      await step(hold,i?[]:['slam']);
+      if(state.sounds.some(a=>a[0]==='pressurePulse'))count++;
+    }
+    assert.equal(count,15);
+    assert.ok(Math.abs(state.training.total-81)<.001);
+    assert.equal(state.sonic.length,0);
+    assert.equal(state.player.sonic,0);
+    await step(pov,['home']);
+    await step({...pov,heat:true,focus:first});
+    assert.ok(state.laser.on&&state.laser.gdist<5&&state.laser.gdist<state.laser.dist);
+    // Düzensiz fizik adımlarında darbe sayısı sabit kalsın.
+    await step(pov,['home']);
+    count=0;
+    for(let i=0;i<106;i++){
+      await input(i?[]:['slam'],hold);
+      time+=[50,23,27][i%3];
+      scheduled();
+      if(state.sounds.some(a=>a[0]==='pressurePulse'))count++;
+    }
+    assert.equal(count,15);
+    assert.ok(Math.abs(state.training.total-81)<.001);
+  }else if(workerData.wavePeer){
+    await send({t:'eval',src:'S.player.invuln=0;S.player.vel.setScalar(0)'});
+    const [x,y,z]=state.player.pos,hp=state.player.hp;
+    await send({t:'mp',k:'acts',hero:'solar',from:'peer1',rtt:40,
+      list:[{k:'s',c:[x,y,z+12],f:[0,0,-1]}]});
+    await step();
+    assert.equal(state.sonic.length,1);
+    assert.equal(state.player.hp,hp);
+    for(let i=0;i<30;i++)await step();
+    assert.equal(state.player.hp,hp-5.4);
+    assert.ok(state.player.pos[2]<z);
+    assert.equal(state.sonic.length,0);
+  }else if(workerData.waveWall){
+    await send({t:'eval',src:'return S'});
+    const S=probe;
+    S.player.pos.set(2,12,27);S.player.vel.setScalar(0);
+    const pov={cam:'pov',yaw:0,pitch:Math.atan2(7.3-12.75,27-8.275)};
+    await step(pov,['slam']);
+    const [x,y,z,dx,dy,dz,,limit]=state.sonic[0];
+    assert.ok(limit>18&&limit<21);
+    assert.ok(Math.hypot(x+dx*limit-2,y+dy*limit-7.3,z+dz*limit-8.275)<.07);
+    let impacts=0;
+    for(let i=0;i<32;i++){
+      await step(pov);
+      if(state.sonic.length)assert.ok(state.sonic[0][6]<=limit);
+      if(state.sounds.some(a=>a[0]==='sonicHit'))impacts++;
+    }
+    assert.equal(impacts,1);
+    assert.equal(state.sonic.length,0);
   }else if(workerData.laserDrain){
     const fire={heat:true,focus:state.bots[0].id};
     for(let i=0;i<60;i++)await step(fire);

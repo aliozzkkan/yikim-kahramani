@@ -95,7 +95,7 @@ export function projectileDamage(spec,speed){
 
 // Seçim ekranında ve maç içinde aynı tuş isimlerini göster.
 export const kits={
-  solar:{e:'Süper Nefes',x:'Meteor Dalışı',g:'Hava Kavrayışı',v:'Basılı tut · 450 m/sn',hold:'E ile koniye üfle'},
+  solar:{e:'Ses Dalgası',x:'Meteor Dalışı',g:'Hava Kavrayışı',v:'Basılı tut · 450 m/sn',hold:'E ile ses dalgası gönder · Basılı tutarak yönlendir'},
   titan:{e:'Sismik Yumruk',x:'Meteor Darbesi',g:'Ezici Kavrayış',v:'Aç / kapat · 96 m/sn',hold:'F ve Boşluk ile yükle'},
   vega:{e:'Bıçak Fırtınası',x:'Kartal Pençesi',g:'Zincirli Yakalama',v:'15 m · 3 hak',hold:'F ile yüzeye tutun'},
   volta:{e:'Manyetik Alan',x:'Yıldırım İnişi',g:'Metal Fırlatma',v:'40 m sıçra',hold:'G ile metal topla, bırak'},

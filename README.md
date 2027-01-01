@@ -2,9 +2,13 @@
 
 Taksim Meydanı, İstiklal Caddesi veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=185) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=186) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 [**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=182) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+
+**v186 · Solar’ın Ses Dalgası ve yeni ışın animasyonları**
+
+[**Solar ile antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=solar&v=186) · [**Laboratuvarda binaya karşı dene**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=solar&v=186) · [Oyun içi görüntüler ve hasar tablosu](docs/v186.md)
 
 **v185 · Volta’nın havadan nişanı ve Pulse’un enerjisi**
 
@@ -169,7 +173,7 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 
 | Kahraman | Can | F veya sağ tık | V | E | B | X | G |
 |---|---:|---|---|---|---|---|---|
-| Solar | 190 | Isı Görüşü | Süper Hız | Süper Nefes | Yıldız Hüzmesi | Meteor Dalışı | Hava Kavrayışı |
+| Solar | 190 | Isı Görüşü | Süper Hız | Ses Dalgası | Yıldız Hüzmesi | Meteor Dalışı | Hava Kavrayışı |
 | Titan | 200 | Enkaz Fırlatma | Durdurulamaz Hücum | Sismik Yumruk | Mutlak Öfke | Meteor Darbesi | Ezici Kavrayış |
 | Vega | 162 | Salınım Kancası | Hayalet Adım | Bıçak Fırtınası | Ölüm Çemberi | Kartal Pençesi | Zincirli Yakalama |
 | Volta | 155 | Zincir Yıldırım | Yıldırım Adımı | Manyetik Alan | Fırtına Tanrısı | Yıldırım İnişi | Metal Fırlatma |
@@ -177,7 +181,7 @@ Kaynak dizinden oynamak için derleme veya npm kurulumu gerekmez. Her iki sürü
 | Eşik | 172 | Büyü Çemberi | Dönüş Geçidi | Yerçekimi | Kara Delik | Anlık İniş | Telekinezi |
 | Hüküm | 200 | Karanlık Küre | Büyülü Uçuş | Büyü Patlaması | Mutlak Hâkimiyet | Demir Kazıklar | Can Sömürüsü |
 
-**Solar** açık havada daha hızlı enerji toplar. F lazeri saniyede 30 enerji harcar. Tam enerjiyle yaklaşık 3,3 saniye kesintisiz ateş edebilirsin. V basılıyken 450 m/sn’ye kadar hızlanır, bırakınca durur. E ile nefesini yönlendir. B iki saniye hazırlanır, ardından beş saniye boyunca nişangâhını izler.
+**Solar** açık havada daha hızlı enerji toplar. F lazeri saniyede 30 enerji harcar. Tam enerjiyle yaklaşık 3,3 saniye kesintisiz ateş edebilirsin. V basılıyken 450 m/sn’ye kadar hızlanır, bırakınca durur. E ile rakipleri iten bir ses dalgası gönder. Basılı tutarsan 3 saniye boyunca saniyede 5 darbe çıkar. Her yeni dalga nişangâhı izler ve en fazla 34 metre gider. B iki saniye hazırlanır, ardından beş saniye boyunca nişangâhını izler.
 
 **Titan** %11 daha az hasar alır. F ile kayayı, Boşluk ile sıçramayı yükle. Güçlü kalkış zemini kırar. V ile hücumu başlat, tekrar basarak durdur. Enerji biterse hücum sona erer. B sekiz saniye boyunca boyutu, hasarı, savurmayı ve yıkım gücünü ikiye katlar.
 

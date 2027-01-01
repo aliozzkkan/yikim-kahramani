@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import {kickPhase} from '../combat.js?v=171';
+import {sonic} from '../solar-kit.js?v=186';
 import {rigAsset} from './rig-asset.js?v=166';
 
 const asset=rigAsset('Solar · Şafak','assets/solar.glb?v=167',
@@ -32,21 +33,36 @@ function sample(p,name,u,weight=1,mirror=false,flight=0){
 export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   if(!asset.clips||!h.mesh.geometry.name)return;
   const m=h.motion,p=h.solarPose??={bones:{},joints:{},laserAge:0,light:0,flight:0,
-    accel:0,brake:0,drive:0,combo:0,lastPhase:1};
+    accel:0,brake:0,drive:0,combo:0,lastPhase:1,voice:0,beat:0,star:0,load:0,release:0,dive:0,grasp:0,rush:0};
   const ground=state.planted||(state.ground&&Math.abs(state.tilt||0)<.32);
   const drive=ground?0:Math.max(fly,ease(speed,6,23)*.85);
   const blend=state.preview?1:1-Math.exp(-dt*18);
   const firing=!!state.laser;
   p.light+=((firing?1:0)-p.light)*(1-Math.exp(-(firing?37:12)*dt));
   p.laserAge=firing?p.laserAge+dt:0;
+  // Ses darbeleri ve hüzmenin yükleme anı fizik saatini izler. Düşük
+  // kare hızında da isabet ile pozun evresi birbirinden uzaklaşmaz.
+  const speaking=state.sonic>0||state.sonicBeat>0;
+  const pulse=1-(state.sonicBeat||0)/sonic.interval;
+  p.voice+=((speaking?1:0)-p.voice)*(1-Math.exp(-dt*(speaking?36:14)));
+  p.beat=speaking?Math.sin(Math.PI*ease(pulse,0,1))*(1-pulse)*1.68:0;
+  const ult=state.ult||0;
+  p.load=ult?ease(7-ult,0,2):0;
+  p.release=ult?ease(5-ult,0,.16):0;
+  p.star=ult?ease(7-ult,0,.26)*ease(ult,0,.26):0;
+  p.kickback=(firing?Math.sin(32*p.laserAge)*Math.exp(-11*p.laserAge):0)
+    +(ult?Math.sin(23*Math.max(0,5-ult))*Math.exp(-5*Math.max(0,5-ult)):0);
+  p.rush+=((state.dash?ease(speed,38,320):0)-p.rush)*blend;
+  p.grasp+=((state.grip?1:0)-p.grasp)*(1-Math.exp(-dt*28));
+  p.dive=state.pound?Math.min(1,p.dive+12*dt):0;
   if(drive>.4&&p.drive<=.4&&(!state.preview||state.transition)){p.accel=.33;p.brake=0;}
   if(p.drive>=.55&&drive<.55&&(!state.preview||state.transition)){p.brake=.36;p.accel=0;}
   p.drive=drive;
   p.flight+=(drive-p.flight)*blend;
   p.accel=Math.max(0,p.accel-dt);
   p.brake=Math.max(0,p.brake-dt);
-  const held=state.held||state.caught||state.grip||state.parry||state.pound||state.seismic>0;
-  p.weight=held?0:(1-limp)*(ground&&speed>1&&phase===1&&!firing&&!state.powerT?.33:.96);
+  const held=state.held||state.caught||state.parry||state.seismic>0;
+  p.weight=held?0:(1-limp)*(ground&&speed>1&&phase===1&&!firing&&!ult&&!speaking&&!state.grip&&!state.pound&&!state.powerT?.33:.96);
   if(phase<p.lastPhase-.12&&!held)p.combo=(p.combo+1)%2;
   p.lastPhase=phase;
   p.action='';
@@ -68,10 +84,21 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     sample(p,p.base,.16+.84*(1-p.brake/.36),ease(p.brake,0,.13));
   }
   // Güç, yakın dövüş ve lazer için fizik işçisinin zamanını izle.
-  if(state.kick>0){
+  if(state.pound){
+    p.action='Dive';
+    sample(p,'Sunrush',loop('Sunrush'),.85);
+  }else if(state.grip){
+    p.action='Grasp';
+    sample(p,'Focus',.65,.79,false,p.flight);
+  }else if(state.kick>0){
     p.action='Kick';
     p.weight=1-limp;
     sample(p,'Kick',kickPhase(state.kick));
+  }else if(ult){
+    p.action='Helios';
+    // Aradaki kareleri tutarak göğüste topla, ikinci saniyede açıl.
+    const u=ult>5?(.17*ease(7-ult,0,.52)):.17+.33*ease(5-ult,0,.42);
+    sample(p,'Helios',u,p.star,false,p.flight*.88);
   }else if(state.powerT>0){
     p.action='Helios';
     const u=1-state.powerT/.55;
@@ -81,6 +108,9 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     const peak=p.action==='Jab'?.25:4/14;
     const u=phase<.25?phase*peak/.25:peak+(1-peak)*(phase-.25)/.75;
     sample(p,p.action,u,1-ease(u,.67,1),m.hand<0,p.flight);
+  }else if(speaking&&!firing){
+    p.action='Sonic';
+    sample(p,'Focus',.27+.58*p.beat,p.voice*.74,false,p.flight*.72);
   }else if(firing){
     p.action=p.laserAge<.15?'Focus':'Ray';
     sample(p,p.action,p.action==='Focus'?p.laserAge/.15:(p.laserAge-.15)/asset.clips.Ray.duration%1,
@@ -95,17 +125,74 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   const j=p.joints;
   j.torso.z-=.19*m.bank*p.flight;
   j.head.z+=.13*m.bank*p.flight;
-  if(p.action==='Helios'){
+  if(p.action==='Helios'&&!ult){
     const age=.55-state.powerT;
     const shock=Math.sin(27*Math.max(0,age-.085))*Math.exp(-5*Math.max(0,age-.085));
     j.torso.x+=.23*shock;j.head.x-=.14*shock;
   }
+  const ray=p.action==='Ray'||p.action==='Focus';
+  const voice=(p.action==='Sonic'||!p.action)?p.voice:0;
+  const star=p.action==='Helios'?p.star:0;
+  if(ray||voice>.001||star){
+    const recoil=p.kickback+.72*voice*p.beat;
+    const tension=ray?p.light*(.74+.26*ease(p.laserAge,.1,1.5)):0;
+    const reach=star*p.release;
+    const aim=T.MathUtils.clamp(state.pitch||0,-1.15,1.25)*Math.max(voice,star);
+    j.torso.x+=.32*aim+.18*recoil-.11*voice-.08*reach;
+    j.torso.y*=1-.87*Math.max(voice,star);
+    j.head.x+=.59*aim+.12*voice-.12*recoil-.05*tension;
+    for(const s of [-1,1]){
+      const arm=j['arm'+s],elbow=j['elbow'+s],hand=j['hand'+s];
+      // Omuz açılırken ön kol gövdenin geri tepmesini karşılar.
+      const press=voice*(.69+.31*p.beat);
+      arm.x+=press*.86+.24*tension-.22*recoil;
+      arm.z+=s*(.43*press+.13*tension);
+      elbow.x+=.26*voice+.21*tension-.21*recoil;
+      hand.z+=s*(.25*press+.12*tension);
+      if(star){
+        arm.x+=(.52+.78*p.release+1.22*p.flight-.19*recoil-arm.x)*star;
+        arm.z+=(s*(.3-.18*p.release)-arm.z)*star;
+        elbow.x+=(1.65-1.38*p.release+.14*recoil-elbow.x)*star;
+        hand.x+=star*(.28+.14*p.load);
+      }
+      arm.x+=.65*aim;
+      j['kit'+s].z-=s*(.19*tension+.38*press+.17*reach);
+      j['knee'+s].x-=(.105*press+.09*tension+.18*reach)*(1-p.flight);
+    }
+  }
+  if(p.action==='Dive'||p.action==='Grasp'){
+    // Dalışta omuzları kapatıp sağ yumruğu öne al. Kavramada rakibi
+    // iki elle çekerken dirsekleri ve dizleri aynı anda kilitleme.
+    const dive=p.action==='Dive';
+    j.torso.x=dive?-.085:-.19;
+    j.torso.y=dive?.12:-.12;
+    j.head.x=dive?.28:.16;
+    for(const s of [-1,1]){
+      const lead=s===1;
+      const draw=p.grasp*(.68+.11*Math.sin(t*6));
+      j['arm'+s].set(dive?(lead?3.02:2.82):1.63-.36*draw+p.flight,
+        s*(dive?.08:.22),s*(dive?.13:.22+draw*.1));
+      j['elbow'+s].x=dive?(lead?.08:.33):.26+.55*draw;
+      j['knee'+s].x=dive?-.12-(lead?.36:0)*(1-p.dive):lead?-.57:-.21;
+      j['leg'+s].x=dive?.05*s:lead?.45:-.16;
+      j['kit'+s].z=-s*(dive?.1:.36);
+    }
+  }
   if(!p.action){
     const pitch=clamp(-(state.tilt||0)/1.57);
     j.head.x+=(pitch-1)*p.flight*.88;
+    if(ground)j.torso.x-=.34*m.land;
     for(const s of [-1,1]){
       j['kit'+s].z-=.16*m.bank*p.flight;
       j['arm'+s].z+=.22*m.bank*p.flight;
+      j['arm'+s].x-=p.rush*(s<0?.18:.02);
+      j['kit'+s].z+=s*.12*p.rush;
+      j['leg'+s].x+=.12*s*p.rush*m.bank;
+      // Darbe sonrası ağırlığı tek dizde karşılayıp yeniden yüksel.
+      if(ground&&m.land>0){
+        j['leg'+s].x+=m.land*(s<0?.82:.25);
+        j['knee'+s].x-=m.land*(s<0?1.09:.54);
+      }
     }
   }
 }

@@ -50,7 +50,11 @@ export function viewArms(scene,hero,drawFirst=false){
     const fire=p.shotT>0&&h.id==='pulse'?Math.min(1,p.shotCd/.075):0;
     const m=hero.motion,k=1-Math.exp(-18*dt);
     const sun=hero.solarPose,heat=sun?.light||0;
-    const flare=heat*Math.exp(-15*(sun?.laserAge||0));
+    const flare=sun?.kickback||0;
+    const free=sun?(1-carry)*(1-guard)*(1-drop)*(1-m.attack):0;
+    const star=(sun?.star||0)*free,releaseBeam=star*(sun?.release||0);
+    const voice=(sun?.voice||0)*free*(1-star),pulse=voice*(sun?.beat||0);
+    const open=Math.max(star,voice);
     const soar=(sun?.flight||0)*(1-carry)*(1-guard)*(1-drop)*(1-heat);
     guard+=((p.parry||p.ward?1:0)-guard)*k;
     drop+=(Math.min(1,(p.hit||0)*.62+(p.knock||0)+(p.stun||0)) -drop)*k;
@@ -74,7 +78,7 @@ export function viewArms(scene,hero,drawFirst=false){
     h.body.limbs[0].toe.rotation.x=.09*push;
     mesh.material.userData.wear.value=1-p.hp/p.maxHp;
     mesh.material.userData.glow.value=1+2*m.cast+1.3*m.shot+heat*2;
-    if(sun)mesh.material.emissive.setRGB(.16*heat,.051*heat,.006*heat);
+    if(sun)mesh.material.emissive.setRGB(.094*heat+.074*star,.029*heat+.033*star+.07*pulse,.006*heat+.13*pulse);
     for(let i=0;i<2;i++){
       const side=i?1:-1, lead=m.hand===side,elbow=h.elbows[i],hand=h.hands[i];
       const punch=lead?m.attack:0,load=lead?m.load:0;
@@ -94,7 +98,7 @@ export function viewArms(scene,hero,drawFirst=false){
       const fault=pose?.name==='Fault'?pose.bend*weight:0;
       const rest=mage?.41+.07*Math.sin(.34*phase+side):h.id==='vega'&&!i?.64:.98;
       const grip=carry>.04||release>0?.11+.12*carry:staff&&i?.82:Math.max(punch,rest-.86*cast-.17*guard-.35*drop);
-      const close=sun?Math.max(punch,.9*straight,grip-.55*heat):Math.max(grip,fault,.84*ram);
+      const close=sun?Math.max(punch,.9*straight*(1-open),grip-.17*heat-.88*open):Math.max(grip,fault,.84*ram);
       curl[i]+=(close-curl[i])*(1-Math.exp(-dt*35));
       const fingers=h.body.limbs[i];
       const clenched=T.MathUtils.clamp(curl[i],0,1),spread=1-clenched;
@@ -138,6 +142,23 @@ export function viewArms(scene,hero,drawFirst=false){
         point.x+=side*zoom*ratio*(.054*heat+.035*chamber+.048*soar-.052*guardHand-.027*punch);
         point.y+=zoom*((i?-.034:.042)*heat-.043*flare+.043*guardHand+.043*sweep-.019*follow+.023*soar*m.bank);
         point.z+=.046*chamber-.036*punch+.027*flare+.018*follow;
+        if(p.pound){
+          point.x+=side*.04*(1-sun.dive)*ratio;
+          point.z-=sun.dive*(i?.085:.023);
+          point.y+=(i?.015:-.012)*zoom;
+        }
+        if(sun.grasp>.001){
+          point.lerp(goal.set(side*.143*ratio*zoom,(-.078+.012*side)*zoom,-.405+.025*side),sun.grasp);
+        }
+        point.x-=side*sun.rush*.034*ratio;
+        point.z-=sun.rush*(i?.06:.01);
+        if(open>.001){
+          // Parmakları açıp iki eli hizala. B'de avuçlar önce yaklaşır,
+          // ateşle birlikte ileri uzanır. E'de bilek her darbede geri gelir.
+          const apart=.225-.083*star+.061*releaseBeam+.04*pulse;
+          point.lerp(goal.set(side*apart*ratio*zoom,(-.143-.01*star-.033*pulse)*zoom,
+            -.39-.092*releaseBeam+.056*pulse+.031*flare),open);
+        }
       }
       if(hero.suitPose&&weight){
         const extend=weight*Math.max(m.cast,m.attack,m.shot);
@@ -170,6 +191,12 @@ export function viewArms(scene,hero,drawFirst=false){
       elbow.quaternion.setFromUnitVectors(axis,aim);
       elbow.rotateY(side*(.61+.04*punch-.14*cast+.35*guard));
       hand.rotation.set(-.08+.51*cast+.09*m.recoil,side*(.14+.39*guard),side*(.08+.18*load));
+      if(sun){
+        hand.rotation.x+=.53*open+.21*pulse-.12*sun.dive;
+        hand.rotation.z+=side*(.4*sun.grasp-.17*sun.rush);
+        hand.rotation.y+=side*(.35*voice+.49*star-.32*releaseBeam);
+        hand.rotation.z+=side*(.35*open+.16*pulse+.12*heat);
+      }
       if(heavy&&weight){
         elbow.rotateZ(side*(ram*.57+roll*.15));
         hand.rotation.x+=.34*castStone-.23*fault-.14*roll;
