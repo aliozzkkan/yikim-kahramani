@@ -58,9 +58,9 @@ if(['clear','auto','rain','storm'].includes(query.get('hava'))) settings.weather
 if(['day','dusk','night','cycle'].includes(query.get('isik'))) settings.light=query.get('isik');
 export const sel = {mode:Object.hasOwn(modes,mode) ? mode : 'mahalle',map:mapFromUrl(location.href),
   diff:[0,1,2].includes(settings.zorluk) ? settings.zorluk : 1,hero:playableHero(query.get('hero') || settings.hero).id};
-import {labArea} from './lab.js?v=183';
+import {labArea} from './lab.js?v=187';
 const districts={
-  lab:['Yıkım Laboratuvarı','Tek bina · Rakipsiz ve süresiz. Cepheyi kır, kolonları zorla ve binayı anında yenile.',labArea,'lab-183.jpg'],
+  lab:['Yıkım Laboratuvarı','Koru 24 · Kafeden çatıya çık, daireleri keşfet ve taşıyıcıları sınayıp binayı yenile.',labArea,'lab-187.jpg'],
   taksim:['Taksim Meydanı','Cumhuriyet Anıtı’nda başla. AKM’nin fuayesine veya T2 raylarını izleyerek İstiklal’e ulaş.',istiklalArea,'istiklal/taksim-182.jpg'],
   istiklal:['İstiklal Caddesi','Beyoğlu · Galatasaray’dan başla, pasajların içinden geç ve rayları Taksim Meydanı’na kadar izle.',istiklalArea,'istiklal/arena-181.jpg'],
   kul:['Kül Meydanı','Dört kavşak, çatılar, dükkânlar ve otoparklar arasında savaş.',districtArea,'kul-meydani.jpg']
@@ -232,7 +232,7 @@ export function refreshMenu(){
   }else if(sel.mode==='mahalle'){
     const [name,,area]=districts[sel.district];
     $('mapTitle').textContent=name;
-    $('mapCaption').textContent=sel.district==='lab'?'5 KAT  /  RAKİPSİZ  /  SÜRESİZ':area.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
+    $('mapCaption').textContent=sel.district==='lab'?'6 KAT  /  RAKİPSİZ  /  SÜRESİZ':area.toLocaleString('tr-TR')+' M²  /  '+playableHeroes.length+' SAVAŞÇI';
     $('mapSelect').style.setProperty('--map',districtImage(sel.district));
   }
   for(const el of $('mapCards').children)el.hidden=el.hasAttribute('data-district')!==(sel.mode==='mahalle');
@@ -253,7 +253,7 @@ let viewer,previewAudio,previewRequest=0;
 async function preview(){
   if($('details').hidden) return;
   try {
-    viewer ??= await import('./showcase.js?v=186');
+    viewer ??= await import('./showcase.js?v=187');
     if($('details').hidden) return;
     $('model').hidden=false;
     $('overlay').classList.add('showcase');
@@ -436,7 +436,7 @@ export async function play(usingPad=false){
   loading=true;applied=volatile();
   $('loading').hidden=false;$('loading').querySelector('h2').textContent=sel.mode==='antrenman'?'Test sahası':sel.mode==='mahalle'?districts[sel.district][0]:maps[sel.map][0];
   try{
-    game=await import('./game-mt.js?v=186');
+    game=await import('./game-mt.js?v=187');
     await game.ready;
     loading=false;$('loading').hidden=true;game.resumeGame(usingPad);
   }catch(e){loadError(e);}

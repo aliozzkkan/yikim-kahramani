@@ -4,7 +4,8 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {resource} from './resources.js';
 import {cells} from './lab-cells.js?v=183';
-import {labTypes} from './lab.js?v=183';
+import {labTypes,furnishings} from './lab.js?v=187';
+import {heatMarks} from './lab-effects.js?v=187';
 import {labDust} from './lab-dust.js?v=183';
 
 // Periyodik mineral lekeleri, agrega ve yüzeydeki küçük gözenekler.
@@ -59,6 +60,12 @@ function coat(map,normalMap,stone){
       vNormalMapUv=plane*.87;`);
     sh.fragmentShader='varying vec2 edgeUv;varying float elevation;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       vec2 dist=min(edgeUv,1.-edgeUv);
+      float joint=mod(elevation+.018,3.2);
+      float band=smoothstep(.0,.21,min(joint,3.2-joint));
+      diffuseColor.rgb*=mix(.76,1.,band);
+      // Suyun kiriş altına taşıdığı mineral izleri.
+      float fleck=texture2D(map,vMapUv*vec2(3.7,.25)).r;
+      diffuseColor.rgb*=1.-.38*(1.-fleck)*smoothstep(1.65,2.82,joint);
       float seam=smoothstep(.002,.026,min(dist.x,dist.y));
       float dirt=smoothstep(.12,1.26,elevation+.21*diffuseColor.r);
       diffuseColor.rgb*=mix(vec3(.54,.51,.44),vec3(1.08),dirt);
@@ -70,7 +77,7 @@ function coat(map,normalMap,stone){
 
 function fragmentMesh(cell){
   const pos=[],color=[],ring=cell.vertices;
-  const wall=new T.Color(0xb3714d),brick=new T.Color(0x873d27),lime=new T.Color(0xe3c6a0);
+  const wall=new T.Color(0xe0dad0),brick=new T.Color(0x873d27),lime=new T.Color(0xe3c6a0);
   function tri(a,b,c,tint){
     pos.push(...a,...b,...c);
     for(let i=0;i<3;i++)color.push(tint.r,tint.g,tint.b);
@@ -90,7 +97,11 @@ function fragmentMesh(cell){
   g.computeVertexNormals();
   return g;
 }
-export function labPieces(kinds){
+export function labPieces(kinds,geo){
+  if(geo){
+    const wood=new T.MeshStandardMaterial({vertexColors:true,roughness:.72});
+    for(const name of Object.keys(furnishings))kinds[name]=[geo[name],wood];
+  }
   const material=new T.MeshLambertMaterial({vertexColors:true});
   for(const c of cells)kinds[c.name]=[fragmentMesh(c),material];
 }
@@ -109,15 +120,65 @@ function beamGeometry(x,y,z){
   return g;
 }
 
+// Profil, döşeme ve mobilyalar tek malzemeyle çizilir. Numune koordinatları
+// dinamik blok dönüşümünden önce alınır. Cephe düşerken damar yönü sabittir.
+function millwork(surface){
+  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.63,metalness:.07});
+  m.onBeforeCompile=sh=>{
+    const vary='varying vec3 grainP;varying float glazing;\n';
+    sh.uniforms.mineral={value:surface};
+    sh.vertexShader=vary+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec3 p=(chunkRestM()*vec4(position,1.)).xyz;
+      vec3 n=abs(normalize(mat3(chunkRestM())*normal));
+      grainP=vec3(n.z>.5?p.xy:n.x>.5?p.zy:p.xz,p.y);
+      glazing=1.-smoothstep(.024,.14,max(max(color.r,color.g),color.b));`);
+    sh.fragmentShader=vary+'uniform sampler2D mineral;\n'+sh.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float timber=step(.048,diffuseColor.g)*smoothstep(1.48,2.4,diffuseColor.r/max(.015,diffuseColor.g));
+        vec2 board=grainP.xy*mix(vec2(.47,.69),vec2(2.43,.26),timber);
+        float vein=texture2D(mineral,board).r-.71;
+        float rise=mod(grainP.z+.006,3.2);
+        float occlusion=.76+.24*smoothstep(.0,.42,rise);
+        diffuseColor.rgb*=occlusion*(1.+vein*mix(.42,1.13,timber));
+        diffuseColor.rgb*=mix(.86,1.,smoothstep(.0,1.55,grainP.z));`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+vein*.22-.35*glazing,.21,.91);`)
+      .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+        metalnessFactor+=.42*glazing;`);
+  };
+  m.customProgramCacheKey=()=>'koru-veneer';
+  return m;
+}
+
+function balconyGlass(){
+  const m=new T.MeshStandardMaterial({color:0x91b8cc,roughness:.095,metalness:.49,envMapIntensity:1.56,
+    transparent:true,opacity:.44,depthWrite:false});
+  m.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>',`
+      float frost=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+      float edge=smoothstep(.26,.95,frost);
+      diffuseColor.a+=.45*frost;
+      outgoingLight+=vec3(.084,.145,.199)*(.24+frost+edge);
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey=()=>'koru-glass';
+  return m;
+}
+
 export async function labBuilding(geo,mats,mobile){
-  const src=await new GLTFLoader().loadAsync(resource('assets/lab.glb').href);
+  const src=await new GLTFLoader().loadAsync(resource('assets/lab.glb?v=187').href);
+  const surface=plaster(mobile);
   for(const name of labTypes){
     const mod=src.scene.getObjectByName(name);
     if(!mod?.geometry?.attributes.color)throw new Error('Eksik cephe parçası '+name);
     geo[name]=mod.geometry;
-    mats[name]=new T.MeshStandardMaterial({vertexColors:true,roughness:.66,metalness:.09});
+    if(furnishings[name]){
+      const g=geo[name],size=new T.Vector3();
+      g.center();g.boundingBox.getSize(size);
+      g.scale(1/size.x,1/size.y,1/size.z);
+    }
+    mats[name]=millwork(surface[0]);
   }
-  const surface=plaster(mobile);
   for(const [key,x,y,z] of [['col',.55,2.75,.55],['beam',3.45,.45,.45],
       ['slab',3.55,.22,3.55],['stucco',1,1,1]]){
     geo[key]=key==='beam'?beamGeometry(x,y,z):new T.BoxGeometry(x,y,z);
@@ -125,27 +186,33 @@ export async function labBuilding(geo,mats,mobile){
     mats[key]=coat(...surface,key!=='stucco');
   }
   geo.glass=new T.BoxGeometry();
-  mats.glass=new T.MeshStandardMaterial({color:0x94b9c2,roughness:.13,metalness:.39,envMapIntensity:1.3,
-    transparent:true,opacity:.37,depthWrite:false});
+  mats.glass=balconyGlass();
 }
 
 // Aynı anda düşen birçok parçanın toz darbelerini tek çizimde topla.
 export function labClouds(scene,mobile){
-  const dust=labDust(scene,mobile);
+  const dust=labDust(scene,mobile),marks=heatMarks(scene,mobile);
   const point=new T.Vector3();
   return {event(f,audio,camera){
+    marks.event(f);
     const type=f[0]==='spall'?(f[7]==='col'?'column':'stone'):f[0]==='labGlass'?'glass':f[0];
     if(type==='labReset')audio?.clear();
-    if(audio&&['column','stone','glass','strain','shear','collapse'].includes(type)){
+    if(audio&&['column','stone','glass','strain','shear','collapse','wood','fuse'].includes(type)){
       point.set(f[1],f[2],f[3]).applyMatrix4(camera.matrixWorldInverse);
       audio.hit(type,point,type==='collapse'?f[5]:type==='column'||type==='stone'?1:Math.max(.4,f[4]));
     }
+    if(f[0]==='labHeat'){
+      point.set(f[1],f[2],f[3]).applyMatrix4(camera.matrixWorldInverse);
+      audio?.hit('fuse',point,.45+f[8]);
+      if(f[8]>.68)dust.burst(f[1],f[2],f[3],.54,.22,f[4],f[6]);
+    }
+    if(f[0]==='wood')dust.burst(f[1],f[2],f[3],.86,.32);
     if(f[0]==='labDust'||f[0]==='collapse')dust.burst(...f.slice(1,8));
     if(f[0]==='shear')dust.burst(f[1],f[2],f[3],2.1,Math.min(f[4],1.25));
     if(f[0]==='labReset')dust.clear();
-  },step:dust.step};
+  },step(dt){dust.step(dt);marks.step(dt);}};
 }
-export {labAcoustics} from './lab-acoustics.js?v=183';
+export {labAcoustics} from './lab-acoustics.js?v=187';
 
 export function labControls(scene,dispatch){
   let mesh;
@@ -188,7 +255,10 @@ export function labControls(scene,dispatch){
   badge.textContent='H';scan.prepend(badge);
   scan.onclick=()=>{scan.blur();dispatch('labScan');};
   header.append(stats,scan);
-  box.append(header);
+  const values=document.createElement('output');
+  values.hidden=true;
+  values.title='Taşınan kütle, en büyük düşey yer değiştirme ve en sıcak yüzeyin bağıl ısısı';
+  box.append(header,values);
   const keys=new Map([['KeyH','labScan']]);
   for(const [key,label,action] of [['1','Vitrin','labGlass'],['2','Köşe','labCorner'],['3','Ön sıra','labRow'],['4','Tümü','labBase'],['R','Yenile','labReset']]){
     keys.set(key==='R'?'KeyR':'Digit'+key,action);
@@ -215,6 +285,12 @@ export function labControls(scene,dispatch){
       if(!v)return;
       const text='Kolon '+v.intact+'/'+v.cols+'  ·  Kırık cam '+v.broken+'  ·  Yük %'+v.load;
       scan.setAttribute('aria-pressed',String(v.scan));
+      values.hidden=!v.scan;
+      if(v.scan){
+        const mm=v.mm.toFixed(1).replace('.',',');
+        const data=v.tonnes+' t  ·  Düşey hareket '+mm+' mm  ·  Isı %'+v.heat;
+        if(values.textContent!==data)values.textContent=data;
+      }
       if(mesh&&!v.scan)mesh.visible=false;
       if(stats.textContent!==text)stats.textContent=text;
       stats.classList.toggle('critical',v.load>=100);
@@ -223,4 +299,30 @@ export function labControls(scene,dispatch){
       }
     }
   };
+}
+
+// Yalnız sağlam Koru 24'te, kapalı bir döşeme bakış noktasından
+// mobilyanın TÜM kutusunu örtüyorsa çizimi atla. Merdiven boşluğu,
+// döşeme kenarı ve mobil kamera önbelleğindeki 60 cm pay görünür kalır.
+export function hiddenByFloor(eye,m,k){
+  const y=m[k+13],halfY=.5*Math.abs(m[k+5]);
+  const up=eye.y>y;
+  const floor=(up?Math.ceil((y+halfY)/3.2):Math.floor((y-halfY)/3.2))*3.2;
+  if(floor<3||floor>19.21)return false;
+  const d=Math.abs(y-eye.y);
+  const gap=(eye.y-floor)*(up?1:-1);
+  if(gap<=.61||d<halfY+.62)return false;
+  const low=(gap-.61)/(d-.61+halfY),high=(gap+.61)/(d+.61-halfY);
+  const spanX=.5*(Math.abs(m[k])+Math.abs(m[k+8]));
+  const spanZ=.5*(Math.abs(m[k+2])+Math.abs(m[k+10]));
+  let west=Infinity,east=-Infinity,north=Infinity,south=-Infinity;
+  for(let i=0;i<2;i++){
+    const t=i?high:low;
+    const x=eye.x+(m[k+12]-eye.x)*t,z=eye.z+(m[k+14]-eye.z)*t;
+    const dx=.61*(1-t)+spanX*t,dz=.61*(1-t)+spanZ*t;
+    west=Math.min(west,x-dx);east=Math.max(east,x+dx);
+    north=Math.min(north,z-dz);south=Math.max(south,z+dz);
+  }
+  return west> -9.68&&east<9.68&&north> -7.68&&south<7.68&&
+    (west>2.2||east< -2.2||north>.2||south< -4.2);
 }

@@ -76,6 +76,14 @@ for(const lite of [false,true])test('Solar · 13 Blender hareketi ve pelerin '+(
   step({powerT:.34});step({kick:.31});
   assert.deepEqual([...seen].sort(),['Brake','Breath','Cross','Cruise','Focus','Helios','Hover','Jab','Kick','Ray','Sunrush','Takeoff','Uppercut']);
   assert.equal(step({held:true}).weight,0);
+  const light=step({held:true,rubbleKg:42});
+  assert.equal(light.action,'Lift');
+  const elbow=light.joints.elbow1.x;
+  const heavy=step({held:true,rubbleKg:820});
+  assert.ok(heavy.joints.elbow1.x>elbow);
+  assert.equal(step({castRubble:.31}).action,'Launch');
+  h.motion.dustGuard=.9;
+  assert.ok(step({ground:true}).cover>0);
   assert.equal(step({knock:1}).weight,0);
   h.dispose();
 });

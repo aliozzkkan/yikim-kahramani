@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {contactTime} from './combat.js?v=171';
 import {titanScale} from './titan-kit.js?v=171';
 import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=171';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=186';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=187';
 import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=171';
 import {createDynamics} from './heroes/dynamics.js?v=169';
 import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=186';
@@ -833,7 +833,9 @@ function flyCape(h,dt,speed,fly) {
   if(cape){
     const tail=cape.tail??=Array.from({length:rows+1},()=>new THREE.Vector3());
     const wind=sun?.weight?sun.light*.23+sun.beat*.66+sun.star*sun.release*.71:0;
-    tail[0].set(h.motion.bank,h.surge-h.brake,h.motion.land+.45*h.motion.attack+wind);
+    const shock=sun?.cover||0;
+    tail[0].set(h.motion.bank-shock*(h.motion.gust||0)*1.82,h.surge-h.brake,
+      h.motion.land+.45*h.motion.attack+wind+shock*1.48);
     const rate=1-Math.exp(-dt*(17+16*k));
     for(let i=rows;i>0;i--)tail[i].lerp(tail[i-1],rate);
   }

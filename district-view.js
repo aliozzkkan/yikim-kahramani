@@ -86,13 +86,14 @@ function wallArt(shops=defaultShops,addresses=defaultAddresses){
   sheet.anisotropy=4;
   return sheet;
 }
-export function roomMaterial(shops,addresses){
-  const mat=new T.MeshBasicMaterial();
+export function roomMaterial(shops,addresses,lit=false){
+  const mat=lit?new T.MeshStandardMaterial({roughness:.73}):new T.MeshBasicMaterial();
   const rows=artOffset(shops?.length)/4+2;
   const posters=wallArt(shops,addresses);
   const parquet=shops&&new T.TextureLoader().load(resource('assets/pera-parquet.jpg').href);
   if(parquet){
     parquet.colorSpace=T.SRGBColorSpace;
+    if(lit)parquet.anisotropy=4;
     parquet.wrapS=parquet.wrapT=T.RepeatWrapping;
   }
   mat.onBeforeCompile=sh=>{
@@ -120,11 +121,14 @@ export function roomMaterial(shops,addresses){
         float foil=1.-smoothstep(.012,.035,abs(dot(abs(glass-.5),vec2(1.))-.4));
         tone=mix(vec3(.047,.052,.05),mix(vec3(.76,1.06,1.12),vec3(.73,.42,.14),foil),lead);
       }else if(tone.r< -1.5){
-        vec2 tile=vec2(mod(tone.g,4.),${rows-1}.-floor(tone.g/4.));
+        float tileId=floor(tone.g+.5);
+        vec2 tile=vec2(mod(tileId,4.),${rows-1}.-floor(tileId/4.));
         tone=texture2D(artSheet,(tile+.012+boardUV*.976)/vec2(4.,${rows}.)).rgb*1.22;
       }else if(tone.r<0.){
         vec2 f=localP.xz;
-        bool wood=tone.g==1.;
+        // Renk niteliği perspektif enterpolasyonundan sonra birkaç ULP
+        // oynayabilir. Tamsayı malzeme kimliğini en yakın koda al.
+        bool wood=abs(tone.g-1.)<.5;
         vec2 t=wood?vec2(f.x*4.,f.y*.66):f*1.45;
         vec2 aa=max(vec2(.005),fwidth(t)*.5);
         if(wood)t.y+=fract(floor(t.x)*.37);
@@ -160,6 +164,9 @@ export function roomMaterial(shops,addresses){
         tone+=vec3(.034,.023,.016)*rim*light;
       }
       diffuseColor.rgb=tone;`);
+    if(lit)sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(tone.r>2.)totalEmissiveRadiance+=tone;
+      else totalEmissiveRadiance+=.17*tone;`);
   };
   return mat;
 }

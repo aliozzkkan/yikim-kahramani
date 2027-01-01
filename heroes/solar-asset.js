@@ -61,7 +61,12 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   p.flight+=(drive-p.flight)*blend;
   p.accel=Math.max(0,p.accel-dt);
   p.brake=Math.max(0,p.brake-dt);
-  const held=state.held||state.caught||state.parry||state.seismic>0;
+  m.dustGuard=Math.max(0,(m.dustGuard||0)-dt*1.73);
+  p.cover=(p.cover||0)+(m.dustGuard-(p.cover||0))*(1-Math.exp(-dt*21));
+  const carrying=state.rubbleKg>0;
+  const release=state.castRubble||0;
+  p.carryLoad=clamp((state.rubbleKg||0)/1100);
+  const held=(state.held&&!carrying)||state.caught||state.parry||state.seismic>0;
   p.weight=held?0:(1-limp)*(ground&&speed>1&&phase===1&&!firing&&!ult&&!speaking&&!state.grip&&!state.pound&&!state.powerT?.33:.96);
   if(phase<p.lastPhase-.12&&!held)p.combo=(p.combo+1)%2;
   p.lastPhase=phase;
@@ -87,6 +92,9 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   if(state.pound){
     p.action='Dive';
     sample(p,'Sunrush',loop('Sunrush'),.85);
+  }else if(carrying||release){
+    p.action=carrying?'Lift':'Launch';
+    sample(p,'Focus',.62,.85,false,p.flight);
   }else if(state.grip){
     p.action='Grasp';
     sample(p,'Focus',.65,.79,false,p.flight);
@@ -160,6 +168,24 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
       j['knee'+s].x-=(.105*press+.09*tension+.18*reach)*(1-p.flight);
     }
   }
+  if(p.action==='Lift'||p.action==='Launch'){
+    // Ağırlık merkezi çift elle öne taşınır. Atışta önce bacak,
+    // sonra omuz ve en son bilek açılır.
+    const load=p.carryLoad;
+    const reach=carrying?0:Math.sin(Math.PI*(1-release/.38));
+    const pitch=T.MathUtils.clamp(state.pitch||0,-.8,.82);
+    j.torso.x=-.13-.14*load+.37*reach;
+    j.torso.z=.09*reach;j.head.x=.13+.11*load-.21*reach+.42*pitch;
+    for(const s of [-1,1]){
+      j['arm'+s].set(2.42+pitch*.46+reach*.33,s*.11,s*(.36-.21*reach));
+      j['elbow'+s].x=.58+.24*load-.47*reach;
+      j['hand'+s].z=s*(.61-.39*reach);
+      j['knee'+s].x=-.27-.28*load+.23*reach;
+      j['leg'+s].x=.24+.18*load+s*.14;
+      j['kit'+s].z=-s*(.34+reach*.12);
+    }
+    if(!carrying)p.weight*=ease(release,0,.13);
+  }
   if(p.action==='Dive'||p.action==='Grasp'){
     // Dalışta omuzları kapatıp sağ yumruğu öne al. Kavramada rakibi
     // iki elle çekerken dirsekleri ve dizleri aynı anda kilitleme.
@@ -179,6 +205,15 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     }
   }
   if(!p.action){
+    // Yakın göçmede çeneyi indir, yön değiştiren gövdeyle sol kolu siper et.
+    if(p.cover>.002){
+      const guard=p.cover;
+      j['arm-1'].x+=guard*1.12;j['arm-1'].z-=guard*.39;
+      j['elbow-1'].x+=guard*1.34;j['hand-1'].z-=guard*.35;
+      j.head.x-=guard*.33;j.head.y-=guard*.34;
+      j.torso.x-=guard*.19;j.torso.y+=guard*.31;
+      j['knee1'].x-=guard*.21;
+    }
     const pitch=clamp(-(state.tilt||0)/1.57);
     j.head.x+=(pitch-1)*p.flight*.88;
     if(ground)j.torso.x-=.34*m.land;

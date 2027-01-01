@@ -3,6 +3,8 @@
 const rate=24000,tau=2*Math.PI;
 // Süre, tepe kazancı, tekrar aralığı, referans mesafesi, kanal sınırı.
 const materials={
+  fuse:    [.49,.084,.18,11,2],
+  wood:    [.77,.156,.11,15,2],
   strain:  [.96,.135,.24,18,1],
   shear:   [.71,.16,.15,19,2],
   collapse:[2.08,.26,.32,34,2],
@@ -78,6 +80,19 @@ function synthesize(context,type){
     }
   }
   switch(type){
+    case 'fuse':
+      grit(0,.456,.017,1505,8740,.54);
+      scrape(.015,.208,1711,-484,.064);
+      for(let i=0;i<9;i++)grit(rand()*.33,.022,.0007,1250,7550,.43);
+      break;
+    case 'wood':
+      thud(0,131,.84);thud(.113,233,.46);
+      for(let i=0;i<9;i++){
+        const t=rand()*.29;
+        grit(t,.05,.001,820,4960,.42);
+        ring(t,318+rand()*770,.028,.085);
+      }
+      break;
     case 'strain':
       grit(0,.82,.031,94,600,.75);
       scrape(.018,.68,218,142,.13);

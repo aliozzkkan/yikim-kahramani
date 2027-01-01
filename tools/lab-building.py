@@ -1,7 +1,6 @@
-"""Pera apartmanı. Rebuild with Blender 4.3 from the repository root:
-blender -b -t 4 --factory-startup -P tools/lab-building.py [-- /tmp/pera.png]
-The five GLB meshes are local trim only. The .blend also contains the editable
-building assembly and a separate proxy of the game's destructible shell.
+"""Koru 24 · rebuild with Blender 4.3 from the repository root.
+blender -b -t 4 --factory-startup -P tools/lab-building.py [-- /tmp/koru.png]
+Editable asset library and reference elevations. Rooms are placed by lab-rooms.js.
 """
 from math import pi, sin, cos
 from pathlib import Path
@@ -41,17 +40,12 @@ def material(name):
     return mat, mat.node_tree.nodes.get('Principled BSDF')
 
 
-paint, shader = material('Pera · taş, ahşap ve demir')
+paint, shader = material('Koru 24 · taş, ahşap ve demir')
 paint.use_backface_culling = True
 shader.inputs['Roughness'].default_value = .71
 node = paint.node_tree.nodes.new('ShaderNodeVertexColor')
 node.layer_name = 'Tint'
 paint.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color'])
-stone, cream, sand, shadow = 0xE3C59F, 0xF6E2C0, 0xCDA77F, 0x8E684F
-iron, green, jade, copper = 0x17292B, 0x1B4245, 0x336260, 0x55877C
-walnut, honey, brass, gilt = 0x4E3023, 0x815035, 0xBD884F, 0xF1C97F
-
-
 class Mesh:
     """Flat-shaded solids and relief in metres with per-face sRGB pigments."""
     def __init__(self):
@@ -119,217 +113,286 @@ class Mesh:
         return mesh
 
 
-def belt(m, shop=False):
-    # Continuous stringcourse covers the structural beam, split per bay.
-    m.band(4, [(2.91,.184,sand), (2.91,.31,shadow), (2.965,.31,sand),
-               (3.035,.41,stone), (3.12,.41,cream), (3.12,.345,stone),
-               (3.18,.345,sand), (3.18,.184,stone)])
-    for sign in (-1, 1):
-        x = 1.8625*sign
-        m.box(stone, x, 1.46, .275, 2.915, .15, .30)
-        m.box(sand, x, .18, .275, .36, .29, .365)
-        m.box(cream, x, .4, .275, .08, .29, .39)
-        m.box(cream, x, 2.81, .275, .18, .295, .385)
-        if shop:
-            for k in range(7):
-                m.box([sand,stone,stone][k%3], x, .595+.30*k, .275, .285, .299, .357)
-        else:
-            m.box(sand, x, 1.59, .107, 2.045, .297, .306)
+# Bay origin at threshold, positive depth faces the street.
+stone, cream, sand, shadow = 0xD7D2C5, 0xF6F4EA, 0xB4ADA1, 0x726D64
+iron, night, zinc, ash = 0x243039, 0x12191E, 0x69757A, 0x434C50
+oak, teak, brass, light = 0xAB7044, 0x71422A, 0xD4AB6A, 0xFFE5A3
+red = 0xD32332
+
+# Convert the Blender font outlines into front-facing, indexed triangles.
+def letters(m, word, y, z, height, ink):
+    text = bpy.data.curves.new('Enamel', 'FONT')
+    text.body, text.align_x, text.align_y = word, 'CENTER', 'CENTER'
+    text.space_character, text.resolution_u = 1.17, 4
+    obj = bpy.data.objects.new('Enamel',text)
+    scene.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh = obj.to_mesh()
+    verts = [v.co for v in mesh.vertices]
+    top, bottom = max(v.y for v in verts), min(v.y for v in verts)
+    scale = min(height/(top-bottom),3.63/(2*max(abs(v.x) for v in verts)))
+    for tri in mesh.loop_triangles:
+        if tri.normal.z > .99 and tri.area > .000001:
+            m.face(ink,*((v.x*scale,y+(v.y-(top+bottom)*.5)*scale,z) for v in (verts[k] for k in tri.vertices)))
+    obj.to_mesh_clear()
+    bpy.data.objects.remove(obj,do_unlink=True)
+    bpy.data.curves.remove(text)
 
 
-def fanlight(m):
-    # Segmental eyebrow with radiating glazing bars and a projecting key.
-    def arc(k, rx, ry):
-        a = pi*k/10
-        return rx*cos(a), 2.22 + ry*sin(a)
-    center = (0, 2.22)
-    for k in range(10):
-        lo, hi = arc(k,.89,.32), arc(k+1,.89,.32)
-        m.face([green, jade, green, 0x204E52][k % 4],
-               (*center,.166), (*lo,.166), (*hi,.166))
-        if k and k != 5:
-            m.line(brass, center, lo, .018, None, .175)
-        m.prism(stone if k%3 else 0xEBD2AB,
-                [lo, arc(k,1.065,.47), arc(k+1,1.065,.47), hi], .12, .253, omit=(1,3))
-    m.prism(cream, [(-.104,2.49),(.104,2.49),(.166,2.745),(-.166,2.745)], .126, .332)
-    m.prism(sand, [(0,2.516),(.083,2.634),(0,2.717),(-.083,2.634)], .331, .35)
-    m.box(gilt, 0, 2.26, .16, .11, .164, .252)
+def lintel(m):
+    m.band(4, [(2.71,.14,shadow),(2.71,.36,shadow),(2.78,.39,sand),
+               (3.15,.39,cream),(3.15,.33,stone),(3.2,.33,iron),(3.2,.14,sand)])
+    for s in (-1,1):
+        m.box(stone, s*1.853, 1.355, .294, 2.71, .18, .318)
+        m.box(sand, s*1.684, 1.355, .04, 2.71, .14, .287)
 
 
-def upper(balcony):
+def upper(door=False, fins=False):
     m = Mesh()
-    belt(m)
-    fanlight(m)
-    for sign in (-1, 1):
-        m.box(stone, .955*sign, 1.424, .188, 1.61, .108, .238)
-        m.box(cream, .885*sign, 1.425, .064, 1.593, .229, .265)
-        m.box(cream, .965*sign, 2.194, .285, .102, .123, .309)
-        m.box(walnut, .83*sign, 1.433, .083, 1.552, -.038, .149)
-        if not balcony:
-            # Hinges and louvres of the open timber shutters.
-            x = 1.393 * sign
-            m.box(green, x, 1.432, .472, 1.565, .13, .192)
-            for k in range(14):
-                y = .788 + k*.098
-                m.face(jade if k%3 else 0x396866, (x-.191,y,.198), (x+.191,y,.198),
-                       (x+.191,y+.072,.193), (x-.191,y+.072,.193))
-            for y in (.763,1.43,2.092):
-                m.box(iron, x-sign*.153, y, .223, .04, .188, .213)
-            m.box(cream, .805*sign, .426, .18, .238, .116, .302)
-        m.box(honey, .397*sign, 1.992, .034, .335, .034, .128)
-    m.box(walnut, 0, 1.433, .069, 1.53, -.042, .152)
-    for y in (.688, 1.824, 2.181):
-        m.box(walnut, 0, y, 1.721, .071, -.038, .156)
-    m.box(brass, 0, 1.795, 1.68, .018, .152, .17)
-    if balcony:
-        loggia(m)
-    else:
-        m.band(2.338, [(.476,.112,sand), (.476,.249,shadow), (.546,.382,stone),
-                       (.634,.382,cream), (.654,.112,stone)])
-        m.box(sand, 0, .266, 1.312, .244, .11, .141)
-        m.box(stone, 0, .272, 1.208, .165, .14, .162)
+    lintel(m)
+    lo, hi = (.11,2.365) if door else (.66,2.2)
+    y, h = (hi+lo)/2, hi-lo
+    m.box(night, 0, y, .055, h, -.07, .117)
+    m.box(zinc, .017, y, .013, h, .117, .121)
+    m.box(iron, 0, hi-.325, 1.724, .044, -.054, .109)
+    m.box(iron, 0, hi, 1.88, .102, -.08, .199)
+    m.box(iron, 0, lo, 1.91, .088, -.08, .215)
+    m.box(sand, 0, lo-.066, 1.98, .069, .122, .357)
+    m.box(cream, 0, hi+.102, 2, .089, .124, .36)
+    for s in (-1,1):
+        m.box(iron, s*.865, y, .097, h, -.085, .195)
+        m.box(zinc, s*.828, y, .012, h, .195, .20)
+        m.box(brass, s*.087, 1.19, .026, .153, .04, .139)
+        m.box(shadow, s*.957, y, .085, h+.09, .127, .275)
+        if fins or door:
+            m.box(night, s*1.322, 1.355, .636, 2.71, .126, .174)
+            for i in range(6):
+                m.box((oak,teak,0x975B39)[i%3],s*(1.052+i*.107),1.355,.076,2.708,.174,.278)
+        else:
+            for i in range(3):
+                m.box((stone,cream,stone)[i], s*1.314, .45+.903*i, .62, .893, .128, .196)
+    if not door:
+        m.box(iron, 0, .123, 1.94, .246, .126, .21)
+        for i in range(4):
+            m.box(ash, 0, .035+i*.055, 1.89, .019, .21, .233)
     return m
 
 
-def loggia(m):
-    m.band(2.552, [(.296,.08,sand), (.296,.923,sand), (.379,.923,stone),
-                   (.461,1.045,cream), (.509,1.045,stone), (.519,.08,cream)])
-    for s in (-1, 1):
-        m.band(.187, [(.014,.114,sand), (.014,.302,sand), (.184,.626,stone),
-                      (.225,.852,cream), (.296,.852,stone), (.296,.114,sand)], s*.854)
-        m.box(iron, s*1.167, 1.32, .065, .068, .12, 1.01)
-        m.box(iron, s*1.167, .60, .04, .045, .12, .97)
-        for z in (.35,.561,.768):
-            m.box(green, s*1.167, .951, .036, .704, z-.017, z+.017, omit=(1,3))
-    m.box(iron, 0, 1.302, 2.395, .076, .914, 1.012)
-    m.box(brass, 0, 1.343, 2.398, .022, .92, 1.009)
-    m.box(green, 0, .593, 2.382, .048, .927, .976)
-    # Rhythmic lozenges in wrought iron. Flowers stagger along one half.
-    for i in range(7):
-        x = (i-3)*.389
-        m.box(iron, x, .909, .038, .819, .925, .978, omit=(1,3))
-        if i%3 == 0:
-            m.box(brass, x, .943, .067, .085, .912, .99)
-        if i < 6:
-            vertices = [(x+.1945,.623),(x+.356,.937),(x+.1945,1.264),(x+.033,.937)]
-            for j in range(4):
-                m.line(green, vertices[j-1], vertices[j], .037, .962, .962)
-    m.box(0x994832, .493, 1.177, 1.045, .203, .671, .907)
-    m.box(0xCB6941, .493, 1.274, 1.109, .061, .643, .919)
-    rng = random.Random(1913)
-    for i in range(9):
-        x, z = rng.uniform(-.073,1.031), rng.uniform(.701,.88)
-        y = rng.uniform(1.422,1.571)
-        tip = (x,y,z)
-        root = (.49+(x-.49)*.82,1.28,.803)
-        ring = [(x-.11,y-.107,z+.009),(x,y-.154,z+.165),
-                (x+.119,y-.084,z),(x,y-.063,z-.135)]
-        for k in range(4):
-            m.face(0x345333, root,ring[k],ring[k-1])
-            m.face([0x698740,0x436435,0x577540][(i+k)%3], tip,ring[k-1],ring[k])
-        if i%2:
-            m.box(0xE95043 if i%3 else 0xFFAC80, x, y, .094, .081, z-.052, z+.052)
-
-
-def awning(m):
-    m.box(green, 0, 2.704, 3.525, .149, .152, .338)
-    m.box(brass, 0, 2.778, 3.551, .04, .287, .36)
-    for i in range(13):
-        c = 0xF3E3BD if i%2 else 0x174448
-        l, r = (i-6.5)*.263, (i-5.5)*.263
-        # Curved stretched fabric with scalloped valance.
-        profile = [(2.66,.27),(2.556,.527),(2.427,.987),(2.342,1.33),(2.23,1.33)]
-        for j in range(1,len(profile)):
-            a, b = profile[j-1], profile[j]
-            p = [(l,*a),(l,*b),(r,*b),(r,*a)]
-            m.face(c,*p)
-            m.face(c,*reversed(p))
-        p = [(l,2.23,1.33),(l+.05,2.18,1.33),(r-.05,2.18,1.33),
-             (r,2.23,1.33)]
-        m.face(c,*p)
-        m.face(c,*reversed(p))
-    for x in (-1.565, 1.565):
-        m.band(.036, [(1.918,.122,iron),(2.298,1.278,iron),
-                      (2.342,1.278,iron),(1.964,.122,iron)], x)
-    m.box(iron, 0, 2.314, 3.34, .035, 1.265, 1.306)
-
-
-def shop():
+def terrace():
     m = Mesh()
-    belt(m, True)
-    awning(m)
-    for i in range(-2,3):
-        x = i*.841
-        m.box(green, x, 1.405, .091, 2.386, -.061, .176, omit=(1,3))
-        m.box(brass, x, 1.15, .024, 1.559, .172, .182)
-    for y in (.271,1.986,2.399):
-        m.box(green, 0, y, 3.445, .092, -.06, .189)
-        m.box(brass, 0, y-.036, 3.445, .022, .184, .201)
-    for i in (-1.5,-.5,.5,1.5):
-        x = i*.841
-        for s in (-1, 1):
-            m.line(honey, (x-.377,2.194+s*.164), (x+.377,2.194-s*.164), .027, .034, .118)
-        m.box(gilt, x, 2.194, .131, .071, .116, .135)
-    m.box(green, 0, .147, 3.45, .28, .102, .217)
-    for i in (-1.5,-.5,.5,1.5):
-        m.box(jade, i*.841, .14, .724, .161, .211, .243)
+    m.band(3.94,[(-.22,-.72,shadow),(-.22,.69,sand),(-.18,.745,stone),
+                 (-.032,.745,cream),(-.032,.72,iron),(0,.72,ash),(0,-.72,sand)])
+    for s in (-1,1):
+        for y in (.095,1.075):
+            m.box(iron,s*1.89,y,.063,.066,-.683,.593)
+        for i in range(9):
+            z = -.628+i*.14
+            m.box(iron,s*1.89,.54,.029,1.08,z,z+.03)
+    return m
+
+
+def rail():
+    m=Mesh()
+    for y in (.095,1.075):
+        m.box(iron, 0, y, 3.84, .065, -.045, .034)
+    for i in range(27):
+        m.box(ash,(i-13)*.145,.54,.026,1.08,-.01,.017)
+    m.box(teak,0,1.124,3.85,.038,-.05,.05)
+    return m
+
+
+def planter():
+    m = Mesh()
+    m.box(0x8E5842,0,.128,.96,.256,-.172,.172)
+    m.box(0xB87251,0,.243,1,.05,-.19,.19)
+    m.box(0x342829,0,.271,.91,.016,-.14,.14)
+    rand = random.Random(24)
+    for i in range(36):
+        a, b, t = rand.uniform(-.42,.42),rand.uniform(-.115,.115),rand.uniform(0,6.28)
+        x,z = a+.13*sin(t),b+.1*cos(t)
+        height=rand.uniform(.35,.72)
+        c = rand.choice([0x426443,0x73974E,0x51794B,0x90A451])
+        tip=(x,height,z)
+        pts=[(a,.27,b),(x-.06,height-.11,z+.04),tip,(x+.06,height-.09,z-.02)]
+        for tri in ((0,1,2),(2,3,0)):
+            m.face(c,*(pts[k] for k in tri))
+            m.face(c,*(pts[k] for k in reversed(tri)))
+        if i%5==0:
+            m.box(0xCA3F39,x,height,.073,.055,z,z+.05)
+    return m
+
+
+def shop(brand='',emblem=False):
+    m = Mesh()
+    ink, fascia = (red,cream) if brand=='ECZANE' else (light,teak) if brand else (brass,iron)
+    for s in (-1,1):
+        m.box(ash, s*1.85, 1.21, .3, 2.42, .13, .311)
+        m.box(iron, s*1.68, 1.21, .097, 2.42, -.09, .215)
+        m.box(iron, s*.794, 1.28, .057, 2.26, -.065, .13)
+        m.box(brass, s*1.785, 1.21, .019, 2.42, .311, .323)
+    for y in (.22,2.057,2.405):
+        m.box(iron, 0, y, 3.45, .061, -.06, .167)
+    m.box(ash, 0, .102, 3.44,.204,.126,.247)
+    m.box(fascia,0,2.78,4,.71,.124,.412)
+    m.box(ink,0,3.128,4,.055,.414,.495)
+    m.box(iron,0,2.42,3.996,.083,.17,.91)
+    m.box(ink,0,2.374,3.87,.023,.825,.87)
+    if emblem:
+        if brand=='ECZANE':
+            m.box(red,0,2.764,.49,.488,.414,.44)
+            letters(m,'E',2.769,.446,.372,cream)
+        else:
+            m.prism(cream,[(-.16,2.592),(.16,2.592),(.26,2.844),(-.26,2.844)],.413,.438)
+            m.box(brass,0,2.552,.63,.042,.414,.436)
+            for i in (-1,0,1):
+                m.line(cream,(i*.109-.024,2.882),(i*.109+.036,3.023),.029,None,.44)
+        for sign in (-1,1):
+            m.box(ink,sign*1.1,2.762,1.31,.021,.414,.426)
+    elif brand:
+        letters(m,brand,2.738,.423,.364,ink)
+    else:
+        for i in range(14):
+            m.box(ash,(i-6.5)*.264,2.775,.221,.541,.412,.439)
     return m
 
 
 def entry():
     m = Mesh()
-    belt(m, True)
     for s in (-1,1):
-        x = s*1.514
-        m.box(stone, x, 1.237, .418, 2.474, -.252, .354)
-        m.box(sand, x, 1.35, .276, 1.863, .337, .375)
-        m.box(cream, x, 1.35, .206, 1.774, .372, .399)
-        m.box(sand, x, .145, .511, .29, -.281, .469)
-        m.box(cream, x, .32, .523, .117, -.29, .467)
-        m.box(cream, x, 2.328, .532, .122, -.278, .459)
-        # Copper and opal lanterns.
-        m.box(green, x, 1.83, .147, .324, .394, .423)
-        m.box(iron, x, 1.667, .063, .06, .421, .606)
-        m.box(gilt, x, 1.914, .187, .299, .524, .718)
-        for t in (-1,1):
-            m.box(brass, x+t*.09, 1.918, .019, .308, .704, .734)
-        m.box(green, x, 1.72, .244, .104, .49, .751)
-        m.box(green, x, 2.081, .293, .064, .453, .792)
-        m.prism(jade, [(x-.148,2.112),(x+.148,2.112),(x,2.253)], .52, .74)
-    m.box(stone, 0, 2.643, 3.45, .51, -.284, .37)
-    m.box(green, 0, 2.63, 3.082, .347, .36, .415)
-    for y in (2.488,2.773):
-        m.box(gilt, 0, y, 3.024, .017, .412, .431)
-    # Eight-pointed rosette, picked out in brass along the lintel.
-    for i in range(-4,5):
-        x = i*.333
-        points = []
-        for k in range(16):
-            t = k*pi/8
-            r = .119 if k%2 else .063
-            points.append((x+r*cos(t),2.63+r*sin(t),.43))
-        for k in range(16):
-            m.face(brass if k%2 else gilt, (x,2.63,.466), points[k-1],points[k])
-    m.band(3.532, [(2.812,.357,sand),(2.812,.433,sand),(2.883,.576,stone),
-                   (2.936,.576,cream),(2.936,.357,sand)])
+        m.box(ash,s*1.61,1.195,.78,2.39,-.24,.347)
+        m.box(night,s*1.222,1.19,.095,2.38,-.27,.381)
+        m.box(light,s*1.818,1.215,.038,1.87,.347,.36)
+        for i in range(5):
+            m.box(oak,s*(1.317+i*.1),1.19,.071,2.38,.347,.398)
+    m.box(night,1.446,1.336,.285,.54,.398,.434)
+    m.box(zinc,1.446,1.43,.216,.183,.434,.443)
+    for i in range(5):
+        m.box(brass,1.446,1.115+i*.043,.154,.016,.434,.45)
+    m.box(iron,0,2.786,4,.811,.14,.551)
+    m.box(night,0,2.402,3.86,.15,.01,1.36)
+    m.box(brass,0,2.417,3.865,.069,1.36,1.384)
+    m.box(light,0,2.318,2.729,.012,1.203,1.259)
+    letters(m,'KORU 24',2.812,.562,.415,light)
+    return m
+
+
+def drape():
+    m=Mesh()
+    m.box(brass,0,2.508,2.256,.042,-.278,-.241)
+    for sign in (-1,1):
+        for i in range(10):
+            x=sign*(.643+.048*i)
+            z=-.261+.058*(i%2)
+            a=(x,.112,z)
+            b=(x+sign*.048,.108,-.464-z)
+            t=(x+sign*.048,2.501,-.464-z)
+            u=(x,2.501,z)
+            c=cream if i%2 else sand
+            m.face(c,a,b,t,u)
+            m.face(c,u,t,b,a)
     return m
 
 
 def cap():
-    m = Mesh()
-    m.band(4, [(-.07,-.221,sand),(-.07,.32,shadow),(.152,.34,sand),
-               (.195,.533,stone),(.28,.628,cream),(.34,.628,stone),
-               (.34,.31,cream),(.762,.31,sand),(.762,-.221,stone)])
-    m.band(4, [(.702,-.29,green),(.702,.39,green),(.743,.39,jade),
-               (.823,.449,copper),(.873,.449,jade),(.851,-.29,copper)])
-    m.box(cream, 0, .531, 3.513, .266, .301, .336)
-    m.box(jade, 0, .53, 3.39, .183, .335, .348)
-    for i in range(-5,6):
-        x = i*.301
-        m.prism(copper, [(x,.449),(x+.105,.53),(x,.611),(x-.105,.53)], .345, .377)
-    for i in range(9):
-        m.band(.215, [(-.028,.28,sand),(-.028,.397,sand),(.126,.484,stone),
-                      (.198,.484,cream),(.198,.28,sand)], (i-4)*.443)
+    m=Mesh()
+    m.box(stone,0,.268,4,.536,-.19,.281)
+    m.box(iron,0,.556,4,.058,-.232,.344)
+    m.box(zinc,0,.592,4,.026,-.25,.346)
+    return m
+
+
+def cushion(m,c,x,y,w,h,b,f):
+    r = min(.065,h*.23)
+    a,l,d,u = x-w/2,x+w/2,y-h/2,y+h/2
+    m.prism(c,[(a+r,d),(l-r,d),(l,d+r),(l,u-r),(l-r,u),(a+r,u),(a,u-r),(a,d+r)],b,f)
+
+
+def sofa():
+    m=Mesh()
+    for s in (-1,1):
+        for z in (-.386,.299):
+            m.box(teak,s*.941,.098,.089,.196,z,z+.09)
+        cushion(m,0x3E6D69,s*1.021,.418,.227,.503,-.46,.46)
+        cushion(m,0x668C83,s*.452,.409,.892,.197,-.214,.454)
+        cushion(m,0x517C75,s*.452,.68,.886,.53,-.445,-.201)
+        cushion(m,0xE0A058 if s>0 else 0xDCCDB0,s*.668,.682,.388,.374,-.183,.034)
+    cushion(m,0x345550,0,.267,2.05,.219,-.443,.442)
+    return m
+
+
+def bed():
+    m=Mesh()
+    m.box(teak,0,.159,1.745,.318,-1.022,1.022)
+    cushion(m,oak,0,.512,1.814,1.024,-1.107,-.961)
+    cushion(m,cream,0,.45,1.71,.262,-.96,1.025)
+    cushion(m,0x637D93,0,.521,1.752,.246,-.328,1.064)
+    cushion(m,0xD5A466,0,.617,1.77,.116,.631,.926)
+    for s in (-1,1):
+        cushion(m,0xEEEADD,s*.43,.65,.718,.157,-.93,-.411)
+    return m
+
+
+def kitchen():
+    m=Mesh()
+    m.box(ash,0,.44,3,.88,-.338,.314)
+    m.box(cream,0,.924,3.06,.093,-.34,.348)
+    m.box(sand,0,1.31,3,.68,-.332,-.281)
+    for i in range(5):
+        x = (i-2)*.599
+        m.box(oak,x,.471,.581,.788,.314,.338)
+        m.box(stone,x,1.986,.579,.76,-.33,.014)
+        m.box(iron,x,.791,.207,.026,.338,.376)
+    m.box(night,-1.19,.467,.555,.564,.338,.38)
+    m.box(iron,-1.19,.978,.599,.019,-.241,.29)
+    m.box(zinc,.592,.978,.719,.019,-.253,.28)
+    m.box(zinc,.586,1.093,.036,.262,-.19,-.15)
+    m.box(zinc,.586,1.218,.036,.031,-.15,.076)
+    return m
+
+
+def shelf():
+    m=Mesh()
+    m.box(teak,0,1.075,1.56,2.15,-.212,-.15)
+    for x in (-.76,.76):
+        m.box(oak,x,1.075,.048,2.15,-.157,.22)
+    for i in range(6):
+        y=.085+i*.394
+        m.box(oak,0,y,1.49,.052,-.147,.215)
+        for k in range(5 if i<5 else 0):
+            if (i+k)%6==1:
+                continue
+            h=.251+(i*k%4)*.026
+            m.box([0x556875,cream,0xB35742,brass,0x39716B][(k+i)%5], (k-2)*.287, y+.026+h/2,.252,h,-.105,.171)
+            x = (k-2)*.287
+            for offset in (-.06,.03,.084):
+                m.line(teak,(x+offset,y+.026),(x+offset,y+h+.026),.007,None,.175)
+            m.line(brass,(x-.123,y+h-.042),(x+.123,y+h-.042),.013,None,.18)
+    return m
+
+
+def hvac():
+    m=Mesh()
+    for x in (-.77,.77):
+        m.box(iron,x,.112,.154,.224,-.66,.66)
+    m.box(sand,0,.804,2.195,1.16,-.59,.59)
+    m.box(cream,0,1.413,2.28,.088,-.636,.636)
+    for i in range(13):
+        m.box(ash,0,.312+i*.079,1.824,.039,.59,.628)
+    for x in (-.581,.581):
+        m.box(iron,x,1.465,.972,.025,-.486,.49)
+        for i in range(7):
+            m.box(zinc,x-.411+i*.137,1.49,.026,.025,-.48,.48)
+    return m
+
+
+def table():
+    m=Mesh()
+    for x in (-.625,.625):
+        for z in (-.352,.275):
+            m.box(iron,x,.361,.067,.722,z,z+.07)
+    m.box(oak,0,.746,1.487,.075,-.43,.43)
+    m.box(cream,.282,.811,.32,.055,-.15,.174)
+    m.box(0x5D7685,.297,.86,.29,.042,-.128,.162)
     return m
 
 
@@ -344,7 +407,13 @@ def place(col, name, data, center=(0,0,0), angle=0):
 source = collection('01 · GLB kaynakları')
 modules = {}
 for name, model in [('labWindow',upper(False)), ('labBalcony',upper(True)),
-                    ('labShop',shop()), ('labEntry',entry()), ('labCap',cap())]:
+                    ('labShop',shop()), ('labFins',upper(fins=True)), ('labDeck',terrace()),
+                    ('labCafe',shop('KAHVE')), ('labRx',shop('ECZANE')),
+                    ('labRail',rail()), ('labDrape',drape()),
+                    ('labCup',shop('KAHVE',True)), ('labCross',shop('ECZANE',True)),
+                    ('labPlant',planter()), ('labSofa',sofa()), ('labBed',bed()),
+                    ('labKitchen',kitchen()), ('labShelf',shelf()), ('labTable',table()),
+                    ('labHvac',hvac()), ('labEntry',entry()), ('labCap',cap())]:
     data = model.data(name)
     print(name, len(data.loop_triangles), 'tris')
     modules[name] = data
@@ -369,11 +438,11 @@ glass_shader.inputs['Metallic'].default_value = .57
 glass_shader.inputs['Transmission Weight'].default_value = .29
 
 
-def frame(ground):
+def frame(ground,door=False):
     wall, panes = Mesh(), Mesh()
-    mid, high = (.22,2.42) if ground else (.66,2.2)
+    mid, high = (.22,2.42) if ground else (.11,2.365) if door else (.66,2.2)
     radius = 1.725 if ground else .8625
-    plaster = 0xBF7850
+    plaster = 0xE6E1D7
     wall.box(plaster, 0, mid/2, 3.45, mid, -.125, .125)
     wall.box(plaster, 0, (2.75+high)/2, 3.45, 2.75-high, -.125, .125)
     if not ground:
@@ -386,11 +455,12 @@ def frame(ground):
 
 
 upper_wall, shop_wall = frame(False), frame(True)
+door_wall = frame(False,True)
 struct = Mesh()
 for x in range(-10,11,4):
     for z in range(-8,9,4):
-        struct.box(sand, x, 8, .55, 16, z-.275, z+.275)
-for level in range(1,6):
+        struct.box(sand, x, 9.6, .55, 19.2, z-.275, z+.275)
+for level in range(1,7):
     height = level*3.2
     struct.box(0xAD9482, 0, height-.085, 20, .17, -8, 8)
     for x in range(-10,11,4):
@@ -406,18 +476,29 @@ for side in range(4):
         along = (bay-(count-1)/2)*4
         x = along*cos(angle)+depth*sin(angle)
         z = depth*cos(angle)-along*sin(angle)
-        for level in range(5):
+        for level in range(6):
             center = x, level*3.2, z
             entrance = longitudinal and bay == 2 and level == 0
             balcony = bay in (1,3) if longitudinal else bay in (1,2) and level%2
             if entrance:
                 kind = 'labEntry'
             else:
-                for data in (upper_wall if level else shop_wall):
+                for data in (door_wall if level and balcony else upper_wall if level else shop_wall):
                     place(shell, data.name, data, center, angle)
-                kind = 'labShop' if not level else 'labBalcony' if balcony else 'labWindow'
+                if not level:
+                    kind = ('labCafe','labCup',None,'labCross','labRx')[bay] if side == 0 else 'labShop'
+                elif balcony:
+                    kind = 'labBalcony'
+                    deck = x+.94*sin(angle),level*3.2,z+.94*cos(angle)
+                    place(skin, 'Balkon', modules['labDeck'], deck, angle)
+                    guard = x+1.57*sin(angle),level*3.2,z+1.57*cos(angle)
+                    place(skin, 'Korkuluk', modules['labRail'], guard, angle)
+                else:
+                    kind = 'labFins' if longitudinal and bay == 2 else 'labWindow'
+            if level and (level+bay)%3:
+                place(skin, 'Perde', modules['labDrape'], center, angle)
             place(skin, kind, modules[kind], center, angle)
-        place(skin,'Saçak',modules['labCap'],(x,16,z),angle)
+        place(skin,'Saçak',modules['labCap'],(x,19.2,z),angle)
 
 
 floor = Mesh()

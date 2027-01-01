@@ -70,7 +70,7 @@ test('Sağlam yapıda yük korunur, kendi ağırlığı göçme başlatmaz',()=>
   assert.deepEqual(a.unsupported,[]);
   assert.equal(a.risk,null);
   assert.ok(a.peak<.7);
-  assert.ok(a.loads[col(2,0,2).id]>4*a.loads[col(2,4,2).id]);
+  assert.ok(a.loads[col(2,0,2).id]>4*a.loads[col(2,B.spec.ny-1,2).id]);
   assert.ok(a.support.every(x=>x>0));
   assert.deepEqual(labLoadPaths(B,hp).loads,a.loads);
 });
@@ -88,7 +88,7 @@ test('Tek köşe kaybında komşu kiriş yük alır, karşı köşe yerinde kal�
   assert.ok(b.deflection[near.id]>a.deflection[near.id]*2);
   assert.equal(b.risk.e.type,'beam');
   assert.equal(bearingRisk(B,b.support,hp.col),b.risk);
-  for(let j=0;j<5;j++)bx(4,j,4).state=bz(5,j,3).state='gone';
+  for(let j=0;j<B.spec.ny;j++)bx(4,j,4).state=bz(5,j,3).state='gone';
   const c=labLoadPaths(B,hp);
   equilibrium(B,c);
   assert.ok(c.unsupported.includes(upper));
@@ -189,7 +189,7 @@ test('Yük görünümü, ayrılan elemanları siler ve kopmak üzere olanları i
   const {B,col}=building();
   B.labLoad=labLoadPaths(B,hp);
   const before=labSnapshot(B);
-  assert.equal(before.length,(150+245+100)*5);
+  assert.equal(before.length,(180+294+120)*5);
   assert.ok(before.every(Number.isFinite));
   col(0,0,0).state='gone';
   col(0,0,1).scheduled=true;
@@ -198,13 +198,41 @@ test('Yük görünümü, ayrılan elemanları siler ve kopmak üzere olanları i
   assert.equal(after[4],2);
 });
 
-test('Beş kat boyunca yanal bağlantısını kaybeden kolon devrilme eşiğini aşar',()=>{
+test('Altı kat boyunca yanal bağlantısını kaybeden kolon devrilme eşiğini aşar',()=>{
   const {B,col}=building();
-  for(let j=0;j<5;j++){
+  for(let j=0;j<B.spec.ny;j++){
     for(const n of col(3,j,2).nbrs)if(n.type==='beam')n.state='gone';
   }
   const a=labLoadPaths(B,hp);
   equilibrium(B,a);
   assert.ok(a.ratios[col(3,0,2).id]>1);
   assert.ok(a.ratios[col(0,0,0).id]<1);
+});
+
+test('Balkonun yük kolu arttığında burulma artar, toplam ağırlık değişmez',()=>{
+  const {B,bx}=building(),beam=bx(1,0,4);
+  const deck={id:B.elems.length,story:0,type:'panel',state:'static',deck:true,fixture:beam,
+    nbrs:[beam],pos:beam.pos.clone().add(v(0,0,.89)),items:[{mass:2.67,alive:true}]};
+  B.elems.push(deck);beam.nbrs.push(deck);
+  const a=labLoadPaths(B,hp);
+  equilibrium(B,a);
+  deck.pos.z+=1;
+  const b=labLoadPaths(B,hp);
+  equilibrium(B,b);
+  assert.equal(b.groundMass,a.groundMass);
+  assert.ok(b.ratios[beam.id]>a.ratios[beam.id]);
+  beam.state='gone';
+  assert.ok(labLoadPaths(B,hp).unsupported.includes(deck));
+});
+
+test('Isınan kolon yükü yakına aktarır, soğuyunca eski rijitliğini kazanır',()=>{
+  const {B,col}=building(),e=col(2,0,2);
+  const cold=labLoadPaths(B,hp);
+  e.softening=.27;
+  const hot=labLoadPaths(B,hp);
+  equilibrium(B,hot);
+  assert.ok(hot.deflection[e.id]>cold.deflection[e.id]);
+  assert.ok(hot.loads[col(2,0,1).id]>cold.loads[col(2,0,1).id]);
+  e.softening=0;
+  assert.deepEqual(labLoadPaths(B,hp).loads,cold.loads);
 });

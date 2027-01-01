@@ -41,7 +41,7 @@ export function viewArms(scene,hero,drawFirst=false){
   return (visible,cam,dt,p,speed)=>{
     h.group.visible=visible;
     if(!visible){holding=false;carry=release=breathPitch=0;oldPitch=null;return;}
-    const car=p.heldCar>=0;
+    const stone=p.rubbleKg>0,car=p.heldCar>=0||stone;
     if(holding&&!car)release=1;
     holding=car;
     release=Math.max(0,release-dt*3.6);
@@ -180,11 +180,14 @@ export function viewArms(scene,hero,drawFirst=false){
       point.x+=side*.074*push*ratio;
       point.y+=.055*push;
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
+      if(sun?.cover&&side<0)point.lerp(goal.set(-.098*ratio,.076,-.37),sun.cover*free*(1-heat));
+      if(stone)point.lerp(goal.set(side*.284*ratio,-.184-.052*(sun?.carryLoad||0),-.5),carry);
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
       const length=scale+straight*.28+guard*.18+carry*1.28+launch*.55;
       aim.set(-side*(.36+.19*guard+.15*straight)*ratio,.65-.22*straight+.16*guard+.15*sweep,-.65-.35*straight).normalize();
       aim.lerp(goal.set(-side*.35,.95,-.25),carry).lerp(goal.set(-side*.36,.22,-1),launch).normalize();
+      if(stone)aim.lerp(goal.set(-side*.37,.36,-.81),carry).normalize();
       elbow.scale.set(scale,length,scale);
       hand.scale.setScalar(scale*(heavy?1:1.1));
       elbow.position.copy(point).addScaledVector(aim,-.255*length);

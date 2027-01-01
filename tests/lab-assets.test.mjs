@@ -4,13 +4,46 @@ import {readFile} from 'node:fs/promises';
 import * as T from '../vendor/three.module.min.js';
 import {GLTFLoader} from '../vendor/GLTFLoader.js';
 import RAPIER from '../vendor/rapier.es.js';
-import {laboratory,labTypes} from '../lab.js';
+import {laboratory,labTypes,furnishings} from '../lab.js';
+import {furnishApartment} from '../lab-rooms.js';
 import {cells,hull} from '../lab-cells.js';
 import {labPieces} from '../lab-view.js';
 import {labYard} from '../lab-yard.js';
 
 const v=(...args)=>new T.Vector3(...args);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+' ≠ '+b);
+
+test('Koru 24 mobilyaları kolonlardan, kapı yolundan ve birbirlerinden ayrı',()=>{
+  const floors=new Map(),placed=[],shelves=new Set();
+  const {ny,nx,nz}=laboratory().buildings[0];
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)for(let k=0;k<nz;k++){
+    floors.set(j*100+i*10+k,{});
+  }
+  furnishApartment(floors,ny,host=>assert.ok(host),(host,j,p,q,size,tint,name)=>{
+    assert.ok(host);
+    const box=new T.Box3().setFromCenterAndSize(v(),size)
+      .applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)).translate(p);
+    const id=[name,...p.toArray()].join(' ');
+    for(const other of placed)assert.ok(!box.intersectsBox(other.box),id+' / '+other.id);
+    placed.push({box,id});
+    if(furnishings[name]){
+      for(let x=-10;x<=10;x+=4)for(let z=-8;z<=8;z+=4){
+        const column=new T.Box3().setFromCenterAndSize(v(x,ny*1.6,z),v(.55,ny*3.2,.55));
+        assert.ok(!box.intersectsBox(column),id);
+      }
+      assert.ok(!box.intersectsBox(new T.Box3(v(-3.7,0,6.4),v(3.7,19,7.64))),id);
+      if(p.y>3.2&&p.y<ny*3.2){
+        const x=Math.abs(p.x);
+        if(name==='labShelf')shelves.add(x);
+        const gap=(cx,cz,w,d)=>new T.Box3().setFromCenterAndSize(v(Math.sign(p.x)*cx,p.y,cz),v(w,3,d));
+        assert.ok(!box.intersectsBox(gap(5.19,0,1.02,2)),id);
+        for(const z of [-2,2])assert.ok(!box.intersectsBox(gap(9.4,z,1.2,1.5)),id);
+      }
+    }
+    return {items:[{}]};
+  });
+  assert.equal(shelves.size,4);
+});
 
 test('Blender cepheleri tek malzemeli, yerel ölçekte ve geçiş açıklıkları boş',async()=>{
   const data=await readFile(new URL('../assets/lab.glb',import.meta.url));
@@ -29,10 +62,24 @@ test('Blender cepheleri tek malzemeli, yerel ölçekte ve geçiş açıklıklar�
     assert.ok(color.array.every(Number.isFinite)&&new Set(color.array).size>6);
     assert.ok(g.index.count%3===0&&g.index.count/3<=1000,m.name);
     const box=new T.Box3().setFromBufferAttribute(position);
-    near(box.min.x,-2);near(box.max.x,2);
-    assert.ok(box.max.z>.3&&box.min.z>=-.31);
-    assert.ok(box.min.y>=-.1&&box.max.y<=(m.name==='labCap'?1:3.2));
-    const opening=m.name==='labEntry'?entry:m.name==='labCap'?null:pane;
+    let opening=null;
+    if(m.name==='labRail'){
+      near(box.min.y,0);near(box.max.x,1.925);near(box.max.z,.05);
+    }else if(m.name==='labDrape'){
+      assert.ok(box.max.z<-.15&&box.min.y>0&&box.max.y<2.65);
+    }else if(furnishings[m.name]||m.name==='labPlant'){
+      const d=box.getSize(v());
+      assert.ok(d.x<3.5&&d.y<2.68&&d.z<3.5&&d.x>.3&&d.y>.3&&d.z>.2,m.name);
+      near(box.min.y,0);
+    }else if(m.name==='labDeck'){
+      near(box.min.y,-.22);near(box.max.x,1.97);
+      assert.ok(box.max.y>1&&box.max.z<.75);
+    }else{
+      near(box.min.x,-2);near(box.max.x,2);
+      assert.ok(box.max.z>.3&&box.min.z>=-.31);
+      assert.ok(box.min.y>=-.1&&box.max.y<=(m.name==='labCap'?1:3.20001));
+      opening=m.name==='labEntry'?entry:m.name==='labCap'?null:pane;
+    }
     const tri=new T.Triangle(),n=v();
     for(let i=0;i<g.index.count;i+=3){
       const index=g.index.getX(i);
@@ -124,4 +171,15 @@ test('Mobil ve masaüstü saha dekorları oynanabilir alanı işgal etmez',t=>{
     }
     assert.ok(triangles<20000);
   }
+});
+
+test('Mobil iç mekân elemesi merdiven ve cephe kenarındaki eşyayı korur',async()=>{
+  const {hiddenByFloor}=await import('../lab-view.js');
+  const box=new T.Matrix4().makeScale(1,.8,1);
+  const hidden=(eye,at)=>hiddenByFloor(eye,box.setPosition(at).elements,0);
+  assert.equal(hidden(v(6,10,3),v(6,1,3)),true);
+  assert.equal(hidden(v(6,1,3),v(6,10,3)),true);
+  assert.equal(hidden(v(0,10,-2),v(0,1,-2)),false);
+  assert.equal(hidden(v(6,1,3),v(6,1,4)),false);
+  assert.equal(hidden(v(6,1,30),v(6,7,7)),false);
 });

@@ -28,6 +28,7 @@ if (isMainThread) {
     scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
   scenario('Solar · kısa ses darbesi, dalga ilerlemesi, yön değiştirme ve kesme','antrenman',{hero:'solar',soundWave:true});
   scenario('Solar · çevrimiçi ses dalgası yalnızca bir hasar iletir','cok',{hero:'solar',wavePeer:true});
+  scenario('Solar · Koru 24 vitrin, mobilya, soğuma ve moloz fırlatma','mahalle',{hero:'solar',map:'lab',koru:true});
   scenario('Solar · havadan ses dalgasının cepheye çarpması','mahalle',{hero:'solar',map:'lab',waveWall:true});
   scenario('Solar · sürekli lazerin enerji tüketimi ve yeniden dolması','antrenman',{hero:'solar',laserDrain:true});
   scenario('Solar · botun kısa lazer atışının enerji bedeli','arena',{hero:'vega',rival:'solar',laserBot:true});
@@ -189,7 +190,7 @@ if (isMainThread) {
     assert.ok(state.fx.some(f=>f[0]==='noTarget'));
     // Gerçekte çizilen kamera, uzaktan takipte simülasyon kamerasından
     // farklı olabilir. Aynı anda atılan B ve E farklı konumlara kaymamalı.
-    const roof=[2,16,4],eye=[4,37,33],aim={cam:'third',yaw:.13,pitch:-.5,sight:point(eye,roof)};
+    const roof=[2,19.2,4],eye=[4,37,33],aim={cam:'third',yaw:.13,pitch:-.5,sight:point(eye,roof)};
     const action=volta?['slam','power']:['power'];
     await step(aim,action);
     const storm=state.zones.find(z=>z[0]===(volta?'storm':'orbit'));
@@ -387,6 +388,75 @@ if (isMainThread) {
     assert.equal(state.player.hp,hp-5.4);
     assert.ok(state.player.pos[2]<z);
     assert.equal(state.sonic.length,0);
+  }else if(workerData.koru){
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings[0],aim={cam:'pov',yaw:0,pitch:0};
+    const place=(x,y,z)=>{S.player.pos.set(x,y,z);S.player.vel.setScalar(0);};
+    async function reset(){
+      await step(aim,['labReset']);
+      for(let i=0;i<80;i++)await step(aim);
+      assert.equal(S.held,null);
+      assert.equal(S.pieces.size,0);
+    }
+    await reset();
+    const floorY=1+3.2;
+    place(0,floorY,7.05);
+    for(let i=0;i<58;i++)await step({...aim,moveX:.65});
+    assert.ok(state.player.pos[0]>2.6,JSON.stringify(state.player.pos));
+    place(5.19,floorY,2.15);
+    for(let i=0;i<65;i++)await step({...aim,moveY:.72});
+    assert.ok(state.player.pos[2]<-1.2&&state.player.pos[1]>4,JSON.stringify(state.player.pos));
+    await reset();
+    const window=z=>b.elems.find(e=>e.mount&&!e.story&&e.pos.x===-4&&e.pos.z===z);
+    const near=window(8),far=window(-8);
+    const table=b.elems.find(e=>e.items?.[0]?.m==='labTable'&&e.pos.x===-4&&e.pos.z===5.75);
+    place(-4,1,16);
+    await step(aim,['slam']);
+    for(let i=0;i<22;i++)await step(aim);
+    assert.equal(near.glass.alive,false);
+    assert.equal(far.glass.alive,true);
+    assert.equal(table.state,'static');
+    place(-4,1,7);
+    const down={...aim,pitch:-.67};
+    for(let i=0;i<640&&state.player.slamCd;i++)await step(down);
+    assert.equal(state.player.slamCd,0);
+    await step(down,['slam']);
+    for(let i=0;i<22;i++)await step(down);
+    assert.notEqual(table.state,'static');
+    assert.ok([...S.pieces.values()].some(p=>p.kind==='labTable'));
+    await reset();
+    const corner=b.elems.find(e=>e.type==='col'&&!e.story&&e.pos.x===10&&e.pos.z===8);
+    place(10,1,19);
+    await step(aim,['labScan']);
+    let glow=false;
+    for(let i=0;i<15;i++){
+      await step({...aim,heat:true});
+      glow||=state.fx.some(f=>f[0]==='labHeat');
+    }
+    assert.ok(glow&&corner.temperature>0&&corner.softening>0&&corner.hp>0);
+    assert.ok(state.game.lab.heat>0&&state.game.lab.tonnes>0&&state.game.lab.mm>0);
+    const hp=corner.hp;
+    for(let i=0;i<114;i++)await step(aim);
+    assert.equal(corner.softening,0);
+    assert.equal(corner.hp,hp);
+    await step(aim,['power']);
+    for(let i=0;i<196;i++)await step(aim);
+    assert.notEqual(corner.state,'static');
+    await reset();
+    await step(aim,['labCorner']);
+    for(let i=0;i<9;i++)await step(aim);
+    const bit=[...S.pieces.values()].find(p=>p.kind==='colPart');
+    assert.ok(bit);
+    place(4,2,21);
+    bit.body.setTranslation(new S.THREE.Vector3(4,2,19),true);
+    await step(aim,['grab']);
+    assert.equal(S.held?.piece,bit);
+    assert.ok(state.player.rubbleKg>0&&!bit.col.isEnabled());
+    await step(aim,['grab']);
+    assert.ok(!S.held&&bit.launch&&bit.col.isEnabled()&&bit.body.linvel().z<0);
+    for(let i=0;i<35;i++)await step(aim);
+    assert.ok(!bit.launch);
+    await reset();
   }else if(workerData.waveWall){
     await send({t:'eval',src:'return S'});
     const S=probe;
@@ -758,7 +828,7 @@ if (isMainThread) {
     const S=probe,b=S.buildings[0];
     const cell=e=>b.cell.sm[e.pk].mesh.m.subarray(e.slot*16,e.slot*16+16);
     const columns=b.elems.filter(e=>e.type==='col');
-    assert.equal(columns.length,150);
+    assert.equal(columns.length,180);
     for(const e of columns){
       const m=cell(e),box=[...e.colliders][0];
       const drawn=2.75*m[5];
@@ -767,7 +837,7 @@ if (isMainThread) {
       assert.ok(Math.abs(m[13]+drawn/2-(e.story+1)*3.2)<1e-5);
     }
     const beams=b.elems.filter(e=>e.type==='beam');
-    assert.equal(beams.length,245);
+    assert.equal(beams.length,294);
     for(const e of beams){
       const m=cell(e),width=3.45*Math.hypot(m[0],m[2]);
       assert.ok(Math.abs(width-4)<1e-5);
@@ -775,19 +845,33 @@ if (isMainThread) {
     }
     const balcony=()=>b.byStory[1].find(e=>e.mount&&e.pos.x===4&&e.pos.z===8);
     const wall=balcony();
+    const deck=b.elems.find(e=>e.deck&&e.fixture===wall.mount.sill);
+    assert.ok(deck&&deck.pos.z>wall.pos.z);
+    assert.equal(b.elems.filter(e=>e.stairs).length,5);
+    assert.equal(b.elems.filter(e=>e.items?.[0].m==='labBed').length,10);
+    S.player.pos.set(4,4.12,20);S.player.vel.setScalar(0);
+    await step();
+
     const trim=wall.decos.find(d=>d.m==='labBalcony');
     const visible=()=>b.cell.sm[trim.m].mesh.m[trim.slot*16+5]!==0;
-    async function laser(point){
+    async function laser(point,ticks=2){
       const [x,y,z]=state.player.pos,dx=x-point.x,dz=z-point.z;
       const aim={cam:'pov',yaw:Math.atan2(dx,dz),pitch:Math.atan2(point.y-y-.75,Math.hypot(dx,dz))};
       await step(aim);
-      for(let i=0;i<2;i++)await step({...aim,heat:true});
+      for(let i=0;i<ticks;i++)await step({...aim,heat:true});
       await step(aim);
     }
     await laser(wall.glass.pos);
     assert.ok(!wall.glass.alive&&visible());
     assert.equal(wall.colliders.size,wall.items.length);
-    for(const t of wall.items)if(t.r||t.c!==3)await laser(t.pos);
+    const heatedCell=wall.items[0];
+    await laser(heatedCell.pos,3);
+    assert.ok(heatedCell.alive&&heatedCell.temperature>0&&heatedCell.temperature<1);
+    const initialHeat=heatedCell.temperature;
+    for(let i=0;i<25;i++)await step();
+    assert.ok(heatedCell.temperature<initialHeat);
+    for(const t of wall.items)if(t.alive&&(t.r||t.c!==3))await laser(t.pos,14);
+    assert.equal(deck.state,'static');
     for(let j=0;j<30;j++)await step();
     assert.equal(wall.items.filter(t=>t.alive).length,1);
     assert.equal(wall.colliders.size,1);
@@ -798,18 +882,19 @@ if (isMainThread) {
     for(let j=0;j<120;j++)await step();
     assert.notEqual(wall.state,'static');
     assert.equal(wall.colliders.size,0);
+    assert.notEqual(deck.state,"static");
     await step({},['labReset']);
     for(let j=0;j<80;j++)await step();
-    assert.equal(state.game.lab.intact,150);
+    assert.equal(state.game.lab.intact,180);
     assert.equal(state.game.lab.broken,0);
     assert.equal(S.colRef.size,b.elems.length);
 
-    // Görsel karşılaştırmadaki ön cephe kesimi. Üç aksta beşer katın
+    // Görsel karşılaştırmadaki ön cephe kesimi. Üç aksta altışar katın
     // yan desteğini kaldır. Arka akslar hâlâ yapıyı taşıyabilmeli.
     const v=new S.THREE.Vector3(0,0,-1);
     const front=e=>Math.abs(e.pos.x-2)<=6&&e.pos.z>=5;
     const restored=b.elems.filter(e=>e.type==='col'),target=balcony();
-    assert.equal(restored.length,150);
+    assert.equal(restored.length,180);
     assert.ok(target.glass.alive&&target.decos.some(d=>d.m==='labBalcony'));
     for(const e of b.elems.filter(front)){
       if(e===target){
@@ -819,7 +904,7 @@ if (isMainThread) {
       }
     }
     for(let j=0;j<540;j++)await step();
-    assert.equal(state.game.lab.intact,135);
+    assert.equal(state.game.lab.intact,162);
     assert.ok(restored.filter(front).every(e=>e.state!=='static'));
     assert.ok(restored.filter(e=>!front(e)).every(e=>e.state==='static'));
     assert.ok(b.elems.filter(e=>front(e)&&e.mount).every(e=>e.state!=='static'));
@@ -852,7 +937,7 @@ if (isMainThread) {
     assert.equal(initial.refs,initial.elems);
     assert.equal(initial.static,true);
     assert.ok(initial.mass>0);
-    assert.equal(start.cols,150);
+    assert.equal(start.cols,180);
     assert.equal(start.intact,start.cols);
     assert.ok(start.load>0&&start.load<100);
     assert.equal(start.unstable,false);
@@ -890,12 +975,28 @@ if (isMainThread) {
     assert.ok(falling.failing||falling.stress);
     await reset(4);
 
-    await advance(750,'labRow');
+    const benchmark=process.env.YIKIM_LAB_BENCH==='1';
+    if(benchmark){
+      const time=[];
+      let peak=0;
+      for(let j=0;j<750;j++){
+        const mark=process.hrtime.bigint();
+        await step({},j?[]:['labRow']);
+        time.push(Number(process.hrtime.bigint()-mark)/1e6);
+        peak=Math.max(peak,state.stats.pieces);
+      }
+      time.sort((a,b)=>a-b);
+      const ms=q=>time[Math.floor(time.length*q)].toFixed(2);
+      console.log('Ön sıra · 750 adım · medyan',ms(.5),'ms · p95',ms(.95),'ms · p99',ms(.99),'ms · parça',peak);
+    }else await advance(750,'labRow');
     const end=state.game.lab,settled=await inspect();
     assert.ok(end.intact<start.cols-6&&end.intact>start.cols/2);
     assert.ok(end.broken>1&&end.broken<end.panes);
     assert.ok(end.load<100&&!end.unstable);
     assert.ok(settled.tiles>0&&settled.mass<initial.mass);
+    assert.equal(settled.chunks,0);
+    assert.equal(settled.cores,0);
+    assert.equal(end.pending,0);
     assert.equal(state.game.end,null);
     await reset(5);
 
@@ -929,6 +1030,7 @@ if (isMainThread) {
     const total=await inspect();
     assert.equal(state.game.lab.pending,0);
     assert.equal(state.game.lab.intact,0);
+    assert.equal(state.game.lab.tonnes,0);
     assert.ok(total.tiles>0);
     assert.equal(total.cores,0);
     assert.equal(total.chunks,0);

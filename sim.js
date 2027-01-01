@@ -1,4 +1,6 @@
-import {laboratory,labPitch,labTypes,trials,labSnapshot} from './lab.js?v=183';
+import {warm,soften,dissipate} from './lab-heat.js?v=187';
+import {furnishApartment} from './lab-rooms.js?v=187';
+import {laboratory,labPitch,labTypes,furnishings,trials,labSnapshot} from './lab.js?v=187';
 import {cells as fractureCells,hull as fractureHull} from './lab-cells.js?v=183';
 import {atlasDoor,passageArch,peraFront,peraShop} from './pera-facade.js?v=182';
 import {entryBay,doorway,stairSlot,staircase,furnish} from './district-rooms.js?v=182';
@@ -22,7 +24,7 @@ import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
-import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=184';
+import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=187';
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=184';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
@@ -247,6 +249,9 @@ const KINDS = {
   metal:    { geo: UNIT, mat: MAT.metal, unit: true, big: false, hp: 15, life: 12, cap: 1500 },
 };
 
+if(LAB)for(const name of Object.keys(furnishings)){
+  KINDS[name]={unit:true,big:false,hp:28,life:65,cap:18};
+}
 if(LAB)for(const shape of fractureCells){
   KINDS[shape.name]={unit:true,big:false,hp:16,life:24,cap:28,shape};
 }
@@ -282,7 +287,15 @@ const physicalLimit=BLOCK?156:420;
 let maxFreePieces=physicalLimit;
 function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   // Büyük parçalar için son 12 yuvayı ayır. Eşzamanlı darbeler de bütçeyi aşamaz.
-  if (spawnBudget <= 0 || pieces.size >= maxFreePieces - (force ? 0 : 12)) return null;
+  if(spawnBudget<=0)return null;
+  const limit=maxFreePieces-(force?0:12);
+  if(LAB&&pieces.size===limit){
+    // Uzun süre dinlenmiş parçalar bütçeyi kilitlemesin.
+    for(const old of pieces.values())if(old.body.isSleeping()&&old!==held?.piece&&nowS()-old.born>6){
+      removePiece(old);break;
+    }
+  }
+  if (pieces.size>=limit) return null;
   spawnBudget--;
   if(kind==='roomI')kind='metal';
   const K = KINDS[kind];
@@ -311,7 +324,7 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
   if(vel.lengthSq()>(90*thin)**2)body.setSoftCcdPrediction(Math.min(.42,thin*2));
   const shell=K.shape&&RAPIER.ColliderDesc.convexHull(fractureHull(K.shape,size));
   const col = world.createCollider(
-    (shell||RAPIER.ColliderDesc.cuboid(...half)).setDensity(rho).setFriction(friction).setRestitution(bounce)
+    (shell||RAPIER.ColliderDesc.cuboid(...half)).setDensity(furnishings[kind]?furnishings[kind]/(8*half[0]*half[1]*half[2]):rho).setFriction(friction).setRestitution(bounce)
       .setCollisionGroups(K.big ? GR_BIG : GR_DEBRIS),
     body
   );
@@ -330,6 +343,7 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null) {
 }
 function removePiece(p) {
   if (!p.alive) return;
+  if(LAB&&held?.piece===p)held=null;
   p.alive = false;
   pieces.delete(p.body.handle);
   colRef.delete(p.col.handle);
@@ -527,6 +541,7 @@ const builtChanged = [];
 // Cephe stilleri: hücre ızgarası + pencere boşluğu (cam)
 // =====================================================================
 const STYLE = {
+  labDoor: {m:'stucco',cols:4,rows:[.04,.82,.14],win:(c,r)=>r===1&&(c===1||c===2),gap:[1,1]},
   labWall: {m:'stucco',cols:4,rows:[.24,.56,.2],win:(c,r)=>r===1&&(c===1||c===2),gap:[1,1]},
   labShop: {m:'stucco',cols:4,rows:[.08,.8,.12],win:(c,r)=>r===1,gap:[1,1]},
   brick:   { m: 'brick', cols: 4, rows: [0.25, 0.25, 0.25, 0.25], win: (c, r) => (c === 1 || c === 2) && (r === 1 || r === 2), gap: [0.97, 0.95] },
@@ -562,7 +577,14 @@ function makeElem(B, type, pos, quat, half, story) {
 }
 function link(a, b) { if (a && b) { a.nbrs.push(b); b.nbrs.push(a); } }
 // eleman "sağlam" durumundan çıkıyor: kat sayacını düş (çağıran durumu hemen ardından değiştirir)
-function unStatic(e) { if(e.cracked)crackTrace(e,0); if (e.state === 'static') { const B = e.B; B.nStatic[e.story < B.nStatic.length ? e.story : B.nStatic.length - 1]--; if (curActor !== 'remote') addScore(e.type === 'panel' ? 4 : 10); } }
+function unStatic(e) {
+  if(LAB)discharge(e);
+  if(e.cracked)crackTrace(e,0);
+  if(e.state!=='static')return;
+  const B=e.B;
+  B.nStatic[Math.min(e.story,B.nStatic.length-1)]--;
+  if(curActor!=='remote')addScore(e.type==='panel'?4:10);
+}
 // Puan + kombo: yıkım sürdükçe çarpan büyür (x10'a kadar), 3 sn ara verilince sıfırlanır
 const score = { pts: 0, combo: 1, heat: 0, t: 0 };
 function addScore(n) {
@@ -578,6 +600,7 @@ function makeBuildingRecord(spec) {
   const B = { id: buildings.length, spec, elems: [], start: {}, count: {}, dirtyMesh: {}, supportDirty: false, active: false, touched: false,
               built: false, pinned: false, cx: x0 + (nx * S) / 2, cz: z0 + (nz * S) / 2, rad: (Math.hypot(nx, nz) * S) / 2, colors: spec.colors,
               minX: x0 - 1, maxX: x0 + nx * S + 1, minZ: z0 - 1, maxZ: z0 + nz * S + 1, maxY: ny * H + 1.5, byStory: [] };
+  if(spec.lab){B.minX-=.75;B.maxX+=.75;B.minZ-=.75;B.maxZ+=.75;}
   if (spec.roof) {
     B.hip = hipCollider(spec, S, H);
     B.maxY = B.hip.top;
@@ -619,12 +642,12 @@ function* constructGen(B) {
   const attach=(e,m,p,q,size,tint)=>e.decos.push({m,slot:addInst(B,m,p,q,size,tint)});
   // Büyük mobilya tek bir kırılabilir kutu. Raf ve kulp gibi küçük parçalar
   // aynı bağlantıya aittir ve ayrı çarpışma sorgusu gerektirmez.
-  const fixture=(support,level,p,q,size,tint)=>{
+  const fixture=(support,level,p,q,size,tint,m='roomI')=>{
     const half=size.clone().multiplyScalar(.5);
     const e=makeElem(B,'panel',p,q,half,level);
     e.st={cols:1,rows:[1]};e.fixture=support;e.refined=false;
-    e.items=[{m:'roomI',r:0,c:0,pos:p,size,hc:half,color:tint,alive:true,col:null,
-      slot:addInst(B,'roomI',p,q,size,tint)}];
+    e.items=[{m,mass:furnishings[m],r:0,c:0,pos:p,size,hc:half,color:tint,alive:true,col:null,
+      slot:addInst(B,m,p,q,size,tint)}];
     link(e,support);
     return e;
   };
@@ -670,7 +693,7 @@ function* constructGen(B) {
       const isRoof = L === ny || !(i >= foot[L][0] && i < foot[L][1] && k >= foot[L][2] && k < foot[L][3]);
       if (!isRoof) e.pk = 'slabI';                                  // çatı / teras olmayan döşeme dışarıdan görünmez
       if(BLOCK)floors.set((L-1)*100+i*10+k,e);
-      if(BLOCK&&!isRoof&&stairSlot(B.id,i,k)){
+      if(BLOCK&&!isRoof&&(LAB?i===2&&k===1:stairSlot(B.id,i,k))){
         staircase(e,pos.x,pos.z,L-1,attach);
         e.slot=addInst(B,e.pk,e.pos,e.quat,new THREE.Vector3(e.half.x/slabHalf.x,e.half.y/slabHalf.y,e.half.z/slabHalf.z),slabColor());
       }else e.slot = addInst(B, e.pk, pos, IDQ, null, slabColor());
@@ -707,7 +730,7 @@ function* constructGen(B) {
   const panel = (pos, quat, out, j, styleKey, h, links, nA, nB, pw = PW) => {
     if(LAB&&j===ny){labModule(links[0],'labCap',pos,quat,out,j);return;}
     if(BLOCK&&!j){
-      if(!ISTIKLAL&&groundOpening(B.id,pos.x,pos.z))return;
+      if(!LAB&&!ISTIKLAL&&groundOpening(B.id,pos.x,pos.z))return;
       if(entryBay(CITY.buildings[B.id],quat===Y90,pos.x,pos.z)){
         if(LAB)labModule(links[1],'labEntry',pos,quat,out,j);
         else if(ISTIKLAL&&out>0&&CITY.buildings[B.id].plot===672)passageArch(B,links[1],pos,quat,out,attach,CITY.buildings.length);
@@ -716,7 +739,9 @@ function* constructGen(B) {
         return;
       }
     }
-    const st = STYLE[styleKey];
+    const side=quat===Y90,bay=LAB?Math.floor((side?pos.z-z0:pos.x-x0)/S):0;
+    const balcony=LAB&&j>0&&(side?(bay===1||bay===2)&&j%2===1:bay%2===1);
+    const st = STYLE[balcony?'labDoor':styleKey];
     const e = makeElem(B, 'panel', pos, quat, new THREE.Vector3(pw / 2, h / 2, WALLT / 2), j);
     e.st = st; e.items = []; e.glass = null; e.refined = false;
     const cw = pw / st.cols;
@@ -758,10 +783,20 @@ function* constructGen(B) {
         e.decos.push({m:'metal',slot:addInst(B,'metal',label,quat,new THREE.Vector3(pw*.97,.508,.116),B.colors.sign)});
       }
       if(LAB){
-        const side=quat===Y90;
-        const bay=Math.floor((side?pos.z-z0:pos.x-x0)/S);
-        const balcony=side?(bay===1||bay===2)&&j%2===1:bay%2===1;
-        labModule(e,!j?'labShop':balcony?'labBalcony':'labWindow',pos,quat,out,j);
+        const shop=!side&&out>0?['labCafe','labCup',null,'labCross','labRx'][bay]:'labShop';
+        labModule(e,!j?shop:balcony?'labBalcony':!side&&bay===2?'labFins':'labWindow',pos,quat,out,j);
+        if(j&&(j+bay)%3)labModule(e,'labDrape',pos,quat,out,j);
+        if(balcony){
+          // Konsol, camdan bağımsız olarak alt kirişe bağlıdır.
+          const rot=out===1?quat:quat.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP,Math.PI));
+          const local=(x,y,z)=>V3(x,y,z).applyQuaternion(rot).add(V3(pos.x,j*H,pos.z));
+          const deck=fixture(links[0],j-1,local(0,-.11,.94),rot,V3(3.87,.207,1.414),C(0x676967));
+          deck.items[0].mass=2.67;deck.deck=true;
+          attach(deck,'labDeck',local(0,0,.94),rot,ONE,C(0xffffff));
+          const rail=fixture(deck,j-1,local(0,.5715,1.57),rot,V3(3.85,1.143,.1),C(0xffffff),'labRail');
+          rail.guard=true;
+          if((j+bay+out)%3)attach(deck,'labPlant',local((j+bay)%2?1.07:-1.07,0,1.3),rot,ONE,C(0xffffff));
+        }
       }else if(BLOCK){
         const axis=quat===Y90,front=CITY.buildings[B.id].front;
         const principal=out*(axis?Math.sin(front):Math.cos(front))>.9;
@@ -1143,7 +1178,8 @@ function* constructGen(B) {
       panel(new THREE.Vector3(x0 + i * S, y, z0 + (k + 0.5) * S), Y90, out, ny, 'parapet', ph, [bz.get(K(i, k, ny))], [i, k], [i, k + 1]);
   }
   } else if (spec.round) buildRound(); else buildBridge();
-  if(BLOCK)furnish(B,CITY.buildings[B.id],floors,attach,fixture,CITY.buildings.length);
+  if(LAB)furnishApartment(floors,ny,attach,fixture);
+  else if(BLOCK)furnish(B,CITY.buildings[B.id],floors,attach,fixture,CITY.buildings.length);
   // simgesel yapı süslemeleri (her biri en yakın taşıyıcı elemana bağlanır: o eleman yıkılınca süs de gider)
   if (spec.lm && LM_DECOR[spec.lm]) {
     const deco = (e, m, pos, quat, scale, color) => { if (e) e.decos.push({ m, slot: addInst(B, m, pos, quat || IDQ, scale, color) }); };
@@ -1318,7 +1354,7 @@ function specFor(b) {
     base.colors.trim=C([0xeadaba,0xc8b298,0xf0e8ce][i%3]);
     base.colors.roof=C([0xa34632,0x574a4c,0xb96342][i%3]);
     base.colors.metal=C(style==='mill'?0x303944:0x52504c);
-    if(LAB)return {...base,foot,lab:true,style,top,facade:'labWall',ground:'labShop',roofGear:.07,balc:0};
+    if(LAB)return {...base,colors:{...base.colors,glass:C(0xc6e0e9)},foot,lab:true,style,top,facade:'labWall',ground:'labShop',roofGear:0,balc:0};
     const facade={mill:'brick',ribs:'curtain',shutter:'istA',arcade:'stuccoW',bay:'istB',cinema:'deco'}[style];
     return {...base,foot,style,top,facade,roof:top==='tile',ground:'store',roofGear:.23,balc:0};
   }
@@ -1652,7 +1688,12 @@ function shatterGlass(e, at, nParts = 22) {
 function knockItem(e, it, kind, dir, speed, origin) {
   if (!it.alive) return;
   it.alive = false;
-  if(LAB)e.B.supportDirty=true;
+  if(LAB){
+    e.B.supportDirty=true;
+    if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
+    if(e.guard)out.fx.push(['shear',...it.pos.toArray(),.46]);
+    else if(furnishings[it.m]&&it.m!=='labHvac')out.fx.push(['wood',...it.pos.toArray(),.91]);
+  }
   e.B.touched = true;
   if (it.col) { colRef.delete(it.col.handle); e.colliders.delete(it.col); world.removeCollider(it.col, true); it.col = null; }
   hideStatic(e.B, it.m, it.slot);
@@ -1948,37 +1989,41 @@ function breakElem(e, dir, speed, kind) {
   const at = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(wp);
   if (kind === 'heat') Sfx.cut(wp); else Sfx.crack(wp);
   if (kind === 'heat') {
-    // lazer bıçak: eleman erir, temiz kesik + erimiş metal kıvılcımı
+    // Sıcak kesit laboratuvarda dağılırken kentteki düşük maliyetli kesik yalnız kıvılcım üretir.
     spawnParticles(wp, 14, SPARK, 4, 0.9, 12);
     spawnParticles(wp, 4, FIRE, 1.5, 0.6, -1);
-    if (Math.random() < 0.15) spawnPiece('rebar', at(rnd(0.15), 0, rnd(0.15)), q, vel(), null);
-  } else if (e.type === 'panel') {
-    for (const it of e.items) if (it.alive) {
-      const ip = it.pos.clone().applyMatrix4(W);
-      if (!spawnPiece(it.m, ip, q, vel(), it.color, false, it.size)) spawnParticles(ip, 1, DUST, 3, 1.2, 2);
+    if (!LAB&&Math.random() < 0.15) spawnPiece('rebar', at(rnd(0.15), 0, rnd(0.15)), q, vel(), null);
+    if(LAB)out.fx.push(['labDust',...wp.toArray(),1.66,.71,0,0]);
+  }
+  if (kind!=='heat'||LAB){
+    if (e.type === 'panel') {
+      for (const it of e.items) if (it.alive) {
+        const ip = it.pos.clone().applyMatrix4(W);
+        if (!spawnPiece(it.m, ip, q, vel(), it.color, false, it.size)) spawnParticles(ip, 1, DUST, 3, 1.2, 2);
+      }
+      if (e.glass && e.glass.alive) spawnParticles(e.glass.pos.clone().applyMatrix4(W), 15, GLASSC, 5, 1.2, 18);
+    } else if (e.type === 'col') {
+      for (const y of [-1, 0, 1]) {
+        const pq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.6), 0, rnd(0.6))));
+        spawnPiece('colPart', at(rnd(0.25), (y * shaft) / 3, rnd(0.25)), pq, vel().add(new THREE.Vector3(rnd(3), 0, rnd(3))), null, true);
+      }
+      for (const s of [-1, 1]) {
+        const rq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.5), 0, rnd(0.5))));
+        spawnPiece('rebar', at(s * 0.14, 0, s * 0.14), rq, vel(), null, true);
+      }
+      for (let i = 0; i < 3; i++) spawnPiece('rubble', at(rnd(0.3), rnd(1), rnd(0.3)), q, vel(), null);
+    } else if (e.type === 'beam') {
+      for (const x of [-1, 1]) spawnPiece('beamHalf', at((x * spanLength) / 4, 0, 0), q, vel(), null, true);
+      for (let i = 0; i < 2; i++) spawnPiece('rubble', at(rnd(0.5), 0, 0), q, vel(), null);
+    } else if (e.type === 'slab') {
+      const o = (S - BEAMW) / 4;
+      for (const [x, z] of [[-o, -o], [o, -o], [-o, o], [o, o]]) spawnPiece('slabQ', at(x, 0, z), q, vel(), slabColor(), true);
+      spawnPiece('rubble', at(0, 0, 0), q, vel(), null);
     }
-    if (e.glass && e.glass.alive) spawnParticles(e.glass.pos.clone().applyMatrix4(W), 15, GLASSC, 5, 1.2, 18);
-  } else if (e.type === 'col') {
-    for (const y of [-1, 0, 1]) {
-      const pq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.6), 0, rnd(0.6))));
-      spawnPiece('colPart', at(rnd(0.25), (y * shaft) / 3, rnd(0.25)), pq, vel().add(new THREE.Vector3(rnd(3), 0, rnd(3))), null, true);
-    }
-    for (const s of [-1, 1]) {
-      const rq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.5), 0, rnd(0.5))));
-      spawnPiece('rebar', at(s * 0.14, 0, s * 0.14), rq, vel(), null, true);
-    }
-    for (let i = 0; i < 3; i++) spawnPiece('rubble', at(rnd(0.3), rnd(1), rnd(0.3)), q, vel(), null);
-  } else if (e.type === 'beam') {
-    for (const x of [-1, 1]) spawnPiece('beamHalf', at((x * spanLength) / 4, 0, 0), q, vel(), null, true);
-    for (let i = 0; i < 2; i++) spawnPiece('rubble', at(rnd(0.5), 0, 0), q, vel(), null);
-  } else if (e.type === 'slab') {
-    const o = (S - BEAMW) / 4;
-    for (const [x, z] of [[-o, -o], [o, -o], [-o, o], [o, o]]) spawnPiece('slabQ', at(x, 0, z), q, vel(), slabColor(), true);
-    spawnPiece('rubble', at(0, 0, 0), q, vel(), null);
   }
   // Fizik havuzu dolduğunda son beton çekirdeği kaybetme. Ayrı bir
   // gövde açmadan kendi çizim yuvasını yere ulaşana dek kullanır.
-  if(BLOCK&&kind!=='heat'&&e.type!=='panel'&&pieces.size===before){
+  if(BLOCK&&(LAB||kind!=='heat')&&e.type!=='panel'&&pieces.size===before){
     hideDecos(e);
     const impulse=baseV.clone();
     if(dir&&speed)impulse.addScaledVector(dir,Math.min(14,speed*.55));
@@ -2045,12 +2090,12 @@ function settleInst(B, pk, slot, wp, velocity) {
     const half=KINDS[type]?.half;
     const w=_s.x*(half?2*half[0]:1),y=_s.y*(half?2*half[1]:1),d=_s.z*(half?2*half[2]:1);
     const side=y>d,thickness=side?d:y,yaw=Math.random()*Math.PI*2;
-    const depth=side?y:d,rho=debrisMaterial(type)[0],targetY=terrainH(x,z)+thickness*.5;
+    const depth=side?y:d,rho=furnishings[type]?furnishings[type]/(w*y*d):debrisMaterial(type)[0],targetY=terrainH(x,z)+thickness*.5;
     _q.setFromEuler(_eul.set((side?Math.PI/2:0)+rnd(.11),yaw,rnd(.11),'YXZ'));
     const height=wp.y-targetY;
     // Tek deney binasında her taşıyıcı bu listeye en çok bir kere girer.
     // Rapier bütçesine dokunmadan bütün büyük parçaların düşüşünü göster.
-    if(half&&height>1.2&&(LAB||fallingCores.length<96)){
+    if((half||LAB&&furnishings[type])&&height>1.2&&(LAB||fallingCores.length<96)){
       const vy=Math.min(2,velocity.y);
       const base=LAB?rubble.baseAt(x,z,w,depth,yaw):0;
       const time=flightTime(vy,Math.max(.001,height-base));
@@ -3288,7 +3333,7 @@ function canGrab(){
   if(melee.held||held)return true;
   if(!(inp.grabTime>game.elapsed)){
     inp.grabTime=game.elapsed+.1;
-    inp.near=!!((ARENA&&!dash.on&&!pound.on&&grabTarget())||nearestCar()||nearestPerson());
+    inp.near=!!((ARENA&&!dash.on&&!pound.on&&grabTarget())||nearestCar()||nearestPerson()||looseTarget());
   }
   return inp.near;
 }
@@ -3766,7 +3811,9 @@ function pulseZone(z,i){
     z.dir.copy(f);
     if(!i)Sfx.ignition(p);
     for(const a of victims)if(shotHit(a,p,f,300,r))hurt(a,by,10.5,f,0,0,'B');
-    for(const B of nearbyRay(p,f,300,r)){
+    if(LAB){
+      z.contact=starBurn(p,f)||z.contact;
+    }else for(const B of nearbyRay(p,f,300,r)){
       const span=rayBox(p,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,300);
       if(!span)continue;
       const c=p.clone().addScaledVector(f,span[0]+Math.min(3,(span[1]-span[0])*.5));
@@ -3961,6 +4008,28 @@ function stepSonic(dt){
       const mid=(w.scanned+w.reach)*.5;
       const radius=Math.hypot(w.reach*sonicAperture,mid-w.scanned*sonic.cosine);
       const near=collect(v.copy(p).addScaledVector(dir,mid),radius);
+      if(LAB){
+        // Camla engellenen ilk darbe, arkadaki mobilyayı da devirmesin.
+        // Sorgular bittiğinde aynı dalga cephesindeki parçaları birlikte bırak.
+        const impacted=[];
+        for(const e of buildings[0].elems){
+          if(e.state!=='static'||e.type!=='panel')continue;
+          const item=e.items[0],glass=e.glass?.alive;
+          if(!glass&&(e.guard||!furnishings[item?.m]||item.mass>.15))continue;
+          const at=glass?e.glass.pos:e.pos;
+          const pad=glass?Math.min(1.52,e.glass.size.x*.46):e.half.length();
+          if(crosses(e,at,w.scanned,pad))impacted.push(e);
+        }
+        for(const e of impacted){
+          if(e.glass)shatterGlass(e,e.glass.pos);
+          else{
+            refinePanel(e);
+            const force=Math.min(12,1.24/e.items[0].mass);
+            knockItem(e,e.items[0],'sonic',dir,force,p);
+            settlePanel(e);
+          }
+        }
+      }
       for(const pr of near.props)if(pr.state!=='gone'&&crosses(pr,propCenter(pr),w.scanned,pr.half.length()))
         hitProp(pr,6,'shot',dir,10);
       let budget=16;
@@ -4797,6 +4866,8 @@ function fallingFloor(c,speed,dt){
 let trialQueue=[],trialStart=0,labClock=0,labRun=1;
 let labScan=false,lastScan,lastScanCount=0;
 function labStep(dt){
+  dissipate(hotParts,dt);
+  player.castRubble=Math.max(0,(player.castRubble||0)-dt);
   const b=buildings[0];
   if(!b?.built)return;
   if(b.shock&&game.elapsed-b.shock.time>=.42){
@@ -4839,12 +4910,21 @@ function labStep(dt){
     lastScan=b.labLoad;lastScanCount=standing;
     out.fx.push(['labLoads',labSnapshot(b)]);
   }
-  arena.lab={scan:labScan,run:labRun,cols,intact,broken,panes,load:Math.min(999,Math.round(peak*100)),
+  let shift=0,thermal=0;
+  if(labScan&&b.labLoad){
+    for(const d of b.labLoad.deflection)shift=Math.max(shift,d);
+    for(const p of hotParts)thermal=Math.max(thermal,p.temperature);
+  }
+  arena.lab={scan:labScan,run:labRun,cols,intact,broken,panes,
+    tonnes:Math.round(b.labLoad?.carriedMass||0),mm:Math.round(shift*10000)*.1,heat:Math.round(thermal*100),
+    load:Math.min(999,Math.round(peak*100)),
     pending:trialQueue.length,falling:chunks.size,unstable:failing.has(b)||stressed.has(b)};
 }
 function rebuildLab(){
   const b=buildings[0];
   if(!b?.built)return;
+  hotParts.clear();player.castRubble=0;
+  sentTouched.delete(b.id);
   trialQueue=[];labRun++;labClock=0;labScan=false;lastScan=null;burialTime=0;
   Object.assign(score,{pts:0,combo:1,heat:0,t:0});
   resetPractice(true);
@@ -5365,6 +5445,83 @@ function laserBuilding(B, o, d, maxT, seen, cut) {
     } else if (e.state === 'static') { hitElem(e, BLOCK?cut.dt*715:99999, 'heat', point, null, 0, 0); cut.n++; }
   }
 }
+// İlk temas noktasını, geniş faz kutusunun içinde gerçek cam/duvar
+// hücresine indirge. Eşik aşılmadan ikinci yüzeye enerji geçmez.
+const hotParts=new Set();
+function labContact(e,o,d,limit){
+  if(e.type!=='panel')return {part:e,distance:limit};
+  // İnce korkuluk, karakteri durdurur. Işın iki dikme arasından geçebilir.
+  if(e.guard){
+    const hit=o.clone().addScaledVector(d,limit).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
+    const y=hit.y+.5715;
+    if(y<1.04&&Math.abs(y-.095)>.034&&Math.abs(hit.x-Math.round(hit.x/.145)*.145)>.014)
+      return {part:null,distance:Infinity};
+  }
+  let part=null,distance=Infinity;
+  function test(it,half){
+    if(!it.alive)return;
+    const h=elemRay({pos:it.pos,half,quat:e.quat},o,d,distance);
+    if(h&&h[0]<distance){part=it;distance=h[0];}
+  }
+  for(const it of e.items)test(it,it.hc);
+  if(e.glass)test(e.glass,glassHalf(e.glass));
+  return {part,distance};
+}
+function radiate(e,part,point,d,dt,flux){
+  if(!part||e.state!=='static')return;
+  if(e.glass===part){shatterGlass(e,point);return;}
+  const member=e===part;
+  const kind=member?e.type:e.deck?'deck':e.partition?'partition':e.fixture?'wood':'plaster';
+  const t=warm(part,kind,dt,flux);
+  part.warming=true;hotParts.add(part);
+  e.B.touched=true;
+  if(!part.nextGlow||game.elapsed>=part.nextGlow){
+    // Düzlemi yerel yüzeyden türet. Eğik merdivenlerde de iz yüzeye oturur.
+    const half=member?e.half:part.hc;
+    const at=point.clone().sub(part.pos).applyQuaternion(_inv.copy(e.quat).invert());
+    const local=d.clone().applyQuaternion(_inv);
+    let axis='z',best=Infinity;
+    for(const k of ['x','y','z']){
+      const gap=Math.abs(Math.abs(at[k])-half[k]);
+      if(gap<best){best=gap;axis=k;}
+    }
+    const n=V3();n[axis]=-Math.sign(local[axis])||1;
+    n.applyQuaternion(e.quat);
+    part.mark=member?e.id*32:e.id*32+1+part.r*4+part.c;
+    out.fx.push(['labHeat',...point.toArray(),...n.toArray(),part.mark,t,flux]);
+    part.nextGlow=game.elapsed+.052;
+  }
+  if(member){
+    soften(e,t);
+    hitElem(e,dt*flux*(256+746*t),'heat',point,d,1.7,0);
+  }else if(t>=.999){
+    refinePanel(e);
+    knockItem(e,part,'cut',d,2.7,point);
+    Sfx.sizzle(point);
+    settlePanel(e);
+  }
+}
+function discharge(e){
+  if(e.mark!==undefined)out.fx.push(['labCool',e.mark]);
+  if(e.items)for(const it of e.items)if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
+}
+function starBurn(eye,dir){
+  const b=buildings[0],hits=[];
+  traceStructure(b,eye,dir,300,[0,300],hits,false,true);
+  hits.sort((a,b)=>a.toi-b.toi);
+  for(const h of hits){
+    const e=h.ref.elem;
+    const {part,distance}=labContact(e,eye,dir,h.toi);
+    if(!part)continue;
+    const spot=eye.clone().addScaledVector(dir,distance);
+    radiate(e,part,spot,dir,.125,3.6);
+    // Dar çekirdek keser, çevrede kalan yüzey daha düşük basınç alır.
+    impactStructures(spot,2.55,'shot',dir,118);
+    spawnParticles(spot,10,SPARK,9,.45,5);
+    return spot;
+  }
+}
+
 function laserCast(o, d, seen, cut) {
   laserRay.origin = { x: o.x, y: o.y, z: o.z };
   laserRay.dir = { x: d.x, y: d.y, z: d.z };
@@ -5377,6 +5534,12 @@ function laserCast(o, d, seen, cut) {
     return true;
   }, undefined, undefined, undefined, playerBody);
   analyticHits(o, d, end, hits);
+  if(LAB){
+    for(const h of hits)if(h.ref.elem?.type==='panel'){
+      const contact=labContact(h.ref.elem,o,d,h.toi);
+      h.toi=contact.distance;h.part=contact.part;
+    }
+  }
   laserHitsLale(o, d, end);
   laserHitsCivs(o, d, end);
   hits.sort((a, b) => a.toi - b.toi);
@@ -5384,8 +5547,18 @@ function laserCast(o, d, seen, cut) {
   for (const h of hits) {
     if (h.toi > end) break;
     const ref = h.ref;
-    if (ref.chunk) continue;
+    if (ref.chunk&&!LAB) continue;
     const point = o.clone().addScaledVector(d, h.toi);
+    if(LAB&&(ref.elem||ref.chunk||ref.piece)){
+      end=h.toi;first=point;
+      const target=h.part||ref.elem||ref.piece;
+      if(target&&!seen.has(target)){
+        seen.add(target);
+        if(ref.elem)radiate(ref.elem,target,point,d,cut.dt,1);
+        else if(ref.piece)hitPiece(ref.piece,162*cut.dt,'heat',d,1);
+      }
+      break;
+    }
     if (!first) first = point;
     if (ref.stop) { end = h.toi; break; }
     if (ref.ship) { if (!seen.has(ref.ship)) { seen.add(ref.ship); damageShip(ref.ship, 420 * cut.dt, point); } if (cut.sparks++ < 6) spawnParticles(point, 2, SPARK, 5, 0.5, 14); continue; }
@@ -5813,7 +5986,8 @@ function updatePound() {
     // Delinemeyen bir taşıyıcının üstünde dalış sonsuza dek tekrarlanmasın.
     if(BLOCK&&player.contact&&player.vel.y>-.1){
       pound.on=false;
-      impactStructures(player.pos,2.35,'slam',null,310*titanForce(player));
+      const gain=LAB&&player.hero==='solar'?Math.min(1.95,1+Math.max(0,pound.y0-player.pos.y)*.036):1;
+      impactStructures(player.pos,2.35*Math.sqrt(gain),'slam',null,310*titanForce(player)*gain);
       Sfx.slam();shake=Math.max(.45,shake);
     }
     return;
@@ -5823,6 +5997,11 @@ function updatePound() {
   const c = player.pos.clone(); c.y -= 0.9;
   const Rw = poundRadius(pound.y0 - gy),power=titanForce(player);
   if(melee.held&&player.hero==='solar')releaseRival(true,true);
+  if(LAB&&player.hero==='solar'){
+    const depth=Math.min(1,Math.max(0,pound.y0-gy)/27);
+    if(depth>.2)impactCrater(c,5+18*depth,.34+depth);
+    out.fx.push(['labDust',...c.toArray(),2+5*depth,.62+depth,0,0]);
+  }
   if(player.hero==='volta')out.fx.push(['storm',...c.toArray(),0]);
   if(player.hero==='hukum')out.fx.push(['spikes',...c.toArray(),Math.min(Rw,16)]);
   if(player.hero==='titan'){
@@ -6246,7 +6425,8 @@ function updateCamera() {
 function syncPieces() {
   const dead = [], now = nowS();
   for (const p of pieces.values()) {
-    if (now - p.born > p.K.life) { dead.push(p); continue; }
+    if(p.launch)thrownContact(p);
+    if (now - p.born > p.K.life&&!(LAB&&p.K.big&&p.body.isSleeping())) { dead.push(p); continue; }
     const b = p.body;
     if (!p.dirty && b.isSleeping()) continue;
     const t = b.translation();
@@ -6541,9 +6721,74 @@ function updateFlyingPeople(dt) {
     else { h.ref.pos.copy(land); killResident(h.ref); }
   }
 }
+// Aynı Rapier gövdesini yerden al ve fırlat. Elde çarpışma devre dışı,
+// bırakıldığında kütle ve hız tekrar gerçek gövdeye aittir.
+function looseTarget(){
+  if(!LAB||player.hero!=='solar')return null;
+  const facing=lookDir(),eye=player.pos.clone().addScaledVector(UP,.47);
+  let best=null,score=Infinity;
+  for(const p of pieces.values()){
+    if(!p.alive||p.launch||!(p.K.big||p.K.shape||p.kind==='rubble'||furnishings[p.kind]))continue;
+    const line=V3().copy(p.body.translation()).sub(eye),d=line.length();
+    if(d>7||!d||p.body.mass()>2.5)continue;
+    line.divideScalar(d);
+    const aim=facing.dot(line),rank=d*.29+3.4*(1-aim);
+    if((d>2&&aim<.66)||rank>=score||!clearShot(eye,line,d-.12))continue;
+    score=rank;best=p;
+  }
+  return best;
+}
+function carryPiece(p){
+  const pov=camMode==='pov',dir=lookDir();
+  const pos=player.pos.clone().addScaledVector(UP,pov?.72:1.72);
+  const reach=Math.min(pov?1.6:.86,surfaceDistance(pos,dir,2)-p.thin);
+  pos.addScaledVector(dir,Math.max(.15,reach));
+  if(pov)pos.addScaledVector(UP,-.64);
+  p.body.setTranslation(pos,true);
+  p.body.setRotation(new THREE.Quaternion().setFromAxisAngle(UP,player.yaw),true);
+  p.born=nowS();p.dirty=true;
+}
+function throwPiece(p){
+  const at=V3().copy(p.body.translation());
+  const aim=crosshair(105).sub(at).normalize();
+  const speed=57/Math.sqrt(1+.72*held.weight);
+  held=null;
+  p.col.setEnabled(true);
+  p.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+  p.body.enableCcd(true);
+  const v=aim.multiplyScalar(speed).addScaledVector(UP,2.3).addScaledVector(player.vel,.36);
+  p.body.setLinvel(v,true);p.body.setAngvel(V3(2.4,-1,.7),true);
+  p.launch={v,time:game.elapsed};p.dirty=true;
+  player.castRubble=.38;
+  Sfx.punch(at,false,'solar');
+}
+function thrownContact(p){
+  const {v,time}=p.launch;
+  const now=V3().copy(p.body.linvel());
+  if(game.elapsed-time>2.5){p.launch=null;return;}
+  const delta=v.distanceTo(now);
+  v.copy(now);
+  if(delta<6)return;
+  const spot=V3().copy(p.body.translation()),impulse=Math.min(1.8,delta*Math.sqrt(p.body.mass())/24);
+  const saved=curActor;
+  curActor='me';p.launch=null;
+  impactStructures(spot,Math.max(1,p.thin+1.3*impulse),'shot',null,680*impulse);
+  curActor=saved;
+  out.fx.push(['impact',...spot.toArray(),0xffd18b,.85+impulse],
+    ['labDust',...spot.toArray(),1.2+impulse,Math.max(.3,impulse),0,0]);
+  Sfx.brick(spot);
+}
+
 function grabOrThrow() {
   if (held) return held.person ? throwPerson(held) : throwHeld();
   if(ARENA && !dash.on && !pound.on && tryGrab())return;
+  const loose=looseTarget();
+  if(loose){
+    held={piece:loose,weight:loose.body.mass()};
+    loose.col.setEnabled(false);
+    loose.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+    carryPiece(loose);Sfx.grab();return;
+  }
   const per = nearestPerson();
   const car = nearestCar();
   const carD = car ? propCenter(car).distanceTo(player.pos) : Infinity;
@@ -6573,6 +6818,7 @@ function throwHeld() {
   if (held && held.person) return throwPerson(held);
   const p = held;
   if (!p || !useEnergy(COST.throw)) return;
+  if(p.piece)return throwPiece(p.piece);
   held = null;
   const f = lookDir();
   const pose=heldMatrix(p,_m);
@@ -6870,6 +7116,11 @@ function dashCarve(a, b, R = DASH_R,power=1) {
   if (len < 1e-3) return 0;
   const dir = seg.clone().divideScalar(len);
   const mnx = Math.min(a.x, b.x) - R, mxx = Math.max(a.x, b.x) + R, mnz = Math.min(a.z, b.z) - R, mxz = Math.max(a.z, b.z) + R, mny = Math.min(a.y, b.y) - R;
+  // Solar'ın kinetik etkisi, geçilen yolun adım sayısından bağımsızdır.
+  if(LAB&&player.hero==='solar'&&dash.on){
+    const factor=Math.min(1,player.vel.length()/450);
+    power*=.58+1.93*factor*factor;
+  }
   const pushV = dir.clone().multiplyScalar(45*power);
   let hits = 0;
   for (const B of nearbyBounds(mnx, mnz, mxx, mxz)) {
@@ -7642,7 +7893,7 @@ function postState() {
       mine:b.attacker===player && game.elapsed-b.attackedAt<.55,yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack && (!BLOCK||b.attack.target===player) ? (1-b.windup)*b.attack.duration : null,
       attackType: b.boss && campaign.warning ? 'Alan saldırısı' : !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
     story: STORY ? {...campaign,route:undefined} : null,
-    player: { ...fighterState(player),gravity:player.hero==='esik'&&!!endsAt(null,'gravity'),yaw:player.yaw,canGrab:canGrab(), grip:melee.grip,strikePoint:punchAnim&&strikePoint?strikePoint.toArray():null, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, heldCar:held?.type==='car'?held.slot:-1, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
+    player: { ...fighterState(player),gravity:player.hero==='esik'&&!!endsAt(null,'gravity'),yaw:player.yaw,canGrab:canGrab(), grip:melee.grip,strikePoint:punchAnim&&strikePoint?strikePoint.toArray():null, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, rubbleKg:held?.piece?Math.round(held.weight*1000):0,castRubble:player.castRubble||0, heldCar:held?.type==='car'?held.slot:-1, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { ...arena, leftBots: bots.filter(b => b.hp > 0).length, state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },
@@ -7710,7 +7961,7 @@ function tick() {
     return;
   }
   sleeping = false;
-  spawnBudget = SPAWN_PER_FRAME;
+  spawnBudget = LAB&&inp.touch?20:SPAWN_PER_FRAME;
   spallBudget = 12;
   punchCd = Math.max(0, punchCd - dt);
   slamCd = Math.max(0, slamCd - dt);
@@ -7725,7 +7976,7 @@ function tick() {
   { const _t = performance.now(); processActivation(); sect('processActivation', _t); }
   { const _t = performance.now(); smashThrough(); sect('smashThrough', _t); }
   { const _t = performance.now(); updateCamera(); sect('updateCamera', _t); }
-  const firing = inp.locked && (inp.heat||inp.trigger) && !melee.held && !parry.open && canAttack(player);
+  const firing = inp.locked && !held?.piece && (inp.heat||inp.trigger) && !melee.held && !parry.open && canAttack(player);
   inp.trigger=false;
   if(player.hero==='titan'||player.hero==='hukum')loadStone(dt,firing);
   else if(firing && player.hero!=='solar' && (!dash.on||player.hero==='pulse') && !pound.on)fireWeapon(player,lookDir());
@@ -7744,7 +7995,7 @@ function tick() {
   updateDrones(dt);
   updateRace(dt);
   { const _t = performance.now(); updateCivilians(dt); sect('updateCivilians', _t); }
-  if (held) { if (held.person) writePerson(held, heldPersonMatrix(_m)); else held.T.mesh.setMatrixAt(held.slot, heldMatrix(held, _m)); }
+  if (held) { if(held.piece)carryPiece(held.piece);else if (held.person) writePerson(held, heldPersonMatrix(_m)); else held.T.mesh.setMatrixAt(held.slot, heldMatrix(held, _m)); }
   { const _t = performance.now(); updateFlyingPeople(dt); sect('updateFlyingPeople', _t); }
   { const _t = performance.now();
     for (let n = 0, tries = 0; n < 2 && tries < buildings.length; tries++) {

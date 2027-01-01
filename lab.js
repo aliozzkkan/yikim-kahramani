@@ -1,10 +1,13 @@
 // Bir deneyde tek bina. Cephe modülleri ve ölçüm sahası bu yerleşimi paylaşır.
-export const labTypes=['labWindow','labBalcony','labEntry','labShop','labCap'];
+// Kütleler ton. Kutu hacmi, koltuk ve rafın boşluklarını da kapsar.
+export const furnishings={labRail:.084,labSofa:.082,labTable:.031,labBed:.105,labShelf:.124,labKitchen:.246,labHvac:.322};
+export const labTypes=['labWindow','labBalcony','labEntry','labShop','labCap','labFins',
+  'labDeck','labDrape','labPlant','labCafe','labRx','labCup','labCross',...Object.keys(furnishings)];
 export const labArea=96*96;
-export const labYaw=.255,labPitch=.264;
+export const labYaw=.255,labPitch=.323;
 export function laboratory(){
-  const block={x0:-10,z0:-8,nx:5,nz:4,ny:5,lab:true,name:'SAHİL HAN',front:0,
-    kind:'apartment',address:['KAHVE','arcade',0xbf7952,0x193e42,'flat',0]};
+  const block={x0:-10,z0:-8,nx:5,nz:4,ny:6,lab:true,name:'KORU 24',front:0,
+    kind:'apartment',address:['KAHVE','arcade',0xece8dd,0x313c40,'flat',0]};
   return {name:'Yıkım Laboratuvarı',lab:true,neighborhood:true,area:labArea,spawnYaw:labYaw,
     bounds:{minX:-48,maxX:48,minZ:-48,maxZ:48,ceiling:46},
     spawns:[[7.6,30]],buildings:[block],props:[],sites:[],blvd:[],roads:[],extension:[],areas:[],trees:[],groves:[]};

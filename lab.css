@@ -24,3 +24,5 @@ body:is(.menu,.starting,.finished) #labConsole,body.lab #combatHint,body.lab #os
 #labConsole div button{background:#153844;color:#70ece0;padding:4px 8px;min-height:26px;margin-left:5px}
 #labConsole div button[aria-pressed=true]{background:#68dfd3;color:#06292a}
 #labConsole div button[aria-pressed=true]::after{content:"";display:block;position:absolute;top:100%;left:12%;width:76%;height:4px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#48decf 0 50%,#ffba36 50% 75%,#ff392d 75%)}
+
+#labConsole output{grid-column:1/-1;text-align:center;color:#9edfe4;padding:2px 0 4px;font-size:.97em;font-variant-numeric:tabular-nums}

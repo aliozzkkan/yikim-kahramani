@@ -80,7 +80,7 @@ function solve(graph,massOf,hp,original){
   const live=e=>original||active(e);
   direct[0]=tied[0]=1;
   for(const e of elements)if(live(e)&&e.type!=='panel'){
-    const f=original?1:clamp((e.hp??hp[e.type])/hp[e.type],0,1);
+    const f=original?1:clamp((e.hp??hp[e.type])/hp[e.type],0,1)*(1-(e.softening||0));
     strength[e.id]=f;
     const edge=member[e.id];
     if(edge&&f)stiff[e.id]=edge.k*(.14+.86*f*f);
@@ -101,7 +101,7 @@ function solve(graph,massOf,hp,original){
     support[id]=e.type==='col'&&direct[b]?1:2;
     loads[id]=massOf(e,original);
   }
-  const slabs=[],wallCuts=[];
+  const slabs=[],wallCuts=[],torsion=new Float64Array(len);
   for(const e of elements)if(e.type==='slab'&&strength[e.id]){
     const beams=e.nbrs.filter(u=>u.type==='beam'&&support[u.id]);
     if(!beams.length)continue;
@@ -118,7 +118,19 @@ function solve(graph,massOf,hp,original){
     }
     if(!links.length)continue;
     support[e.id]=2;loads[e.id]=massOf(e,original);
-    for(const u of links)loads[u.id]+=loads[e.id]/links.length;
+    // Korkuluk önce konsola, konsol da taşıyıcı kirişe yük verir.
+    // Bağlantılı panellerin sahibi üretim sırasında her zaman önce gelir.
+    for(const link of links){
+      const u=link.deck?link.fixture:link;
+      const load=loads[e.id]/links.length;
+      loads[u.id]+=load;
+      if((e.deck||link.deck)&&u.type==='beam'){
+        // Kirişin uzun eksenine dik uzaklık. Düşey yükü ikinci kez
+        // eklemeden dışarı taşan konsolun burulma momentini tut.
+        const dx=e.pos.x-u.pos.x,dz=e.pos.z-u.pos.z,q=u.quat;
+        torsion[u.id]+=load*(dx*2*q.y*q.w+dz*(1-2*q.y*q.y));
+      }
+    }
   }
   for(const {e,beams} of slabs){
     const id=e.id;
@@ -160,7 +172,7 @@ function solve(graph,massOf,hp,original){
   }
   for(const {e,beams} of slabs)for(const beam of beams)
     deflection[e.id]=Math.max(deflection[e.id],deflection[beam.id]);
-  return {loads,transfer,deflection,support,ratios,strength,groundMass,carriedMass,wallCuts};
+  return {loads,transfer,torsion,deflection,support,ratios,strength,groundMass,carriedMass,wallCuts};
 }
 
 // Yatay desteği kesilmiş bir kolon dizisini tek parça kabul et. Bir
@@ -211,6 +223,10 @@ export function loadPaths(B,massOf,hp,shock){
       const capacity=beam?Math.max(6.6*member[id].area,2.64*design.loads[id]):
         Math.max(15*member[id].area,1.96*design.loads[id]);
       stress=loads[id]*tension/capacity;
+      if(beam&&state.torsion[id]){
+        const twist=state.torsion[id]/(2*e.half.y*capacity*2.4);
+        stress=Math.hypot(stress,twist);
+      }
       if(!beam){
         const length=free[member[id].b]+2*e.half.y;
         const slender=length/(18*2*Math.min(e.half.x,e.half.z));
@@ -262,7 +278,7 @@ export function labStages(parts,origin,B,shock,massOf){
     first=Math.min(first,floor(e));
     const x=e.pos.x-origin.x,z=e.pos.z-origin.z;
     const d=Math.hypot(x,z),along=d?(x*vx+z*vz)/d:0;
-    const integrity=hp[e.type]?clamp((e.hp??hp[e.type])/hp[e.type],0,1):1;
+    const integrity=hp[e.type]?clamp((e.hp??hp[e.type])/hp[e.type],0,1)*(1-(e.softening||0)):1;
     const anchored=e.nbrs.some(n=>!activeParts.has(n)&&active(n)&&connected(n));
     front.set(e,d*(1-force*.47*along)+2.2*integrity+(anchored?1.45:0));
     weight.set(e,Math.max(.005,massOf(e)));

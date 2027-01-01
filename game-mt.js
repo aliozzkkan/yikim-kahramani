@@ -1,5 +1,5 @@
 import {frontIndices,facingBox,districtCut} from './mobile-district.js?v=179';
-import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=182';
+import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=187';
 import {createFacadeLod} from './facade-lod.js?v=172';
 import {sections,detailStep,aerialNear} from './city-lod.js?v=172';
 import {titanScale} from './titan-kit.js?v=171';
@@ -26,7 +26,7 @@ import {istiklal} from './istiklal.js?v=182';
 import {neighborhood} from './neighborhood.js?v=182';
 import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
-import {laboratory,labYaw,labPitch} from './lab.js?v=183';
+import {laboratory,labYaw,labPitch,furnishings} from './lab.js?v=187';
 const LAB=BLOCK&&sel.district==='lab';
 document.body.classList.toggle('lab',LAB);
 const ISTIKLAL=BLOCK&&['istiklal','taksim'].includes(sel.district);
@@ -40,7 +40,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=186';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=187';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -137,7 +137,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:186, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:187, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -170,7 +170,7 @@ const graphics=hybridRenderer(renderer,cinema,settings,software,compactScreen);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2500);
 // Gün batımına yakın sıcak ışık (sahil şehri havası)
-const azimuth=DUSK ? (MAP==='manhattan'?18:72) : 215;
+const azimuth=LAB?34:DUSK ? (MAP==='manhattan'?18:72) : 215;
 const SUN_DIR=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(DUSK?81:66),THREE.MathUtils.degToRad(azimuth));
 function makeSky() {
   const sky = new Sky();
@@ -228,7 +228,8 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 1, far: 700 });
 sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.04;
+sun.shadow.normalBias = LAB?.016:.04;
+if(LAB)sun.shadow.bias=-.000042;
 if (urban) {
   sun.color.set(DUSK?0xffa264:0xffdbb6);
   sun.intensity = DUSK ? 3.15 : midtown ? 4.15 : 3.95;
@@ -476,9 +477,9 @@ const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){
   const signs=avenue?.buildings.map(b=>b.name),addresses=avenue?.buildings.map(b=>b.address);
   STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial(signs,addresses,ISTIKLAL);
-  STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial(signs,addresses);
+  STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial(signs,addresses,LAB);
 }
-const labTools=LAB?await import('./lab-view.js?v=184'):null;
+const labTools=LAB?await import('./lab-view.js?v=187'):null;
 if(LAB){
   await labTools.labBuilding(STATIC_GEO,STATIC_MAT,mobileDistrict);
   boxTypes.clear();
@@ -488,7 +489,7 @@ bridgeView?.detailBridge(STATIC_MAT);
 const cityLod=createFacadeLod();
 const isAccent=type=>type==='deco'||type==='marquee';
 for(const k in STATIC_MAT)cityLod.patch(chunkPatch(STATIC_MAT[k]),isAccent(k)?'accent':'panel');
-STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = urban ? cityLod.patch(chunkPatch(flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW])),'panel') : STATIC_MAT.slab;
+STATIC_MAT.colI = STATIC_MAT.col; STATIC_MAT.beamI = STATIC_MAT.beam; STATIC_MAT.slabI = urban&&!LAB ? cityLod.patch(chunkPatch(flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW])),'panel') : STATIC_MAT.slab;
 if(mobileDistrict)for(const mat of new Set([...boxTypes].map(key=>STATIC_MAT[key])))facingBox(mat);
 
 // Gerçek harita (OpenStreetMap) + arazi (simülasyonla aynı formül: terrain.js)
@@ -862,7 +863,7 @@ const KIND_RENDER = {
   rebar: [new THREE.CylinderGeometry(0.035, 0.035, 1.8, 5), MAT.steel],
   brick: [UNIT, MAT.brick], stucco: [UNIT, MAT.stucco], metal: [UNIT, MAT.metal],
 };
-labTools?.labPieces(KIND_RENDER);
+labTools?.labPieces(KIND_RENDER,STATIC_GEO);
 // İstanbul'da palmiye yerine yapraklı ağaç (çınar / ıhlamur görünümü)
 function makeTreeGeo() {
   const parts = [colorize(new THREE.CylinderGeometry(0.22, 0.36, 5.5, 8).translate(0, 2.75, 0), () => new THREE.Color(0.33, 0.27, 0.2))];
@@ -1495,7 +1496,7 @@ function updatePounds(dt){
 }
 function spawnRing(p){ impacts.wave(p.x,p.y,p.z,14); }
 import {sonic as solarPulse} from './solar-kit.js?v=186';
-import {solarRays} from './solar-rays.js?v=186';
+import {solarRays} from './solar-rays.js?v=187';
 const rays=solarRays(scene);
 const heatLight = new THREE.PointLight(hero.beamColor, 0, 18, 1.5);
 scene.add(heatLight);
@@ -2093,7 +2094,10 @@ function applyQuality(level) {
     sun.shadow.mapSize.set(q.shadow, q.shadow);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
-  Object.assign(sun.shadow.camera, { left: -q.shR, right: q.shR, top: q.shR, bottom: -q.shR });
+  // Deneyde tüm taşıyıcılar aynı 20 × 16 m parselde. Sabit ışık merkezi
+  // hareketli kamerada ince korkuluk gölgelerinin yüzmesini de önler.
+  const shadowRadius=LAB?32:q.shR;
+  Object.assign(sun.shadow.camera, { left: -shadowRadius, right: shadowRadius, top: shadowRadius, bottom: -shadowRadius });
   sun.shadow.camera.updateProjectionMatrix();
   qual.shEvery = q.shEvery;
   qual.shadowReady=false;
@@ -2104,7 +2108,7 @@ function applyQuality(level) {
   camera.far=Math.max(600,far+100);camera.updateProjectionMatrix();
   propDist = q.prop * k;
   updatePropViews(true);
-  worker.postMessage({ t: 'set', touch:IS_TOUCH,maxFreePieces: q.pieces, buildR: Math.max(BLOCK?72:95, Math.round(q.buildR * k)) });
+  worker.postMessage({ t: 'set', touch:IS_TOUCH,maxFreePieces: LAB&&mobileDistrict?Math.min(108,q.pieces):q.pieces, buildR: Math.max(BLOCK?72:95, Math.round(q.buildR * k)) });
 }
 // Kamera matrisini prop, kat ve şehir görünürlüğünden önce güncelle.
 // Kulelerin ve çatıların dibinde eller, kahraman ve duvarlar kesilmesin.
@@ -2819,6 +2823,7 @@ function updateInteriorVis(dt){
           if(a.array[k]===0 && ((u.interior && b.hideInner) || transforms[off+13]<b.low || transforms[off+13]>b.high))continue;
           if(u.slots){
             // Kopmuş parçaların matrisi shader'da değişir. Eski konuma bakarak eleme.
+            if(u.labRoom&&!a.array[k]&&!b.touched&&labTools.hiddenByFloor(pos,transforms,off))continue;
             if(!a.array[k]&&cut.outside(transforms,off,u.halfSq,m.castShadow&&renderer.shadowMap.enabled))continue;
             if(n<dirtyStart&&u.slots[n]===k&&m.geometry.attributes.aLot.array[n]===b.lot){n++;continue;}
             dirtyStart=Math.min(dirtyStart,n);
@@ -2855,11 +2860,18 @@ function addStaticMesh(d) {
   mesh.customDepthMaterial = mobileDistrict&&boxTypes.has(info.type)?boxDepth:CHUNK_DEPTH;
   const interior = info.type.endsWith('I');
   mesh.userData = { cell: info.cell, type:info.type, interior,accent:isAccent(info.type),trim:info.type==='deco'||info.type==='metal' };
-  mesh.castShadow = info.type !== 'glass' && !interior;
+  const room=LAB&&furnishings[info.type]&&info.type!=='labRail'&&info.type!=='labHvac';
+  mesh.userData.labRoom=!!room;
+  mesh.castShadow = info.type !== 'glass' && (!interior||LAB&&!mobileDistrict) && !(mobileDistrict&&room);
+  if(LAB)mesh.receiveShadow=info.type!=='glass';
   if(cut&&info.type!=='roof'){
     const geo=STATIC_GEO[info.type];
     if(!geo.boundingBox)geo.computeBoundingBox();
     const half=geo.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    // Cephe modüllerinin orijini merkezde değil, döşeme kotundadır.
+    if(LAB)half.set(Math.max(half.x,Math.abs(geo.boundingBox.max.x),Math.abs(geo.boundingBox.min.x)),
+      Math.max(half.y,Math.abs(geo.boundingBox.max.y),Math.abs(geo.boundingBox.min.y)),
+      Math.max(half.z,Math.abs(geo.boundingBox.max.z),Math.abs(geo.boundingBox.min.z)));
     mesh.userData.halfSq=half.multiply(half);
     mesh.userData.slots=new Uint32Array(cap);
   }
@@ -3114,6 +3126,7 @@ function applyState(m) {
   for (const i of m.touched) {
     if (urban) { removeTank?.(i); showMidtownBlock(i,false,true); }
     decorations?.remove(i);
+    if(LAB&&!allB[i].touched)cellOf(allB[i]).revision++;
     allB[i].touched = true;
   }
   readLayouts(m);
@@ -3133,6 +3146,11 @@ function applyState(m) {
   const newTrial=LAB&&m.game.lab?.run>1&&m.game.lab.run!==st?.game.lab?.run;
   if(newTrial||TRAINING && m.training.resetAt!==st?.training?.resetAt){
     // Düşük kare hızında eski saldırının görseli yeni ölçüme sarkmasın.
+    if(newTrial){
+      allB[0].touched=false;cellOf(allB[0]).revision++;
+      hero.motion.dustGuard=hero.motion.gust=0;
+      if(hero.solarPose)hero.solarPose.cover=0;
+    }
     graphics.reset();impacts.front.reset();
     skills.clear();
     nextBeamSpark=0;
@@ -3171,7 +3189,7 @@ function spray(kind,x,y,z,force,radius,vx=0,vz=0){
   const k=THREE.MathUtils.clamp(force,.36,3);
   const count=(kind===0?170:kind===2?51:radius<1?32:104)*k*(d>73**2?.33:1);
   graphics.emit(kind,x,y,z,count,(kind===0?22:13)*Math.sqrt(k),radius,TERR.terrainH(x,z),
-    kind===2?.6:1,kind===2?.82:.56,kind===2?1:.16,vx,vz);
+    kind===2?.6:1,kind===2?.82:.56,kind===2?1:.16,vx,vz,LAB?9.81:22);
 }
 function playEffects(m){
   const P = m.parts;
@@ -3184,6 +3202,22 @@ function playEffects(m){
     if(LAB){
       if(f[0]==='labLoads'){labButtons.draw(f[1]);continue;}
       labCloud.event(f,labSound,camera);
+      if(f[0]==='labHeat'&&f[9]>1){
+        graphics.shock(f[1],f[2],f[3],1.13);
+        spray(0,f[1],f[2],f[3],.42,.19,f[4]*3,f[6]*3);
+      }
+      if(f[0]==='collapse'||f[0]==='shear'){
+        const d=camera.position.distanceTo(_v.set(f[1],f[2],f[3]));
+        const force=Math.max(0,1-d/16)*Math.min(1,(f[4]||1)*.64);
+        if(force>(hero.motion.dustGuard||0)){
+          hero.motion.dustGuard=force;
+          // Basınç cephesinin sağ/sol bileşeni, pelerinin omuzdan
+          // eteğe ilerleyen dalgasının yönünü belirler.
+          const dx=camera.position.x-f[1],dz=camera.position.z-f[3];
+          hero.motion.gust=(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw))/Math.max(1,d);
+        }
+      }
+
       if(f[0]==='labHome'){
         player.yaw=labYaw;player.pitch=labPitch;frame.cameraReady=false;
       }
@@ -4104,7 +4138,7 @@ const readMetrics=()=>{
 };
 document.getElementById('resetMetrics').onclick=()=>{times.reset();readMetrics();};
 document.getElementById('saveMetrics').onclick=()=>{
-  const report={build:186,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
+  const report={build:187,mode:MODE,map:avenue?sel.district:MAP,hero:HERO_ID,frames:metrics(),dpr:devicePixelRatio,
     camera:camMode,fov:camera.fov,povFov:settings.povFov,povSpeed:settings.povSpeed,
     viewport:[innerWidth,innerHeight],auto:settings.autoQuality,softFX:settings.softFX};
   const file=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -4123,7 +4157,8 @@ function updateHud(dt) {
   const S2 = st.stats, sp = new THREE.Vector3().fromArray(st.player.vel).length(), G = st.game;
   const P=st.player,spec=heroById(P.hero);
   const move=P.slowed?'Yavaşladı':P.dash||P.flight||P.ram?spec.dash:P.hero==='vega'?'Sıçrayış ×'+P.jumps:spec.move;
-  const velocity=`${Math.round(sp)} m/sn · ${move}${st.player.held?' · Fırlat [G]':''}`;
+  const lifted=P.rubbleKg?' · '+P.rubbleKg+' kg':'';
+  const velocity=`${Math.round(sp)} m/sn · ${move}${lifted}${P.held?' · Fırlat [G]':''}`;
   labButtons?.sync(G.lab);
   const title=LAB?'YIKIM LABORATUVARI   /   '+(G.lab?.run||1)+'\n'+fmtTime(G.elapsed):TRAINING?'TEST SAHASI':BLOCK?districtName.toLocaleUpperCase('tr-TR')+'   /   '+(G.leftBots+1)+' KİŞİ\n'+G.kills+' nakavt · '+fmtTime(G.elapsed)+' · '+(G.countdown?'Çember '+G.countdown+' sn':G.phase===3?'Son düello':Math.ceil(G.radius)+' m'):
     STORY?chapterFor(MAP).city.toLocaleUpperCase('tr-TR')+'   /   '+fmtTime(G.elapsed)+'\n'+G.kills+' nakavt':
@@ -4225,7 +4260,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=186';
+import {viewArms} from './first-person.js?v=187';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }
@@ -4247,7 +4282,9 @@ function updateCameraView(dt) {
     fightView?.aimPoint(st,f,camTarget);
     camera.lookAt(camTarget);
     camera.fov += (povTarget(settings,speed,st?.player.held) - camera.fov) * (1 - Math.exp(-4 * dt));
-    sun.position.copy(pRender).addScaledVector(SUN_DIR, 350); sun.target.position.copy(pRender);
+    if(LAB)sun.target.position.set(0,7,0);
+    else sun.target.position.copy(pRender);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR,350);
     return;
   }
   camera.position.add(_v.subVectors(pRender,followPos)); followPos.copy(pRender);
@@ -4275,8 +4312,9 @@ function updateCameraView(dt) {
   camera.lookAt(camTarget);
   const inertia=settings.shake ? 3.2*hero.surge-2.2*hero.brake : 0;
   camera.fov += ((camMode === 'third' ? 59 : 70) + inertia + Math.min(speed * 0.18, 18) - camera.fov) * (1 - Math.exp(-4 * dt));
-  sun.position.copy(pRender).addScaledVector(SUN_DIR, 350);
-  sun.target.position.copy(pRender);
+  if(LAB)sun.target.position.set(0,7,0);
+  else sun.target.position.copy(pRender);
+  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR,350);
 }
 const predErr = new THREE.Vector3(), previousPrediction = new THREE.Vector3(), predictionVelocity = new THREE.Vector3();
 function predictPlayer(out, stamp) {
@@ -4437,13 +4475,14 @@ function frame(now) {
   qual.frameN = (qual.frameN || 0) + 1;
   renderer.shadowMap.autoUpdate = false;
   const every=qual.shEvery+(settings.autoQuality && qual.ema>22?1:0);
-  const shifted=shadowAnchor.distanceToSquared(pRender)>(QUALITY[qual.level].shR*.23)**2;
+  const shifted=!LAB&&shadowAnchor.distanceToSquared(pRender)>(QUALITY[qual.level].shR*.23)**2;
   renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled && sun.shadow.intensity>0 &&
     (!qual.shadowReady || shifted || qual.frameN%every===0);
   if(renderer.shadowMap.needsUpdate){
     // Işık izdüşümünü gölge dokusunun piksel merkezine sabitle.
     const unit=2*QUALITY[qual.level].shR/sun.shadow.mapSize.x;
-    snapSun(shadowAnchor,pRender,SUN_DIR,unit);
+    if(LAB)shadowAnchor.set(0,7,0);
+    else snapSun(shadowAnchor,pRender,SUN_DIR,unit);
     sun.target.position.copy(shadowAnchor);
     sun.position.copy(shadowAnchor).addScaledVector(SUN_DIR,350);
     qual.shadowReady=true;

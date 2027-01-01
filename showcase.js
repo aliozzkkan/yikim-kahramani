@@ -1,7 +1,7 @@
 // Yalnızca kahraman ekranı açıldığında yüklenir.
 import * as THREE from 'three';
 import {heroById} from './roster.js?v=186';
-import {solarRays} from './solar-rays.js?v=186';
+import {solarRays} from './solar-rays.js?v=187';
 import {heroLight} from './heroes/light.js?v=166';
 import { makeHero, poseHero,prepareHero } from './fighters.js';
 

@@ -2,9 +2,15 @@
 
 Taksim Meydanı, İstiklal Caddesi veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=186) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=187) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
 [**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=182) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+
+**v187 · Koru 24**
+
+[**Solar ile Yıkım Laboratuvarı’nı aç**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=solar&v=187) · [On aşama, görüntüler ve deneyler](docs/v187.md)
+
+Altı katlı İstanbul apartmanında vitrini E ile kır, taşıyıcıyı F ile ısıt ve kopan beton parçasını G ile fırlat. H ile yükü ve ısıyı izle. 1–4 ile aynı koşullarda dört farklı deneyi tekrarla. R binayı yeniler.
 
 **v186 · Solar’ın Ses Dalgası ve yeni ışın animasyonları**
 
@@ -22,7 +28,7 @@ Kiriş kırıldığında kolonlar kat birleşiminde kesintisiz devam eder. Lazer
 
 **v183 · Yıkım Laboratuvarı**
 
-[**Beş katlı binayı Titan ile sına**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=titan&v=183) · [Görüntüler, on aşama ve testler](docs/v183.md)
+[**Laboratuvarı Titan ile aç**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=titan&v=183) · [Görüntüler, on aşama ve testler](docs/v183.md)
 
 Rakipsiz sahada herhangi bir kahramanla binaya hasar ver. H ile yük dağılımını gör, 1–4 ile vitrin, köşe, ön sıra ve tüm zemin kolonlarını dene. R ile binayı yeniden kur. Telefonda ekranın üstündeki düğmeleri kullan.
 
