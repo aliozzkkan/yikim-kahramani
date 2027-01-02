@@ -5,8 +5,10 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {resource} from './resources.js';
 import {cells} from './lab-cells.js?v=188';
 import {labTypes,furnishings} from './lab.js?v=188';
-import {heatMarks,sections,seams} from './lab-effects.js?v=188';
-import {guideSteps} from './lab-cut.js?v=188';
+import {heatMarks,sections,seams} from './lab-effects.js?v=189';
+import {skins,skinIndices} from './lab-cladding.js?v=189';
+import {drills} from './lab-guides.js?v=189';
+import {guideSteps} from './lab-cut.js?v=189';
 import {mineral} from './lab-surface.js?v=188';
 import {detailBudget,labDust} from './lab-dust.js?v=188';
 
@@ -46,12 +48,14 @@ function plaster(mobile){
   });
 }
 
-function coat(map,normalMap,stone,micro,mobile){
+function coat(map,normalMap,stone,micro,mobile,parquet){
   const m=new T.MeshStandardMaterial({map,normalMap,roughnessMap:map,roughness:stone?.94:.88,
     normalScale:new T.Vector2(.72,.72)});
   m.onBeforeCompile=sh=>{
     sh.uniforms.rock={value:micro||map};
-    sh.vertexShader='varying vec2 edgeUv;varying float elevation;\n'+sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+    const floors=parquet?'varying float finishCode;':'';
+    if(parquet)sh.uniforms.parquet={value:parquet};
+    sh.vertexShader=floors+(parquet?'attribute vec2 cutFace;':'')+'varying vec2 edgeUv;varying float elevation;\n'+sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
       // Modülün değişmez ilk konumu. Düşüş sırasında sıva kaymaz.
       #ifdef USE_INSTANCING
       vec3 p=(chunkRestM()*vec4(position,1.)).xyz;
@@ -61,13 +65,13 @@ function coat(map,normalMap,stone,micro,mobile){
       vec2 plane=abs(n.y)>.5?p.xz:vec2(abs(n.z)>.5?p.x:p.z,p.y);
       #else
       vec2 plane=uv;
-      elevation=uv.y;
+      ${parquet?'elevation=cutFace.x;finishCode=cutFace.y;':'elevation=uv.y;'}
       edgeUv=vec2(.5);
       #endif
       vMapUv=plane*.61;
       vRoughnessMapUv=plane*.48;
       vNormalMapUv=plane*.87;`);
-    sh.fragmentShader='uniform sampler2D rock; varying vec2 edgeUv;varying float elevation;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    sh.fragmentShader=floors+(parquet?'uniform sampler2D parquet;':'')+'uniform sampler2D rock; varying vec2 edgeUv;varying float elevation;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       // Match relief to the surface tangent basis. Clamp at grazing angles.
       vec2 coord=vMapUv*.39;
       vec3 toEye=normalize(vViewPosition);
@@ -94,7 +98,17 @@ function coat(map,normalMap,stone,micro,mobile){
       float seam=smoothstep(.002,.026,min(dist.x,dist.y));
       float dirt=smoothstep(.12,1.26,elevation+.21*diffuseColor.r);
       diffuseColor.rgb*=mix(vec3(.54,.51,.44),vec3(1.08),dirt);
-      diffuseColor.rgb*=mix(${stone?'.82':'.965'},1.,seam);`)
+      diffuseColor.rgb*=mix(${stone?'.82':'.965'},1.,seam);
+      ${parquet?`if(finishCode>.5){
+        vec2 f=vMapUv/.61;
+        bool wood=finishCode>1.5;
+        vec2 t=wood?vec2(f.x*4.,f.y*.66):f*1.45;
+        vec2 aa=max(vec2(.005),fwidth(t)*.5);
+        if(wood)t.y+=fract(floor(t.x)*.37);
+        vec2 lines=smoothstep(vec2(.011)-aa,vec2(.011)+aa,.5-abs(fract(t)-.5));
+        vec3 base=wood?texture2D(parquet,f*.249).rgb*1.52:vec3(.292,.255,.19);
+        diffuseColor.rgb=base*mix(.65,1.,lines.x*lines.y);
+      }`:''}`)
     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=mix(clamp(roughnessFactor+.24*(1.-grain.r),.42,.95),.19+.26*(1.-grain.b),marble);`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -102,7 +116,7 @@ function coat(map,normalMap,stone,micro,mobile){
       normal=normalize(normal+scale*(U*dFdx(relief)+V*dFdy(relief))*.46);`);
 
   };
-  m.customProgramCacheKey=()=>stone?'lab-travertine':'lab-lime';
+  m.customProgramCacheKey=()=>parquet?'lab-cut':stone?'lab-travertine':'lab-lime';
   return m;
 }
 
@@ -206,7 +220,15 @@ export async function labBuilding(geo,mats,mobile,renderer){
   for(const name of labTypes){
     const mod=src.scene.getObjectByName(name);
     if(!mod?.geometry?.attributes.color)throw new Error('Eksik cephe parçası '+name);
-    geo[name]=mod.geometry;
+    if(Object.hasOwn(skins,name)){
+      for(const [part,index] of Object.entries(skinIndices(name,mod.geometry))){
+        if(geo[part])continue;
+        const g=geo[part]=new T.BufferGeometry();
+        for(const [key,attribute] of Object.entries(mod.geometry.attributes))g.setAttribute(key,attribute);
+        g.setIndex(index);
+        if(part!==name)mats[part]=millwork(surface[0]);
+      }
+    }else geo[name]=mod.geometry;
     if(furnishings[name]){
       const g=geo[name],size=new T.Vector3();
       g.center();g.boundingBox.getSize(size);
@@ -223,7 +245,7 @@ export async function labBuilding(geo,mats,mobile,renderer){
   }
   geo.glass=new T.BoxGeometry();
   mats.glass=balconyGlass();
-  const slice=coat(...surface,false,micro,mobile);
+  const slice=coat(...surface,false,micro,mobile,mats.roomI.userData.parquet);
   slice.vertexColors=true;slice.side=T.DoubleSide;
   return slice;
 }
@@ -281,23 +303,48 @@ export function labClouds(scene,mobile,spill=false,material){
 export {labAcoustics} from './lab-acoustics.js?v=188';
 
 export function labControls(scene,dispatch,solar=false){
-  const circle=new T.RingGeometry(1.016,1.043,guideSteps);
-  const indices=circle.index.array.slice();
-  let lastArcs;
+  const circle=new T.RingGeometry(.981,1.019,guideSteps);
+  const line=new T.PlaneGeometry(.53,.039,guideSteps);
+  const ringBorder=new T.RingGeometry(.964,1.036,guideSteps);
+  const lineBorder=new T.PlaneGeometry(.53,.075,guideSteps);
+  const all=new Map([circle,line,ringBorder,lineBorder].map(g=>[g,g.index.array.slice()]));
+  let lastArcs,mode;
   function sketch(v){
     guide.visible=!!v.guide;
-    if(!guide.visible||lastArcs===v.arcs)return;
-    lastArcs=v.arcs;
-    let n=0;
-    for(let i=0;i<guideSteps;i++)if(!lastArcs||lastArcs[i]==='1'){
-      for(let j=0;j<6;j++)circle.index.array[n++]=indices[i*6+j];
-    }
-    circle.index.needsUpdate=true;
-    circle.setDrawRange(0,n);
+    if(!guide.visible||mode===v.drill&&lastArcs===v.arcs)return;
+    const trial=drills[v.drill]||drills.labSection;
+    guide.position.fromArray(trial.surface);
+    start.fromArray(trial.start);start.y+=.75;
+    guide.rotation.set(...trial.rotation);
+    guide.scale.setScalar(trial.radius||1);
+    guide.geometry=trial.line?line:circle;
+    rim.geometry=trial.line?lineBorder:ringBorder;
+    updateSegments(guide.geometry,v.arcs);
+    updateSegments(rim.geometry,v.arcs);
+    lastArcs=v.arcs;mode=v.drill;
   }
-  const guide=new T.Mesh(circle,new T.MeshBasicMaterial({color:0xffd589,transparent:true,opacity:.72,
+  function updateSegments(geometry,arcs){
+    const indices=all.get(geometry);
+    let n=0;
+    for(let i=0;i<guideSteps;i++)if(!arcs||arcs[i]==='1'){
+      for(let j=0;j<6;j++)geometry.index.array[n++]=indices[i*6+j];
+    }
+    geometry.index.needsUpdate=true;
+    geometry.setDrawRange(0,n);
+  }
+  const guide=new T.Mesh(circle,new T.MeshBasicMaterial({color:0xffcf42,transparent:true,opacity:.96,toneMapped:false,
     side:T.DoubleSide,depthWrite:false}));
-  guide.position.set(1.916,4.58,2);guide.rotation.y=Math.PI/2;
+  // Açık sıvada ve gölgede tek renkli ince bir iz kaybolur.
+  const rim=new T.Mesh(ringBorder,new T.MeshBasicMaterial({color:0x361907,transparent:true,opacity:.85,
+    side:T.DoubleSide,toneMapped:false,depthWrite:false}));
+  rim.renderOrder=9;guide.renderOrder=10;
+  // Başlangıçta kılavuzu pervazın üstünde göster. Oyuncu deney
+  // noktasından ayrılınca tekrar diğer nesnelerin arkasında kalsın.
+  const start=new T.Vector3();
+  guide.onBeforeRender=rim.onBeforeRender=(_r,_s,camera)=>{
+    guide.material.depthTest=rim.material.depthTest=camera.position.distanceToSquared(start)>1;
+  };
+  guide.add(rim);
   guide.visible=false;scene.add(guide);
   let mesh;
   const mat=new T.Matrix4(),colour=new T.Color();
@@ -329,7 +376,7 @@ export function labControls(scene,dispatch,solar=false){
     mesh.visible=mesh.count>0;
   }
   const box=document.createElement('section');
-  box.id='labConsole';if(solar)box.style.gridTemplateColumns='repeat(6,1fr)';
+  box.id='labConsole';
   box.setAttribute('aria-label','Yıkım deneyleri');
   const header=document.createElement('div'),stats=document.createElement('span');
   const scan=document.createElement('button');
@@ -344,7 +391,10 @@ export function labControls(scene,dispatch,solar=false){
   values.title='Taşınan kütle, en büyük düşey yer değiştirme ve en sıcak yüzeyin bağıl ısısı';
   box.append(header,values);
   const keys=new Map([['KeyH','labScan']]);
-  for(const [key,label,action] of [['1','Vitrin','labGlass'],['2','Köşe','labCorner'],['3','Ön sıra','labRow'],['4','Tümü','labBase'],...(solar?[['5','Kesit','labSection']]:[]),['R','Yenile','labReset']]){
+  const cutRow=document.createElement('nav');
+  cutRow.setAttribute('aria-label','Lazer kesim deneyleri');
+  const choices=solar?Object.entries(drills).map(([id,v])=>[String(v.key),v.title,id]):[];
+  for(const [key,label,action] of [['1','Vitrin','labGlass'],['2','Köşe','labCorner'],['3','Ön sıra','labRow'],['4','Tümü','labBase'],['R','Yenile','labReset'],...choices]){
     keys.set(key==='R'?'KeyR':'Digit'+key,action);
     const button=document.createElement('button');
     button.type='button';
@@ -352,11 +402,13 @@ export function labControls(scene,dispatch,solar=false){
     kbd.textContent=key;
     button.append(kbd,label);
     button.onclick=()=>{button.blur();dispatch(action);};
-    box.append(button);
+    button.dataset.trial=action;
+    (drills[action]?cutRow:box).append(button);
   }
   for(const event of ['touchstart','pointerdown','mousedown','click'])box.addEventListener(event,e=>e.stopPropagation());
+  if(solar)box.append(cutRow);
   document.body.append(box);
-  const actions=box.querySelectorAll('button:not(:last-child)');
+  const actions=box.querySelectorAll('button[data-trial]:not([data-trial="labReset"])');
   return {
     draw,sketch,
     key(e){
@@ -369,7 +421,10 @@ export function labControls(scene,dispatch,solar=false){
     sync(v,timing,simStats){
       if(!v)return;
       sketch(v);
-      const text='Kolon '+v.intact+'/'+v.cols+'  ·  Kırık cam '+v.broken+'  ·  Yük %'+v.load;
+      for(const b of cutRow.children)b.setAttribute('aria-pressed',String(b.dataset.trial===v.drill));
+      const text=v.remaining!=null&&v.guide?
+        (v.drill==='labColumn'?'Kolon kesiti %'+v.bearing:'Kalan yüzey %'+v.remaining)+'  ·  Yük %'+v.load:
+        'Kolon '+v.intact+'/'+v.cols+'  ·  Kırık cam '+v.broken+'  ·  Yük %'+v.load;
       scan.setAttribute('aria-pressed',String(v.scan));
       values.hidden=!v.scan;
       if(v.scan){

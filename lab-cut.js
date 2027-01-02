@@ -1,12 +1,13 @@
 // Yalnız ilk darbede açılır. Çekirdekler duvarın yerel metre koordinatında.
 // Bir Voronoi kenarı komşu hücre ile paylaşılır. Tek bir köşede değmek bağ sayılmaz.
 import {bisect} from './lab-cells.js?v=188';
-export function section(width,height,seed,pitch=.16){
+export function section(width,height,seed,pitch=.16,seamed=false){
   const nx=Math.ceil(width/pitch),ny=Math.ceil(height/pitch);
   const dx=width/nx,dy=height/ny,X=width/2,Y=height/2;
   const jitter=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296-.5)*.54;
+  const offset=i=>seamed&&(i%nx===0||i%nx===nx-1||i<nx||i>=nx*(ny-1))?0:jitter();
   const cells=Array.from({length:nx*ny},(_,i)=>({
-    i,p:[-X+dx*(i%nx+.5+jitter()),-Y+dy*(Math.floor(i/nx)+.5+jitter())],edges:[],live:true
+    i,p:[-X+dx*(i%nx+.5+offset(i)),-Y+dy*(Math.floor(i/nx)+.5+offset(i))],edges:[],live:true
   }));
   const edges=new Map(),key=([x,y])=>Math.round(x*1e5)+','+Math.round(y*1e5);
   for(const c of cells){
@@ -32,7 +33,9 @@ export function section(width,height,seed,pitch=.16){
   return {width,height,cells,nx,ny,dx,dy,remaining:width*height};
 }
 export function occupied(w,x,y){
-  const ix=Math.floor((x+w.width*.5)/w.dx),iy=Math.floor((y+w.height*.5)/w.dy);
+  if(w.patches)return w.patches.some(t=>x>=t.x0-1e-7&&x<=t.x0+t.width+1e-7&&
+    y>=t.y0-1e-7&&y<=t.y0+t.height+1e-7&&occupied(t,x,y));
+  const ix=Math.floor((x-(w.x0??-w.width*.5))/w.dx),iy=Math.floor((y-(w.y0??-w.height*.5))/w.dy);
   for(let i=Math.max(0,ix-1);i<=Math.min(w.nx-1,ix+1);i++){
     for(let j=Math.max(0,iy-1);j<=Math.min(w.ny-1,iy+1);j++){
       const c=w.cells[j*w.nx+i];
@@ -53,16 +56,8 @@ export function incise(w,x,y,r,prev){
     broken.push(c);c.live=false;w.remaining-=c.area;
   }
   if(broken.length){
-    const seen=new Set();
-    for(const c of w.cells)if(c.live&&!seen.has(c)){
-      const group=[c];seen.add(c);
-      let supported=false;
-      for(const part of group){
-        supported||=part.anchor;
-        for(const {other} of part.edges)if(other?.live&&!seen.has(other)){
-          seen.add(other);group.push(other);
-        }
-      }
+    for(const group of connectedGroups(w)){
+      const supported=group.some(c=>c.anchor);
       if(!supported){
         for(const s of group){s.live=false;w.remaining-=s.area;}
         islands.push(group);
@@ -100,12 +95,110 @@ export function skin(cells,thickness,offsetX=0,offsetY=0){
 // Çember yüzeye aittir. İki taraftan bakıldığında da yalnız sağlam
 // malzemeye denk gelen yaylar çizilir. Her dilim için iki örnek.
 export const guideSteps=112;
-export function guideGaps(w){
+export function guideGaps(w,trial){
   let arcs='';
   for(let i=0;i<guideSteps;i++){
     const angle=(i+.25)*Math.PI*2/guideSteps,next=angle+Math.PI/guideSteps;
-    const solid=a=>occupied(w,1.03*Math.cos(a),1.03*Math.sin(a));
+    const r=trial?.radius??1.03;
+    const solid=trial?.line?a=>occupied(w,.53*(a/(2*Math.PI)-.5),0):a=>occupied(w,r*Math.cos(a),r*Math.sin(a));
     arcs+=solid(angle)||solid(next)?'1':'0';
   }
   return arcs;
+}
+
+// Cephe modüllerinde pencere geometrisini daraltmadan hücre sınırlarını
+// birbirine bağla. Aynı sıradaki komşuların kenar örnekleri çakışır.
+export function facadeSection(width,height,st,items,seed,pitch){
+  const cells=[],patches=[],pairs=new Map();
+  const dx=width/st.cols;
+  const point=p=>Math.round(p[0]*1e5)+','+Math.round(p[1]*1e5);
+  let y=-height*.5,remaining=0;
+  for(let r=0;r<st.rows.length;r++){
+    const dy=height*st.rows[r];
+    for(const it of items){
+      if(it.r!==r||!it.alive)continue;
+      const x=it.c*dx-width*.5;
+      const tile=section(dx,dy,seed+113*r+it.c,pitch,true);
+      tile.x0=x;tile.y0=y;tile.item=it;
+      patches.push(tile);
+      for(const c of tile.cells){
+        c.i=cells.length;c.owner=it;
+        c.p[0]+=x+dx*.5;c.p[1]+=y+dy*.5;
+        for(const pt of c.ring){pt[0]+=x+dx*.5;pt[1]+=y+dy*.5;}
+        cells.push(c);remaining+=c.area;
+        for(const edge of c.edges)if(!edge.other){
+          const a=point(edge.a),b=point(edge.b),pair=pairs.get(b+';'+a);
+          if(pair){edge.other=pair.c;pair.edge.other=c;}
+          else pairs.set(a+';'+b,{edge,c});
+        }
+      }
+    }
+    y+=dy;
+  }
+  const w={patches,cells,width,height,remaining};
+  markSupports(w,'facade');
+  return w;
+}
+
+// Bir serbest kenar (ör. pencerenin iç kenarı) mesnet değildir.
+export function markSupports(w,kind,mask=15){
+  for(const c of w.cells){
+    let sides=0;
+    for(const {a,b,other} of c.edges)if(!other){
+      const x=(a[0]+b[0])*.5,y=(a[1]+b[1])*.5;
+      if(Math.abs(x+w.width*.5)<1e-6)sides|=1;
+      if(Math.abs(x-w.width*.5)<1e-6)sides|=2;
+      if(Math.abs(y+w.height*.5)<1e-6)sides|=4;
+      if(Math.abs(y-w.height*.5)<1e-6)sides|=8;
+    }
+    c.sides=sides;
+    c.anchor=!!(sides&(kind==='col'?12:mask));
+  }
+}
+
+export function connectedGroups(w,owner){
+  const seen=new Set(),groups=[];
+  for(const c of w.cells)if(c.live&&(!owner||c.owner===owner)&&!seen.has(c)){
+    const group=[c];seen.add(c);
+    for(const part of group){
+      for(const {other} of part.edges)if(other?.live&&(!owner||other.owner===owner)&&!seen.has(other)){
+        seen.add(other);group.push(other);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+// En zayıf yatay kesiti çokgenlerin yatay kesişimlerinden bul.
+// Uçlardan yalnız birine bağlı bir çıkıntı eksenel kuvvet iletmez.
+export function columnCapacity(w){
+  const n=2*w.ny,step=w.height/n,spans=new Float64Array(n);
+  let path=false;
+  for(const group of connectedGroups(w)){
+    if(!group.some(c=>c.sides&4)||!group.some(c=>c.sides&8))continue;
+    path=true;
+    for(const c of group){
+      let bottom=Infinity,top=-Infinity;
+      for(const [,y] of c.ring){bottom=Math.min(bottom,y);top=Math.max(top,y);}
+      for(let i=Math.max(0,Math.floor((bottom+w.height/2)/step));i<n;i++){
+        const y=(i+.5)*step-w.height*.5;
+        if(y>=top)break;
+        let low=Infinity,high=-Infinity;
+        for(const {a,b} of c.edges)if((a[1]>y)!==(b[1]>y)){
+          const x=a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+          low=Math.min(low,x);high=Math.max(high,x);
+        }
+        if(high>low)spans[i]+=high-low;
+      }
+    }
+  }
+  return path?Math.min(1,Math.min(...spans)/w.width):0;
+}
+
+// XZ döşemesinin kenarlarından hangilerinde kirişe temas kalmış?
+export function slabEdges(w){
+  let mask=0;
+  for(const cell of w.cells)if(cell.live)mask|=cell.sides;
+  return mask;
 }

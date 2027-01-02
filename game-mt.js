@@ -1,5 +1,5 @@
 import {frontIndices,facingBox,districtCut} from './mobile-district.js?v=179';
-import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=187';
+import {roomMaterial,roomVisibility,skipPart} from './district-view.js?v=189';
 import {createFacadeLod} from './facade-lod.js?v=172';
 import {sections,detailStep,aerialNear} from './city-lod.js?v=172';
 import {titanScale} from './titan-kit.js?v=171';
@@ -26,6 +26,7 @@ import {istiklal} from './istiklal.js?v=182';
 import {neighborhood} from './neighborhood.js?v=182';
 import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
+import {drills} from './lab-guides.js?v=189';
 import {laboratory,labYaw,labPitch,furnishings} from './lab.js?v=188';
 const LAB=BLOCK&&sel.district==='lab';
 document.body.classList.toggle('lab',LAB);
@@ -40,7 +41,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=188';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=189';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -137,7 +138,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:188, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:189, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -479,7 +480,7 @@ if(BLOCK){
   STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial(signs,addresses,ISTIKLAL);
   STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial(signs,addresses,LAB);
 }
-const labTools=LAB?await import('./lab-view.js?v=188'):null;
+const labTools=LAB?await import('./lab-view.js?v=189'):null;
 let labSlice;
 if(LAB){
   labSlice=await labTools.labBuilding(STATIC_GEO,STATIC_MAT,mobileDistrict,renderer);
@@ -3171,10 +3172,12 @@ function applyState(m) {
     flashEl.style.opacity=0;shake=0;
     labCloud.event(['labReset'],labSound,camera);
     labButtons.sync(m.game.lab);
-    player.yaw=m.game.lab.practice?-Math.PI/2:labYaw;player.pitch=m.game.lab.practice?-.27:labPitch;
-    if(m.game.lab.practice){
+    const trial=drills[m.game.lab.drill];
+    player.yaw=trial?.yaw??labYaw;player.pitch=trial?.pitch??labPitch;
+    if(trial){
       camMode='pov';
-      showToast(IS_TOUCH?'Lazerle çemberi izle · Yenile ile dışarı dön':'F ile çemberi izle · R ile dışarı dön');
+      const hint=trial.line?'Ucu ısıtıp çizgi boyunca kes':'Sarı çemberi lazerle izle';
+      showToast((IS_TOUCH?'':'F · ')+hint+(IS_TOUCH?' · Yenile ile dön':' · R ile dön'));
     }
     frame.cameraReady=false;
   }else if (!document.hidden && playing()) playEffects(m);

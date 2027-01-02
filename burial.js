@@ -159,7 +159,7 @@ export function rubblePressure(field,actors,pieces,terrainH,dt,impact){
     a.load=field.sample(a.pos.x,a.pos.z,feet,cap.radius);
   }
   for(const p of pieces.values()){
-    if(!p.K.big||!p.alive)continue;
+    if((!p.K.big&&!p.cutId)||!p.alive)continue;
     const t=p.body.translation();
     for(const a of actors)a.load+=piecePressure(a,p,t,dt,impact);
     p.lastY=t.y;

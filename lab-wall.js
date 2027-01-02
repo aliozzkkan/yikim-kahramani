@@ -2,6 +2,7 @@
 // Üstten ve alttan kopuk bir pervaz tüm duvarı askıda tutmaz.
 export function wallConnections(panel,support){
   const {left,right,head,sill}=panel.mount;
+  if(panel.cut?.open)return cutConnections(panel,support);
   const cols=panel.st.cols,rows=panel.st.rows.length,grid=Array(cols*rows);
   for(const cell of panel.items)if(cell.alive)grid[cell.r*cols+cell.c]=cell;
   const seen=new Uint8Array(grid.length),links=new Set(),loose=[];
@@ -47,4 +48,27 @@ export function wallConnections(panel,support){
   // Blender doğraması tek modül. İki yana uzanan üst ve alt
   // bağlantı kalmamışsa kırılmış cephede bağımsız bir çerçeve tutma.
   return {links:[...links],loose,trim:!!(west&&east&&base>=2&&top>=2)};
+}
+
+// Bir pencere modülünün içinde kesilmiş iki parça aynı hücreye denk
+// gelebilir. Bu durumda özgün modülün değil her parçanın temasını ölç.
+function cutConnections(panel,support){
+  const {left,right,sill,head}=panel.mount;
+  const links=new Set(),fragments=[];
+  const bears=member=>member&&support[member.id];
+  let rim=0;
+  for(const group of panel.cut.groups){
+    const sides=group.reduce((m,c)=>m|c.sides,0);
+    const l=(sides&1)&&bears(left),r=(sides&2)&&bears(right);
+    const b=(sides&4)&&bears(sill),t=(sides&8)&&bears(head);
+    const ground=!panel.story&&(sides&4)&&(l||r||t);
+    const lintel=t&&(l||r)&&group.every(c=>c.owner.r===panel.st.rows.length-1);
+    if(!b&&!ground&&!lintel){fragments.push(group);continue;}
+    rim|=sides;
+    if(l)links.add(left);
+    if(r)links.add(right);
+    if(t)links.add(head);
+    if(b)links.add(sill);
+  }
+  return {links:[...links],loose:[],fragments,trim:rim===15};
 }

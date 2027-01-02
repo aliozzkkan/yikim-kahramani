@@ -93,7 +93,7 @@ export function roomMaterial(shops,addresses,lit=false){
   const parquet=shops&&new T.TextureLoader().load(resource('assets/pera-parquet.jpg').href);
   if(parquet){
     parquet.colorSpace=T.SRGBColorSpace;
-    if(lit)parquet.anisotropy=4;
+    if(lit){parquet.anisotropy=4;mat.userData.parquet=parquet;}
     parquet.wrapS=parquet.wrapT=T.RepeatWrapping;
   }
   mat.onBeforeCompile=sh=>{

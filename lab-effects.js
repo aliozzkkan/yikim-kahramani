@@ -48,7 +48,7 @@ export function heatMarks(scene,mobile){
     }else if(f[0]==='labReset'){
       marks.length=0;mesh.visible=false;
     }else if(f[0]==='labHeat'){
-      if(f[10]==='partition'&&f[8]>.56)return;
+      if((f[10]==='partition'||f[10]==='plaster')&&f[8]>.56||f[10]==='col'&&f[8]>=.44||f[10]==='slab'&&f[8]>=.37)return;
       n.fromArray(f,4);
       p.fromArray(f,1).addScaledVector(n,.008);
       const key=f[7];
@@ -96,22 +96,28 @@ export function sections(scene,mobile,material){
     erase(id);
     if(!shape)return;
     const g=new T.BufferGeometry(),rgb=new Float32Array(shape.xyz.length);
-    const tones=[tint,[.63,.48,.31],[.33,.073,.026]];
+    const surface=f[11]||'wall',floor=surface==='wood'?2:surface==='tile'?1:0;
+    const tones=surface==='wall'?[tint,[.63,.48,.31],[.33,.073,.026]]:[tint,[.45,.42,.37],[.16,.15,.14]];
     shape.color.forEach((t,i)=>rgb.set(tones[t],3*i));
-    // Kesimden önceki duvar düzlemini UV olarak sakla. Parça dönerken
-    // pigment ve sıva izi de onunla döner.
-    const uv=new Float32Array(shape.color.length*2),vert=new T.Vector3();
-    const origin=new T.Vector3().fromArray(f,4),rest=new T.Quaternion().fromArray(f,7);
-    const side=Math.abs(rest.y)>.45&&Math.abs(rest.y)<.9;
-    for(let i=0;i<shape.color.length;i++){
-      vert.fromArray(shape.xyz,3*i).applyQuaternion(rest).add(origin);
-      uv[i*2]=side?vert.z:vert.x;uv[i*2+1]=vert.y;
-    }
-    g.setAttribute('uv',new T.BufferAttribute(uv,2));
     g.setAttribute('position',new T.BufferAttribute(shape.xyz,3));
     g.setAttribute('color',new T.BufferAttribute(rgb,3));
     g.setIndex(new T.BufferAttribute(shape.index,1));
     g.computeVertexNormals();
+    // Dokuyu parçanın ilk konumuna kilitle. Kaplama yalnız üst yüzde kalır.
+    const uv=new Float32Array(shape.color.length*2),face=new Float32Array(uv.length);
+    const vert=new T.Vector3(),n=new T.Vector3();
+    const origin=new T.Vector3().fromArray(f,4),rest=new T.Quaternion().fromArray(f,7);
+    for(let i=0;i<shape.color.length;i++){
+      vert.fromArray(shape.xyz,3*i).applyQuaternion(rest).add(origin);
+      n.fromBufferAttribute(g.attributes.normal,i).applyQuaternion(rest);
+      const flat=Math.abs(n.y)>Math.max(Math.abs(n.x),Math.abs(n.z));
+      uv[i*2]=flat||Math.abs(n.z)>Math.abs(n.x)?vert.x:vert.z;
+      uv[i*2+1]=flat?vert.z:vert.y;
+      face[i*2]=vert.y;
+      face[i*2+1]=n.y>.99?floor:0;
+    }
+    g.setAttribute('uv',new T.BufferAttribute(uv,2));
+    g.setAttribute('cutFace',new T.BufferAttribute(face,2));
     const m=new T.Mesh(g,mat);
     m.position.fromArray(f,4);m.quaternion.fromArray(f,7);
     m.receiveShadow=true;m.castShadow=!mobile;objects.set(id,m);scene.add(m);

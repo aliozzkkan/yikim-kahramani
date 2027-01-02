@@ -1,6 +1,8 @@
+import {cladding,skins,posts} from './lab-cladding.js?v=189';
+import {drills,matches} from './lab-guides.js?v=189';
 import {labAcceleration,sonicSpeed,transferEnergy} from './lab-speed.js?v=188';
-import {tieResponse} from './lab-structure.js?v=188';
-import {section,incise,occupied,skin,guideGaps} from "./lab-cut.js?v=188";
+import {tieResponse} from './lab-structure.js?v=189';
+import {section,incise,occupied,skin,guideGaps,facadeSection,markSupports,columnCapacity,connectedGroups,slabEdges} from "./lab-cut.js?v=189";
 import {warm,soften,dissipate} from './lab-heat.js?v=188';
 import {furnishApartment} from './lab-rooms.js?v=187';
 import {laboratory,labPitch,labTypes,furnishings,trials,labSnapshot} from './lab.js?v=188';
@@ -27,13 +29,13 @@ import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
-import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=188';
-import {rubbleField,rubblePressure,floorHit} from './burial.js?v=184';
+import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=189';
+import {rubbleField,rubblePressure,floorHit} from './burial.js?v=189';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
 import { contactTime,price,energyCost,sunlightRegen,pressureRange } from './combat.js?v=185';
 import { heroById,skillRules,projectileDamage,isPlayable,playableHero } from './roster.js?v=186';
-import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=188';
+import { heroSweep, hipCollider, hitsRoof, flightPitch } from './hero-motion.js?v=189';
 import { heroDimensions, makeCapsule, setHeroCapsule, rayCapsule, segmentCapsule, segmentDistanceSq } from './hero-hitbox.js?v=171';
 
 await RAPIER.init();
@@ -185,7 +187,7 @@ const GEO = { col: null, beam: null, slab: null };
 // Ayrı havuzda durdukları için çizim tarafı uzaktaki hasarsız binalarda bunları hiç çizmez.
 const STATIC_TYPES = ['col', 'beam', 'slab', 'colI', 'beamI', 'slabI', 'brick', 'stucco', 'metal', 'glass', 'deco', 'roof'];
 if(BLOCK)STATIC_TYPES.push('marquee','roomI');
-if(LAB)STATIC_TYPES.push(...labTypes);
+if(LAB)STATIC_TYPES.push(...labTypes,...cladding);
 const concreteColor = () => C(0xb3aea5).offsetHSL(0, 0, rnd(0.04));
 const slabColor = () => C(0xc4beb2).offsetHSL(0, 0, rnd(0.03));
 const DUST = new THREE.Color(0xbdb5a6), SPARK = new THREE.Color(0xffa040), GLASSC = new THREE.Color(0xdff0ff), FIRE = new THREE.Color(0xff6a1a), SMOKE = new THREE.Color(0x3a3634);
@@ -730,7 +732,12 @@ function* constructGen(B) {
   // Sahip yer değiştirirse modül de aynı blok dönüşümünü kullanır.
   const labModule=(host,name,pos,q,out,j)=>{
     const rot=out===1?q:q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP,Math.PI));
-    attach(host,name,V3(pos.x,j*H,pos.z),rot,ONE,C(0xffffff));
+    const base=V3(pos.x,j*H,pos.z);
+    attach(host,name,base,rot,ONE,C(0xffffff));
+    if(Object.hasOwn(skins,name)){
+      host.skin=name;
+      if(skins[name])attach(host,skins[name],base,rot,ONE,C(0xffffff));
+    }
   };
   const panel = (pos, quat, out, j, styleKey, h, links, nA, nB, pw = PW) => {
     if(LAB&&j===ny){labModule(links[0],'labCap',pos,quat,out,j);return;}
@@ -916,6 +923,11 @@ function* constructGen(B) {
     link(e,a);link(e,b);
     // Y90 yerel +X yönünü dünya -Z yönüne döndürür.
     if(LAB)e.mount={left:quat===Y90?b:a,right:quat===Y90?a:b,sill:links[0],head:links[1]};
+    if(e.skin){
+      const [l,r]=posts(e.skin);
+      labModule(out>0?e.mount.left:e.mount.right,l,pos,quat,out,j);
+      labModule(out>0?e.mount.right:e.mount.left,r,pos,quat,out,j);
+    }
     for (const b of links) link(e, b);
     return e;
   };
@@ -1702,6 +1714,18 @@ function knockItem(e, it, kind, dir, speed, origin) {
   e.B.touched = true;
   if (it.col) { colRef.delete(it.col.handle); e.colliders.delete(it.col); world.removeCollider(it.col, true); it.col = null; }
   hideStatic(e.B, it.m, it.slot);
+  if(e.cut?.open){
+    const w=e.cut;
+    // Bir sonraki yumruk eski, dolu tuğlayı ortaya çıkarmasın.
+    const groups=connectedGroups(w,e.partition?null:it);
+    for(const group of groups)releaseSection(e,group,dir?dir.clone().multiplyScalar(Math.min(12,speed||1)):V3(0,-.5,0));
+    for(const c of w.cells)if((c.owner===it||e.partition)&&c.live){c.live=false;w.remaining-=c.area;}
+    for(const group of connectedGroups(w))if(!group.some(c=>c.anchor)){
+      releaseSection(e,group,V3(0,-.5,0));
+      for(const c of group){c.live=false;w.remaining-=c.area;}
+    }
+    refreshSection(e);return;
+  }
   if (kind === 'heat') { spawnParticles(it.pos, 3, SPARK, 5, 0.5, 14); Sfx.sizzle(it.pos); return; }
   Sfx.brick(it.pos);
   const v = new THREE.Vector3();
@@ -1743,81 +1767,180 @@ function settlePanel(e) {
   for (let i = 0; i < grid.length; i++) if (grid[i] && !seen[i]) { knockItem(e, grid[i], e.refined ? 'fall' : 'heat'); alive--; }
   if (alive <= 0) { shatterGlass(e); hideDecos(e); removeElemColliders(e); unStatic(e); e.state = 'gone'; }
 }
-// Bölme duvarının görünür yüzü ve statik Rapier üçgen ağı aynı kesiti
-// paylaşır. Deliğin karşısına tam boy eski bir kutu bırakma.
+// İlk darbenin yüzü kesim düzlemini seçer. Aynı düzlemdeki delik
+// iki yüzden de görünür, fizik ağı da aynı koordinatları kullanır.
+function startSection(e,d){
+  const col=e.type==='col',slab=e.type==='slab';
+  const q=e.quat.clone(),h=e.half;
+  if(slab)q.setFromAxisAngle(V3(1,0,0),-Math.PI/2);
+  if(col&&Math.abs(d?.x)>Math.abs(d?.z))q.copy(Y90);
+  const width=h.x*2,height=2*(slab?h.z:h.y);
+  const pitch=col?(inp.touch?.083:.068):inp.touch?.185:.151;
+  const w=e.mount?facadeSection(width,height,e.st,e.items,e.id,pitch):section(width,height,e.id,pitch);
+  if(!e.mount)markSupports(w,e.type);
+  w.q=q;w.inv=q.clone().invert();w.depth=2*(slab?h.y:h.z);
+  w.surface=col?'col':slab?(e.story===e.B.spec.ny-1?'roof':Math.abs(e.pos.x)<1?'tile':'wood'):'wall';
+  w.tint=e.items?e.items[0].color:new THREE.Color().fromArray(e.B.cell.sm[e.pk].mesh.c,3*e.slot);
+  w.rho=col?2.4:slab?2.25:1.38;
+  w.original=w.remaining;
+  return w;
+}
+function sectionPoint(e,x,y){
+  return V3(x,y,0).applyQuaternion(e.cut.q).add(e.pos);
+}
+function releaseSection(e,group,velocity){
+  const w=e.cut;
+  let area=0,u=0,v=0,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(const c of group){
+    area+=c.area;u+=c.p[0]*c.area;v+=c.p[1]*c.area;
+    for(const [x,y] of c.ring){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+  }
+  if(area<.002)return;
+  u/=area;v/=area;
+  const shell=skin(group,w.depth,u,v),pos=sectionPoint(e,u,v);
+  const p=spawnPiece('stucco',pos,w.q,velocity,w.tint,true,V3(x1-x0,y1-y0,w.depth),shell);
+  if(!p){spawnParticles(pos,4,DUST,2,.6,1);return;}
+  p.cutId='plug'+p.slot;
+  // Dışbükey çarpışma kabuğu deliğin kütlesini geri eklememeli.
+  p.mass=area*w.depth*w.rho;
+  p.col.setMass(p.mass);
+  p.hx=(x1-x0)*.5;p.hy=(y1-y0)*.5;p.hz=w.depth*.5;p.lastY=pos.y;
+  p.body.setAngvel(V3(.33,.07,-.47),true);
+  out.fx.push(['section',p.cutId,shell,w.tint.toArray(),...pos.toArray(),...w.q.toArray(),w.surface]);
+}
+function openSection(e){
+  const w=e.cut;
+  if(w.open)return;
+  w.open=true;
+  for(const it of e.items||[e])if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
+  if(e.items){
+    for(const it of e.items)hideStatic(e.B,it.m,it.slot);
+    e.refined=true;
+    if(!e.mount)hideDecos(e);
+    else if(skins[e.skin]){
+      e.decos=e.decos.filter(d=>{
+        if(d.m!==skins[e.skin])return true;
+        hideStatic(e.B,d.m,d.slot);return false;
+      });
+    }
+  }else{
+    hideStatic(e.B,e.pk,e.slot);
+    if(e.type==='col')hideDecos(e);
+    if(e.type==='slab'){
+      // Aynı yuvaya bağlı zemin katını ve çatının tesisatını koru.
+      e.decos=e.decos.filter(d=>{
+        const m=e.B.cell.sm[d.m].mesh.m,y=m[16*d.slot+13];
+        if(Math.abs(y-e.pos.y)>.42)return true;
+        hideStatic(e.B,d.m,d.slot);return false;
+      });
+    }
+  }
+  removeElemColliders(e);
+}
+function refreshSection(e){
+  const w=e.cut,live=w.cells.filter(c=>c.live);
+  e.B.touched=e.B.supportDirty=true;
+  if(w.col){
+    colRef.delete(w.col.handle);e.colliders.delete(w.col);
+    world.removeCollider(w.col,true);w.col=null;
+  }
+  if(e.mount){
+    for(const t of w.patches){
+      const it=t.item;
+      const a=t.cells.reduce((s,c)=>s+(c.live?c.area:0),0);
+      it.remaining=a/(t.width*t.height);
+      if(!a&&it.alive){
+        it.alive=false;
+        if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
+      }
+    }
+  }else if(e.partition){
+    e.items[0].remaining=w.remaining/w.original;
+  }else if(e.type==='col'){
+    w.capacity=columnCapacity(w);
+    if(w.capacity<=0){
+      out.fx.push(['tear',...e.pos.toArray(),1.2]);
+      breakElem(e,null,0,'heat');return;
+    }
+  }else{
+    w.edges=slabEdges(w);
+    w.capacity=Math.sqrt(Math.max(0,w.remaining/w.original));
+  }
+  if(!live.length||w.remaining<.012){
+    if(e.glass?.alive)shatterGlass(e);
+    hideDecos(e);removeElemColliders(e);
+    for(const it of e.items||[])it.alive=false;
+    unStatic(e);e.state='gone';return;
+  }
+  const trial=drills[labPractice];
+  if(e.mount||e.type==='slab')w.groups=connectedGroups(w);
+  if(matches(e,trial))w.arcs=guideGaps(w,trial);
+  w.mesh=skin(live,w.depth);
+  out.fx.push(['section',e.id,w.mesh,w.tint.toArray(),...e.pos.toArray(),...w.q.toArray(),w.surface]);
+  if(e.B.active)cutCollider(e);
+}
 function cutPanel(e,point,dir,radius,heat=false){
-  const it=e.items[0],at=point.clone().sub(it.pos).applyQuaternion(_inv.copy(e.quat).invert());
+  const w=e.cut??=startSection(e,dir);
+  const at=point.clone().sub(e.pos).applyQuaternion(w.inv);
   const {x,y}=at;
-  if(Math.abs(at.z)>radius+.18||Math.abs(x)>it.hc.x+radius||Math.abs(y)>it.hc.y+radius)return;
-  const w=e.cut??=section(it.size.x,it.size.y,e.id,inp.touch?.185:.151);
+  if(Math.abs(at.z)>radius+w.depth*.5+.12||Math.abs(x)>w.width*.5+radius||Math.abs(y)>w.height*.5+radius)return;
   const prev=heat&&w.last&&game.elapsed-w.last.time<.22&&Math.hypot(w.last.x-x,w.last.y-y)<.86?w.last:null;
   const {broken,islands}=incise(w,x,y,radius,prev);
   if(heat){w.last={x,y,time:game.elapsed};weld=e;}
   if(!broken.length)return;
-  const normal=V3(0,0,1).applyQuaternion(e.quat);
+  openSection(e);
+  const normal=V3(0,0,1).applyQuaternion(w.q);
   if(dir&&dir.dot(normal)<0)normal.negate();
-  const pos=(a,b)=>V3(a,b,0).applyQuaternion(e.quat).add(it.pos);
-  // Büyük kesit tek bir gövde olarak düşer. Darbe artıkları sınırlı sayıda.
   for(const group of islands){
     if(group.length>7){
       if(group.some(c=>c.p[0]**2+c.p[1]**2<.25))w.released=true;
-      if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
+      for(const it of e.items||[e])if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
     }
-    const area=group.reduce((a,c)=>a+c.area,0);
-    const u=group.reduce((a,c)=>a+c.area*c.p[0],0)/area;
-    const v=group.reduce((a,c)=>a+c.area*c.p[1],0)/area;
-    const shell=skin(group,it.size.z,u,v);
-    const p=spawnPiece('stucco',pos(u,v),e.quat,normal.clone().multiplyScalar(heat?1.9:6),
-      it.color,true,V3(Math.sqrt(area),Math.sqrt(area),it.size.z),shell);
-    if(p){
-      p.cutId='plug'+p.slot;
-      p.body.setAngvel(V3(.33,.07,-.47),true);
-      out.fx.push(['section',p.cutId,shell,it.color.toArray(),...pos(u,v).toArray(),...e.quat.toArray()]);
-    }
+    releaseSection(e,group,normal.clone().multiplyScalar(heat?1.9:6));
   }
   const step=Math.ceil(broken.length/(heat?2:9));
   for(let j=0;j<broken.length;j+=step){
     const cell=broken[j],a=Math.sqrt(cell.area);
     const velocity=normal.clone().multiplyScalar(heat?.95:5+Math.random()*6).add(V3(rnd(2),rnd(2),rnd(2)));
-    spawnPiece('masonry'+(cell.i%fractureCells.length),pos(...cell.p),e.quat,velocity,C(0xffffff),false,V3(a,a,it.size.z));
+    if(e.type==='panel')spawnPiece('masonry'+(cell.i%fractureCells.length),sectionPoint(e,...cell.p),w.q,velocity,C(0xffffff),false,V3(a,a,w.depth));
+    else spawnParticles(sectionPoint(e,...cell.p),3,DUST,2,.47,3);
   }
-  e.B.touched=e.B.supportDirty=true;
-  if(!w.open){
-    w.open=true;
-    hideStatic(e.B,it.m,it.slot);hideDecos(e);
-    removeElemColliders(e);
-    e.refined=true;
-  }else if(it.col){
-    colRef.delete(it.col.handle);e.colliders.delete(it.col);world.removeCollider(it.col,true);it.col=null;
-  }
-  const atWorld=pos(x,y);
+  const atWorld=sectionPoint(e,x,y);
   out.fx.push(['labDust',...atWorld.toArray(),heat?.52:1.38,heat?.23:.8,normal.x,normal.z]);
+  if(e.mount&&e.glass){
+    const g=e.glass,ix=Math.abs(x)-g.size.x*.5,iy=Math.abs(y+e.pos.y-g.pos.y)-g.size.y*.5;
+    if(Math.max(ix,iy)<radius+.06){
+      shatterGlass(e,point);hideDecos(e);
+    }
+  }
   if(!heat){
     Sfx.brick(atWorld);
+    const it=e.items[0];
     it.mark??=e.id*32+1;
-    out.fx.push(['fracture',...atWorld.clone().addScaledVector(normal,-it.hc.z-.011).toArray(),...normal.toArray(),radius,it.mark]);
+    out.fx.push(['fracture',...atWorld.clone().addScaledVector(normal,-w.depth*.5-.011).toArray(),...normal.toArray(),radius,it.mark]);
   }
-  if(w.remaining<.018){
-    it.alive=false;unStatic(e);e.state='gone';return;
-  }
-  it.remaining=w.remaining/(it.size.x*it.size.y);
-  w.mesh=skin(w.cells.filter(c=>c.live),it.size.z);
-  if(labPractice&&!w.released&&e.story===1&&e.pos.x===2&&e.pos.z===2)w.arcs=guideGaps(w);
-  out.fx.push(['section',e.id,w.mesh,it.color.toArray(),...it.pos.toArray(),...e.quat.toArray()]);
-  if(e.B.active)addElemColliders(e);
+  refreshSection(e);
 }
 function cutCollider(e){
-  const it=e.items[0],m=e.cut.mesh;
-  const desc=RAPIER.ColliderDesc.trimesh(m.xyz,m.index).setTranslation(it.pos.x,it.pos.y,it.pos.z)
-    .setRotation(e.quat).setCollisionGroups(GR_STATIC).setFriction(.83);
-  it.col=world.createCollider(desc);
-  colRef.set(it.col.handle,{elem:e,item:it});
-  e.colliders=new Set([it.col]);return 1;
+  const w=e.cut,m=w.mesh;
+  const desc=RAPIER.ColliderDesc.trimesh(m.xyz,m.index).setTranslation(e.pos.x,e.pos.y,e.pos.z)
+    .setRotation(w.q).setCollisionGroups(GR_STATIC).setFriction(.83);
+  w.col=world.createCollider(desc);
+  colRef.set(w.col.handle,{elem:e});
+  if(e.colliders===NO_COLLIDERS)e.colliders=new Set();
+  e.colliders.add(w.col);
+  if(e.glass?.alive&&!e.glass.col)e.glass.col=addCollider(e,glassHalf(e.glass),e.glass.pos,e.quat,{elem:e,glass:true});
+  return e.colliders.size;
 }
 function throughCut(e,o,d,hit){
-  if(!hit||!e.cut?.open)return hit;
-  const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
-  return occupied(e.cut,p.x,p.y)?hit:null;
+  const w=e.cut;
+  if(!hit||!w?.open)return hit;
+  if(w.col){
+    const t=w.col.castRay(new RAPIER.Ray(o,d),hit[1]+.001,false);
+    return t>=0?[t,hit[1]]:null;
+  }
+  const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(w.inv);
+  return occupied(w,p.x,p.y)?hit:null;
 }
 function hitPanel(e, point, radius, kind, dir, speed) {
   if (curActor !== 'env') e.B.lastActor = curActor;
@@ -1854,7 +1977,7 @@ function hitPanel(e, point, radius, kind, dir, speed) {
     knockItem(e,it,kind,dir,speed,point);any=true;
   }
   if(chipped)spawnParticles(point,5,DUST,3,.55,1.3);
-  if (any) settlePanel(e);
+  if (any&&e.state==='static'&&!e.cut?.open) settlePanel(e);
 }
 
 // =====================================================================
@@ -1884,6 +2007,7 @@ function flushRemovals(budget = 150) {
 }
 function removeElemColliders(e) {
   if (e.colliders === NO_COLLIDERS) return;
+  if(e.cut)e.cut.col=null;
   for (const c of e.colliders) { colRef.delete(c.handle); pendingRemove.push(c); }
   e.colliders = NO_COLLIDERS;
   if (e.type === 'panel') { for (const it of e.items) it.col = null; if (e.glass) e.glass.col = null; }
@@ -1919,6 +2043,7 @@ function retireStory(B, st) {
   const cols = [];
   for (const e of B.byStory[st]) {
     if (!e.colliders.size) continue;
+    if(e.cut)e.cut.col=null;
     for (const c of e.colliders) { colRef.delete(c.handle); cols.push(c); }
     e.colliders = NO_COLLIDERS;
     if (e.type === 'panel') { for (const it of e.items) it.col = null; if (e.glass) e.glass.col = null; }
@@ -1954,6 +2079,7 @@ function deactivate(B) {
   const cols = [];
   for (const e of B.elems) {
     if (!e.colliders.size) continue;
+    if(e.cut)e.cut.col=null;
     for (const c of e.colliders) { colRef.delete(c.handle); cols.push(c); }
     e.colliders = NO_COLLIDERS;
     if (e.type === 'panel') { for (const it of e.items) it.col = null; if (e.glass) e.glass.col = null; }
@@ -2079,14 +2205,16 @@ function breakElem(e, dir, speed, kind) {
     if (!LAB&&Math.random() < 0.15) spawnPiece('rebar', at(rnd(0.15), 0, rnd(0.15)), q, vel(), null);
     if(LAB)out.fx.push(['labDust',...wp.toArray(),1.66,.71,0,0]);
   }
-  if (kind!=='heat'||LAB){
+  if(e.cut?.open){
+    // Yük yolunu kaybeden parçalar kesilmeden önceki dolu kutulara dönmez.
+    for(const group of connectedGroups(e.cut)){
+      releaseSection(e,group,baseV.clone().addScaledVector(dir||UP,dir?Math.min(7,speed||0):-.26));
+    }
+    if(e.glass?.alive)shatterGlass(e);
+  }else if (kind!=='heat'||LAB){
     if (e.type === 'panel') {
       for (const it of e.items) if (it.alive) {
         const ip = it.pos.clone().applyMatrix4(W);
-        if(e.cut?.open){
-          for(const c of fractureCells)spawnPiece(c.name,ip.clone().add(V3(c.cx*it.size.x,c.cy*it.size.y,0).applyQuaternion(q)),q,vel(),C(0xffffff),false,it.size);
-          continue;
-        }
         if (!spawnPiece(it.m, ip, q, vel(), it.color, false, it.size)) spawnParticles(ip, 1, DUST, 3, 1.2, 2);
       }
       if (e.glass && e.glass.alive) spawnParticles(e.glass.pos.clone().applyMatrix4(W), 15, GLASSC, 5, 1.2, 18);
@@ -2111,7 +2239,7 @@ function breakElem(e, dir, speed, kind) {
   }
   // Fizik havuzu dolduğunda son beton çekirdeği kaybetme. Ayrı bir
   // gövde açmadan kendi çizim yuvasını yere ulaşana dek kullanır.
-  if(BLOCK&&(LAB||kind!=='heat')&&e.type!=='panel'&&pieces.size===before){
+  if(BLOCK&&!e.cut?.open&&(LAB||kind!=='heat')&&e.type!=='panel'&&pieces.size===before){
     hideDecos(e);
     const impulse=baseV.clone();
     if(dir&&speed)impulse.addScaledVector(dir,Math.min(14,speed*.55));
@@ -2210,6 +2338,7 @@ function settleInst(B, pk, slot, wp, velocity) {
 function shatterElem(e, allowDyn = true, push = null) {
   if (curActor !== 'env') e.B.lastActor = curActor;
   if (e.state !== 'static' && e.state !== 'chunk') return;
+  if(e.cut?.open)return breakElem(e,push?.clone().normalize(),push?.length()||0,'fall');
   if(BLOCK)e.B.touched=true;
   const isSt = e.state === 'static';           // sağlam eleman zaten dünya konumunda: dönüşüm gerekmez
   const { W, q, v } = isSt ? { W: _idM, q: e.quat, v: _zeroV } : elemWorld(e);
@@ -2325,7 +2454,7 @@ function scheduleFailure(B,parts){
 // Ayrılmadan hemen önce şekil değiştirme. Rapier devralırken ilk matrise dön.
 function flex(stage,progress){
   for(const e of stage.list){
-    if(e.state!=='static'||(e.type!=='beam'&&(!e.B.spec.lab||e.stairs||!['col','slab'].includes(e.type))))continue;
+    if(e.cut?.open||e.state!=='static'||(e.type!=='beam'&&(!e.B.spec.lab||e.stairs||!['col','slab'].includes(e.type))))continue;
     const mesh=e.B.cell.sm[e.pk].mesh;
     _stM.fromArray(mesh.m,e.slot*16);
     if(e.B.spec.lab&&stage.pivot&&e.type!=='beam'){
@@ -2424,10 +2553,17 @@ function updateSupport(B) {
   if(B.spec.lab){
     const shock=B.shock&&game.elapsed-B.shock.time<.42?B.shock:null;
     const state=B.labLoad=labLoadPaths(B,HP,shock);
-    for(const {e,loose,trim} of state.wallCuts){
+    for(const {e,loose,trim,fragments} of state.wallCuts){
       if(!trim){
         shatterGlass(e);
         hideDecos(e);
+      }
+      if(fragments?.length){
+        for(const group of fragments){
+          releaseSection(e,group,V3(0,-.5,0));
+          for(const c of group){c.live=false;e.cut.remaining-=c.area;}
+        }
+        refreshSection(e);
       }
       if(loose.length){
         refinePanel(e);
@@ -5056,8 +5192,11 @@ function labStep(dt){
     for(const d of b.labLoad.deflection)shift=Math.max(shift,d);
     for(const p of hotParts)thermal=Math.max(thermal,p.temperature);
   }
-  const demo=labPractice&&b.elems.find(e=>e.partition&&e.pos.x===2&&e.pos.z===2&&e.story===1);
-  arena.lab={scan:labScan,run:labRun,practice:labPractice,arcs:demo?.cut?.arcs,guide:!!(demo&&demo.state==='static'&&!demo.cut?.released),cols,intact,broken,panes,
+  const demo=labPractice&&b.elems.find(e=>matches(e,drills[labPractice]));
+  const cut=demo?.cut;
+  arena.lab={scan:labScan,run:labRun,practice:!!labPractice,drill:labPractice,arcs:cut?.arcs,
+    remaining:cut?.open?Math.round(100*cut.remaining/cut.original):null,
+    bearing:cut?.capacity!=null?Math.round(100*cut.capacity):null,guide:!!(demo&&demo.state==='static'&&!cut?.released&&(!cut?.arcs||cut.arcs.includes('1'))),cols,intact,broken,panes,
     tonnes:Math.round(b.labLoad?.carriedMass||0),mm:Math.round(shift*10000)*.1,heat:Math.round(thermal*100),
     load:Math.min(999,Math.round(peak*100)),
     pending:trialQueue.length,falling:chunks.size,unstable:failing.has(b)||stressed.has(b)};
@@ -5072,8 +5211,9 @@ function rebuildLab(sectionMode=false){
   resetPractice(true);
   labPractice=sectionMode;
   if(sectionMode){
-    player.pos.set(-.7,4.58,2);player.prev.copy(player.pos);
-    inp.yaw=player.yaw=-Math.PI/2;inp.pitch=player.pitch=-.27;
+    const trial=drills[sectionMode];
+    player.pos.fromArray(trial.start);player.prev.copy(player.pos);
+    inp.yaw=player.yaw=trial.yaw;inp.pitch=player.pitch=trial.pitch;
   }
   landings.delete(player);
   player.pressure=arena.pressure=player.load=0;
@@ -5579,7 +5719,11 @@ function traceStructure(B, o, d, maxT, span, hits = null, skipColliders = false,
       if (!hit) continue;
       // Kırık camın ya da kesilmiş duvarın tek parça sınır kutusu
       // arkadaki oyuncunun önüne görünmez bir perde çekmesin.
-      if(openings&&e.st&&e.type==='panel'&&(e.refined||e.glass&&!e.glass.alive||e.items.some(it=>!it.alive))){
+      if(e.cut?.open){
+        const h=labContact(e,o,d,maxT);
+        if(!h.part||h.distance>maxT)continue;
+        hit=[h.distance,maxT];
+      }else if(openings&&e.st&&e.type==='panel'&&(e.refined||e.glass&&!e.glass.alive||e.items.some(it=>!it.alive))){
         hit=null;
         for(const it of e.items)if(it.alive){
           const h=throughCut(e,o,d,elemRay({pos:it.pos,half:it.hc,quat:e.quat},o,d,maxT));
@@ -5647,12 +5791,29 @@ function kerf(o,d,maxT){
   if(!weld||!weld.cut?.open||game.elapsed-weld.cut.last.time>.124)return;
   const e=weld,w=e.cut,hit=elemRay(e,o,d,maxT);
   if(!hit)return;
-  const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
-  if(Math.hypot(p.x-w.last.x,p.y-w.last.y)>.72)return;
-  if(!w.cells.some(c=>c.live&&Math.abs(c.p[0]-p.x)<.235&&Math.hypot(c.p[0]-p.x,c.p[1]-p.y)<.235))return;
-  return {ref:{elem:e},part:e.items[0],toi:hit[0]};
+  const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(w.inv);
+  const jump=Math.hypot(p.x-w.last.x,p.y-w.last.y);
+  if(jump>.72||(!e.partition&&jump<.003))return;
+  const reach=e.type==='col'?.14:.243;
+  const edge=w.cells.find(c=>c.live&&Math.abs(c.p[0]-p.x)<reach&&Math.hypot(c.p[0]-p.x,c.p[1]-p.y)<reach);
+  if(!edge)return;
+  return {ref:{elem:e},part:edge.owner||e.items?.[0]||e,toi:hit[0]};
 }
 function labContact(e,o,d,limit){
+  if(e.cut?.open){
+    const w=e.cut;
+    const h=throughCut(e,o,d,elemRay(e,o,d,LASER_RANGE));
+    const glass=e.glass?.alive&&elemRay({pos:e.glass.pos,half:glassHalf(e.glass),quat:e.quat},o,d,LASER_RANGE);
+    if(glass&&(!h||glass[0]<h[0]))return {part:e.glass,distance:glass[0]};
+    if(!h)return {part:null,distance:Infinity};
+    let part=e.items?.[0]||e;
+    if(e.mount){
+      const p=o.clone().addScaledVector(d,h[0]).sub(e.pos).applyQuaternion(w.inv);
+      part=w.patches.find(t=>t.item.alive&&p.x>=t.x0-.001&&p.x<=t.x0+t.width+.001&&
+        p.y>=t.y0-.001&&p.y<=t.y0+t.height+.001)?.item;
+    }
+    return {part,distance:part?h[0]:Infinity};
+  }
   if(e.type!=='panel')return {part:e,distance:limit};
   // İnce korkuluk, karakteri durdurur. Işın iki dikme arasından geçebilir.
   if(e.guard){
@@ -5697,9 +5858,13 @@ function radiate(e,part,point,d,dt,flux){
   }
   if(member){
     soften(e,t);
-    hitElem(e,dt*flux*(256+746*t),'heat',point,d,1.7,0);
-  }else if(e.partition&&t>.56){
-    cutPanel(e,point,d,flux>1?.335:.149,true);
+    if(e.type==='col'||e.type==='slab'&&!e.stairs){
+      const column=e.type==='col';
+      if(t>=(column?.44:.37))cutPanel(e,point,d,flux>1?(column?.24:.37):(column?.09:.163),true);
+    }else hitElem(e,dt*flux*(256+746*t),'heat',point,d,1.7,0);
+  }else if(e.partition||e.mount){
+    if(t>.56||e.mount&&e.cut?.last&&game.elapsed-e.cut.last.time<.12)
+      cutPanel(e,point,d,flux>1?.335:.149,true);
   }else if(t>=.999){
     refinePanel(e);
     knockItem(e,part,'cut',d,2.7,point);
@@ -5708,7 +5873,7 @@ function radiate(e,part,point,d,dt,flux){
   }
 }
 function discharge(e){
-  if(e.cut){out.fx.push(['section',e.id]);e.cut=null;}
+  if(e.cut){if(weld===e)weld=null;out.fx.push(['section',e.id]);e.cut=null;}
   if(e.mark!==undefined)out.fx.push(['labCool',e.mark]);
   if(e.items)for(const it of e.items)if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
 }
@@ -5742,7 +5907,7 @@ function laserCast(o, d, seen, cut) {
   }, undefined, undefined, undefined, playerBody);
   analyticHits(o, d, end, hits);
   if(LAB){
-    for(const h of hits)if(h.ref.elem?.type==='panel'){
+    for(const h of hits)if(h.ref.elem?.type==='panel'||h.ref.elem?.cut?.open){
       const contact=labContact(h.ref.elem,o,d,h.toi);
       h.toi=contact.distance;h.part=contact.part;
     }
@@ -5759,10 +5924,10 @@ function laserCast(o, d, seen, cut) {
     const point = o.clone().addScaledVector(d, h.toi);
     if(LAB&&(ref.elem||ref.chunk||ref.piece)){
       end=h.toi;first=point;
-      const target=h.part||ref.elem||ref.piece;
+      const target=ref.elem?.mount?ref.elem:h.part||ref.elem||ref.piece;
       if(target&&!seen.has(target)){
         seen.add(target);
-        if(ref.elem)radiate(ref.elem,target,point,d,cut.dt,1);
+        if(ref.elem)radiate(ref.elem,h.part||target,point,d,cut.dt,1);
         else if(ref.piece)hitPiece(ref.piece,162*cut.dt,'heat',d,1);
       }
       break;
@@ -8365,7 +8530,7 @@ self.onmessage = async (e) => {
       if (!inp.locked || inp.waitForDraw || game.endInfo || hidden) continue;
       if(LAB&&a.startsWith('lab')){
         if(a==='labReset')rebuildLab();
-        else if(a==='labSection'&&player.hero==='solar')rebuildLab(true);
+        else if(Object.hasOwn(drills,a)&&player.hero==='solar')rebuildLab(a);
         else if(a==='labScan'){labScan=!labScan;lastScan=null;labClock=0;}
         else if(!trialQueue.length){trialQueue=trials(a);trialStart=game.elapsed;}
         continue;

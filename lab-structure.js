@@ -3,7 +3,8 @@
 // İç kuvvetler ton-kuvvet, uzunluk metre. Eşikler oyun için ayarlanır.
 import {Vector3} from './vendor/three.module.min.js';
 
-import {wallConnections} from './lab-wall.js?v=184';
+import {occupied} from './lab-cut.js?v=189';
+import {wallConnections} from './lab-wall.js?v=189';
 
 const cache=new WeakMap();
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -81,9 +82,9 @@ function solve(graph,massOf,hp,original){
   direct[0]=tied[0]=1;
   for(const e of elements)if(live(e)&&e.type!=='panel'){
     const f=original?1:clamp((e.hp??hp[e.type])/hp[e.type],0,1)*(1-(e.softening||0));
-    strength[e.id]=f;
+    strength[e.id]=f*(original?1:e.cut?.capacity??1);
     const edge=member[e.id];
-    if(edge&&f)stiff[e.id]=edge.k*(.14+.86*f*f);
+    if(edge&&strength[e.id])stiff[e.id]=edge.k*(.14+.86*strength[e.id]**2);
   }
   for(let i=0;i<queue.length;i++){
     const joint=queue[i];
@@ -103,18 +104,34 @@ function solve(graph,massOf,hp,original){
   }
   const slabs=[],wallCuts=[],torsion=new Float64Array(len);
   for(const e of elements)if(e.type==='slab'&&strength[e.id]){
-    const beams=e.nbrs.filter(u=>u.type==='beam'&&support[u.id]);
+    const mask=original?15:e.cut?.edges??15;
+    let contact=0;
+    const beams=e.nbrs.filter(u=>{
+      if(u.type!=='beam'||!support[u.id])return false;
+      const dx=u.pos.x-e.pos.x,dz=u.pos.z-e.pos.z;
+      const edge=Math.abs(dx)>Math.abs(dz)?dx<0?1:2:dz>0?4:8;
+      contact|=edge;
+      return mask&edge;
+    });
     if(!beams.length)continue;
+    if(!original&&e.cut?.groups?.length>1){
+      const fragments=e.cut.groups.filter(group=>!group.some(c=>c.sides&contact));
+      if(fragments.length)wallCuts.push({e,fragments,trim:true,loose:[]});
+    }
     support[e.id]=2;loads[e.id]=massOf(e,original);
     slabs.push({e,beams});
   }
   // Raf, masa ve diğer donanım yalnız kendi döşemesine yük verir.
   // Cephe ise sağlam durumdaki komşu kiriş ve kolonlara bağlanır.
   for(const e of elements)if(e.type==='panel'&&live(e)){
+    if(!original&&e.fixture?.type==='slab'&&e.fixture.cut?.open&&!e.partition){
+      const s=e.fixture,dx=e.pos.x-s.pos.x,dz=e.pos.z-s.pos.z;
+      if(Math.abs(dx)<s.half.x&&Math.abs(dz)<s.half.z&&!occupied(s.cut,dx,-dz))continue;
+    }
     const wall=!original&&e.mount?wallConnections(e,support):null;
     const links=wall?wall.links:e.fixture?(support[e.fixture.id]?[e.fixture]:[]):e.nbrs.filter(u=>connected(u)&&support[u.id]);
-    if(wall&&links.length&&(wall.loose.length||!wall.trim&&(e.glass?.alive||e.decos?.length))){
-      wallCuts.push({e,loose:wall.loose,trim:wall.trim});
+    if(wall&&links.length&&(wall.loose.length||wall.fragments?.length||!wall.trim&&(e.glass?.alive||e.decos?.length))){
+      wallCuts.push({e,loose:wall.loose,trim:wall.trim,fragments:wall.fragments});
     }
     if(!links.length)continue;
     support[e.id]=2;loads[e.id]=massOf(e,original);

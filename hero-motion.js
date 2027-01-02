@@ -120,9 +120,14 @@ export function heroSweep(grid,storyHeight) {
       if(!B.nStatic[j] || B.stHi[j]+B.stRad[j]<low.y || B.stLo[j]-B.stRad[j]>high.y)continue;
       for(const e of B.byStory[j]){
         if(e.state!=='static' || !overlaps(e.pos,e.half,e.quat))continue;
+        if(frameOnly&&e.type==='panel')continue;
+        if(e.cut?.open&&e.cut.col){
+          cast(e.cut.col.shape,e.pos,e.cut.q,e);
+          const g=e.glass;
+          if(g?.alive)cuboid(g.pos,size.copy(g.size).multiplyScalar(.5),e.quat,e);
+          continue;
+        }
         if(e.type!=='panel'){cuboid(e.pos,e.half,e.quat,e);continue;}
-        if(frameOnly)continue;
-        if(e.cut?.open&&e.items[0].col){cast(e.items[0].col.shape,e.pos,e.quat,e);continue;}
         // Tek bir büyük kutu kullanmak, kırılmış cam ve açılmış duvar
         // deliklerini tekrar kapatır. Yalnız kalan malzemeyi sına.
         for(const it of e.items)if(it.alive)cuboid(it.pos,it.hc,e.quat,e);

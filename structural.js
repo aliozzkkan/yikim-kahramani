@@ -1,6 +1,6 @@
 // Hacim m³, kütle ton. Kaplamalarda boşluklu duvarın etkin yoğunluğu kullanılır.
 import {Vector3, Matrix4} from './vendor/three.module.min.js';
-import {loadPaths,labStages,labRelease} from './lab-structure.js?v=188';
+import {loadPaths,labStages,labRelease} from './lab-structure.js?v=189';
 
 const density={roomI:.24,col:2.4,beam:2.4,slab:2.25,metal:.54,brick:1.75,stucco:1.38,glass:2.5};
 function wallMass(size,kind){
@@ -9,7 +9,7 @@ function wallMass(size,kind){
 export function massOf(e,original=false){
   const h=e.half;
   // Laboratuvarda kirişin kolona giren iki ucu birleşim kütlesine zaten dahil.
-  if(e.type!=='panel')return 4*(e.clearSpan??2*h.x)*h.y*h.z*density[e.type];
+  if(e.type!=='panel')return (original||!e.cut?.open?1:e.cut.remaining/e.cut.original)*4*(e.clearSpan??2*h.x)*h.y*h.z*density[e.type];
   let mass=0;
   for(const part of e.items)if(original||part.alive)mass+=(part.mass??wallMass(part.size,part.m))*(original?1:(part.remaining??1));
   if(e.glass&&(original||e.glass.alive))mass+=wallMass(e.glass.size,'glass');
