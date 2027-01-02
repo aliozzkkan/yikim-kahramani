@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {contactTime} from './combat.js?v=171';
 import {titanScale} from './titan-kit.js?v=171';
 import {loadSuit,suitSkin,sampleSuit,followSkill} from './heroes/roster-asset.js?v=171';
-import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=188';
+import {loadSolar,solarSkin,sampleSolar} from './heroes/solar-asset.js?v=190';
 import {loadTitan,titanSkin,sampleTitan} from './heroes/titan-asset.js?v=171';
 import {createDynamics} from './heroes/dynamics.js?v=169';
 import {anatomy,buildHand,buildBoot,bindAnatomy,bodyPose,skinCore} from './heroes/anatomy.js?v=186';

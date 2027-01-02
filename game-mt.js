@@ -26,7 +26,9 @@ import {istiklal} from './istiklal.js?v=182';
 import {neighborhood} from './neighborhood.js?v=182';
 import {trainingMap,rangeZone,rangeCamera,rangeAim} from './training.js?v=166';
 const BLOCK=sel.mode==='mahalle', TRAINING=sel.mode==='antrenman';
-import {drills} from './lab-guides.js?v=189';
+import {steelView} from './steel-view.js?v=190';
+import {sections as cutMeshes} from './lab-effects.js?v=190';
+import {drills} from './lab-guides.js?v=190';
 import {laboratory,labYaw,labPitch,furnishings} from './lab.js?v=188';
 const LAB=BLOCK&&sel.district==='lab';
 document.body.classList.toggle('lab',LAB);
@@ -41,7 +43,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=189';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=190';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -138,7 +140,7 @@ const gl = renderer.getContext();
 let worker;
 try {
   if (typeof WebAssembly==='undefined') throw new Error('WebAssembly');
-  worker = createGameWorker({ v:189, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
+  worker = createGameWorker({ v:190, harita: avenue?sel.district:MAP, mod: MODE, xp:STORY?career().xp:0, z: DIFF, dr: settings.drones ? 1 : 0, hero: HERO_ID,rakip:RIVAL,fair:settings.fairDuel?1:0 });
 } catch (err) { throw startupError('worker',err); }
 const initialMessages = [];
 worker.onmessage = e => initialMessages.push(e);
@@ -480,7 +482,7 @@ if(BLOCK){
   STATIC_GEO.marquee=UNIT;STATIC_MAT.marquee=signMaterial(signs,addresses,ISTIKLAL);
   STATIC_GEO.roomI=UNIT;STATIC_MAT.roomI=roomMaterial(signs,addresses,LAB);
 }
-const labTools=LAB?await import('./lab-view.js?v=189'):null;
+const labTools=LAB?await import('./lab-view.js?v=190'):null;
 let labSlice;
 if(LAB){
   labSlice=await labTools.labBuilding(STATIC_GEO,STATIC_MAT,mobileDistrict,renderer);
@@ -1224,6 +1226,8 @@ import {streetProfile} from './street-profile.js?v=169';
 let distantTraffic,curbs;
 import { detailStreets } from "./streets.js";
 let drawTraining;
+const exposedSteel=BLOCK&&!ISTIKLAL?steelView(scene,mobileDistrict):null;
+const squareCuts=exposedSteel&&!LAB?cutMeshes(scene,mobileDistrict):null;
 const labCloud=labTools?.labClouds(scene,mobileDistrict,!software&&!mobileScreen&&initialTier<2,labSlice);
 const yard=LAB?await import('./lab-yard.js?v=183'):null;
 let avenueView;
@@ -1432,7 +1436,7 @@ const masonryFX=!TRAINING?masonry(scene,camera,TERR,software,spawnDust,LAB?9.81:
 function updateDust(dt) {
   impacts.step(dt,qual.level);
   debris.step(dt,qual.level);
-  labCloud?.step(dt);
+  exposedSteel?.step(dt);labCloud?.step(dt);
   masonryFX?.step(dt,qual.level);stressFX?.update();
   sparks.step(dt,qual.level);
 }
@@ -1498,7 +1502,7 @@ function updatePounds(dt){
 }
 function spawnRing(p){ impacts.wave(p.x,p.y,p.z,14); }
 import {sonic as solarPulse} from './solar-kit.js?v=186';
-import {solarRays} from './solar-rays.js?v=188';
+import {solarRays} from './solar-rays.js?v=190';
 const rays=solarRays(scene);
 const heatLight = new THREE.PointLight(hero.beamColor, 0, 18, 1.5);
 scene.add(heatLight);
@@ -3170,6 +3174,7 @@ function applyState(m) {
     trailCount=0;trailMesh.visible=machCone.visible=false;
     for(const s of sonicFx)s.ring.visible=s.cone.visible=false;
     flashEl.style.opacity=0;shake=0;
+    exposedSteel.event(['labReset']);
     labCloud.event(['labReset'],labSound,camera);
     labButtons.sync(m.game.lab);
     const trial=drills[m.game.lab.drill];
@@ -3177,7 +3182,7 @@ function applyState(m) {
     if(trial){
       camMode='pov';
       const hint=trial.line?'Ucu ısıtıp çizgi boyunca kes':'Sarı çemberi lazerle izle';
-      showToast((IS_TOUCH?'':'F · ')+hint+(IS_TOUCH?' · Yenile ile dön':' · R ile dön'));
+      labButtons.hint((IS_TOUCH?'':'F · ')+hint+(IS_TOUCH?' · Yenile ile dön':' · R ile dön'));
     }
     frame.cameraReady=false;
   }else if (!document.hidden && playing()) playEffects(m);
@@ -3210,6 +3215,7 @@ function playEffects(m){
       showToast('Hedef yok · '+f[1]+' m içinde bir rakibe, yapıya veya zemine nişan al');
       continue;
     }
+    exposedSteel?.event(f);squareCuts?.(f);
     if(LAB){
       if(f[0]==='labLoads'){labButtons.draw(f[1]);continue;}
       labCloud.event(f,labSound,camera);
@@ -3566,6 +3572,11 @@ const touchPad=IS_TOUCH?createTouchPad({
   spec:heroById(HERO_ID),kit:kits[HERO_ID],settings,duel:DUEL,training:TRAINING,
   camera:BLOCK||TRAINING,playing,starting:()=>opening?.active,send:sendInput,
   look(dx,dy){
+    // Keep broad swipes fast. Small corrections while cutting get a
+    // lower gain, especially on narrow portrait screens.
+    const precise=HERO_ID==='solar'&&st?.laser?.on;
+    const gain=precise?.42+.58*Math.min(1,Math.hypot(dx,dy)*14):1;
+    dx*=gain;dy*=gain;
     player.yaw-=dx;
     player.pitch=THREE.MathUtils.clamp(player.pitch-dy,-1.45,1.45);
   },
@@ -4277,7 +4288,7 @@ function cameraImpulse(dt) {
   camKick.set(Math.sin(t*93)+.3*Math.cos(t*38),Math.sin(t*74),Math.cos(t*57)*.45).multiplyScalar(amplitude);
 }
 const CAM = { third: TRAINING?rangeCamera:{ dist: 5.9, up: 1.14 }, far: { dist: 22, up: 5 } };
-import {viewArms} from './first-person.js?v=188';
+import {viewArms} from './first-person.js?v=190';
 let arms;
 let camMode = BLOCK?'pov':'third';
 function cycleCam() { camMode = CAM_MODES[(CAM_MODES.indexOf(camMode) + 1) % CAM_MODES.length]; showToast(`Kamera: ${CAM_NAMES[camMode]}`); }

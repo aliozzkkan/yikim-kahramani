@@ -28,6 +28,11 @@ if (isMainThread) {
     scenario('Özgün beceriler · '+h.name,'antrenman',{hero:h.id,signature:true});
   scenario('Solar · kısa ses darbesi, dalga ilerlemesi, yön değiştirme ve kesme','antrenman',{hero:'solar',soundWave:true});
   scenario('Solar · çevrimiçi ses dalgası yalnızca bir hasar iletir','cok',{hero:'solar',wavePeer:true});
+  scenario('Solar · ateşi kesip aynı boşluktaki soğuk demiri yeniden hedefleme','mahalle',{hero:'solar',map:'lab',reaim:true});
+  scenario('Solar · aynı parçanın üç kattan düşmesi daha ağır döşeme hasarı verir','mahalle',{hero:'solar',map:'lab',drop:true});
+  scenario('Solar · tek kenardan askıda kalan döşeme dönüp serbest kalır','mahalle',{hero:'solar',map:'lab',hinge:true});
+  scenario('Solar · sıcak donatı ve kiriş kopması','mahalle',{hero:'solar',map:'lab',rebar:'beam'});
+  scenario('Solar · Kül Meydanı DURU kolon donatısı','mahalle',{hero:'solar',rebar:'square'});
   for(const touch of [false,true])scenario('Solar · Cephe, kolon ve döşeme kesimi '+(touch?'dokunmatik':'masaüstü'),'mahalle',{hero:'solar',map:'lab',sections:true,touch});
   scenario('Solar · Koru 24 hız, ses duvarı ve çarpma','mahalle',{hero:'solar',map:'lab',flightLab:true});
   scenario('Solar · Koru 24 düşen döşemenin ikincil kırılması','mahalle',{hero:'solar',map:'lab',splitLab:true});
@@ -393,6 +398,103 @@ if (isMainThread) {
     assert.equal(state.player.hp,hp-5.4);
     assert.ok(state.player.pos[2]<z);
     assert.equal(state.sonic.length,0);
+  }else if(workerData.reaim){
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings[0];
+    const {drills,matches}=await import('../lab-guides.js');
+    const t=drills.labColumn,aim={cam:'pov',yaw:.038,pitch:t.pitch};
+    await step(aim,['labColumn']);
+    for(let i=0;i<45;i++)await step(aim);
+    const e=b.elems.find(e=>matches(e,t));
+    for(let i=0;i<48&&!e.cut?.open;i++)await step({...aim,heat:true});
+    const gap=e.cut.bars[1].gaps[0];
+    assert.ok(gap&&!gap.broken);
+    for(let i=0;i<60;i++)await step(aim);
+    const cold=gap.temp;
+    for(let i=0;i<5;i++)await step({...aim,heat:true});
+    assert.ok(gap.temp>cold+.16,JSON.stringify({cold,gap,end:state.laser.end}));
+    for(let i=0;i<26;i++)await step({...aim,heat:true});
+    assert.ok(gap.broken&&e.state==='static');
+  }else if(workerData.drop){
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings[0];
+    for(let i=0;i<12;i++)await step();
+    const roof=b.elems.filter(e=>e.story===5&&e.type==='slab'&&!e.stairs);
+    S.breakElem(roof[0],null,0,'fall');
+    const pieces=[...S.pieces.values()].filter(p=>p.kind==='slabQ');
+    const targets=[roof.find(e=>e.pos.x===4&&e.pos.z===6),roof.find(e=>e.pos.x===-4&&e.pos.z===6)];
+    const hp=targets.map(e=>e.hp);
+    for(const [i,e] of targets.entries()){
+      const p=pieces[i];
+      p.body.setTranslation({x:e.pos.x,y:e.pos.y+3.2*(1+2*i),z:e.pos.z},true);
+      p.body.setRotation({x:0,y:0,z:0,w:1},true);
+      p.body.setAngvel({x:0,y:0,z:0},true);
+      p.body.setLinvel({x:0,y:0,z:0},true);
+    }
+    for(let i=0;i<102;i++)await step();
+    const damage=targets.map((e,i)=>hp[i]-e.hp);
+    assert.ok(damage[0]>0&&damage[1]>damage[0]*1.5,JSON.stringify(damage));
+  }else if(workerData.hinge){
+    await send({t:'eval',src:'return S'});
+    const S=probe,b=S.buildings[0];
+    const {drills,matches}=await import('../lab-guides.js');
+    const t=drills.labSlab,aim={cam:'pov',yaw:t.yaw,pitch:t.pitch};
+    await step(aim,['labSlab']);
+    for(let i=0;i<62;i++)await step({...aim,heat:i>=45});
+    const e=b.elems.find(e=>matches(e,t));
+    assert.ok(e.cut?.open);
+    const supports=e.nbrs.filter(n=>n.type==='beam');
+    assert.equal(supports.length,4);
+    for(const n of supports.slice(1))S.breakElem(n,null,0,'fall');
+    // Isolate gravity from the impulse of exploding beam debris.
+    for(const p of S.pieces.values())p.body.setTranslation({x:28,y:1,z:p.slot},true);
+    S.updateSupport(b);
+    assert.ok([1,2,4,8].includes(e.cut.contact));
+    S.breakElem(e,null,0,'fall');
+    const piece=[...S.pieces.values()].find(p=>p.pin);
+    assert.ok(piece);
+    const start=piece.body.translation().y;
+    const support=piece.pin.support;
+    for(let i=0;i<16;i++)await step(aim);
+    assert.ok(piece.pin&&piece.body.translation().y<start-.005, JSON.stringify({start,at:piece.body.translation(),rot:piece.body.rotation(),pivot:piece.pin?.pivot}));
+    for(let i=0;i<48;i++)await step(aim);
+    assert.ok(!piece.pin&&!support.isValid());
+  }else if(workerData.rebar){
+    await send({t:'eval',src:'return S'});
+    const S=probe,p=S.player,square=workerData.rebar==='square';
+    const {drills,matches}=await import('../lab-guides.js');
+    const trial=square?null:drills.labBeam;
+    const base={cam:'pov',yaw:0,pitch:trial?.pitch||0};
+    if(!square)await step(base,['labBeam']);
+    else {p.pos.set(10,1.39,28.19);p.vel.setScalar(0);}
+    for(let i=0;i<65;i++)await step(base);
+    const b=S.buildings[square?12:0];
+    const e=b.elems.find(e=>square?e.type==='col'&&!e.story&&e.pos.x===10&&e.pos.z===26:matches(e,trial));
+    assert.ok(e,JSON.stringify(b.spec));
+    let steel=false,red=false,torn=false,carried=false;
+    for(let i=-37;i<92;i++){
+      const f=Math.min(1,Math.max(0,i/52))-.5;
+      const x=square?.5*f:0,y=e.pos.y-p.pos.y-.75-(square?0:e.half.y),d=p.pos.z-e.pos.z+(square?-e.half.z:f*.408);
+      await step({...base,yaw:-Math.atan2(x,d),pitch:Math.atan2(y,Math.hypot(x,d)),heat:i<55});
+      for(const event of state.fx)if(event[0]==='steel'&&event[1]===e.id){
+        steel=true;
+        for(let j=0;j<event[2].length;j+=11){
+          red||=event[2][j+6]>.56;
+          torn||=event[2][j+8]===1;
+        }
+      }
+      carried||=!!e.cut?.failure&&e.state==='static';
+      if(e.state!=='static')break;
+    }
+    const msg=JSON.stringify({steel,red,torn,carried,at:p.pos,type:e.type,state:e.state,depth:e.depth,cut:e.cut?.remaining,aim:state.laser.end});
+    assert.ok(steel&&red&&torn&&carried,msg);
+    assert.notEqual(e.state,'static',msg);
+    assert.equal(e.colliders.size,0);
+    if(!square){
+      await step(base,['labReset']);
+      assert.equal(S.pieces.size,0);
+      assert.ok(b.elems.every(e=>!e.cut));
+    }
   }else if(workerData.sections){
     const {drills,matches}=await import('../lab-guides.js');
     const {occupied}=await import('../lab-cut.js');

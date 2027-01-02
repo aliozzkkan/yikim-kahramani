@@ -5,10 +5,10 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {resource} from './resources.js';
 import {cells} from './lab-cells.js?v=188';
 import {labTypes,furnishings} from './lab.js?v=188';
-import {heatMarks,sections,seams} from './lab-effects.js?v=189';
+import {heatMarks,sections,seams} from './lab-effects.js?v=190';
 import {skins,skinIndices} from './lab-cladding.js?v=189';
-import {drills} from './lab-guides.js?v=189';
-import {guideSteps} from './lab-cut.js?v=189';
+import {drills} from './lab-guides.js?v=190';
+import {guideSteps} from './lab-cut.js?v=190';
 import {mineral} from './lab-surface.js?v=188';
 import {detailBudget,labDust} from './lab-dust.js?v=188';
 
@@ -278,6 +278,10 @@ export function labClouds(scene,mobile,spill=false,material){
     }
     if(f[0]==='labReset')cuts.clear();
     traces.event(f);slices(f);marks.event(f);
+    if(f[0]==='roomEcho'&&audio){
+      point.set(f[1],f[2],f[3]).applyMatrix4(camera.matrixWorldInverse);
+      audio.hit('impactDust',point,f[4],1);
+    }
     const type=f[0]==='spall'?(f[7]==='col'?'column':'stone'):f[0]==='labGlass'?'glass':f[0];
     if(type==='labReset')audio?.clear();
     if(audio&&['column','stone','glass','strain','shear','collapse','wood','fuse','tear','mach','impactDust'].includes(type)){
@@ -316,7 +320,7 @@ export function labControls(scene,dispatch,solar=false){
     guide.position.fromArray(trial.surface);
     start.fromArray(trial.start);start.y+=.75;
     guide.rotation.set(...trial.rotation);
-    guide.scale.setScalar(trial.radius||1);
+    guide.scale.setScalar(trial.vertical?.436/.53:trial.radius||1);
     guide.geometry=trial.line?line:circle;
     rim.geometry=trial.line?lineBorder:ringBorder;
     updateSegments(guide.geometry,v.arcs);
@@ -408,9 +412,18 @@ export function labControls(scene,dispatch,solar=false){
   for(const event of ['touchstart','pointerdown','mousedown','click'])box.addEventListener(event,e=>e.stopPropagation());
   if(solar)box.append(cutRow);
   document.body.append(box);
+  const tip=document.createElement('small');
+  tip.hidden=true;
+  box.append(tip);
+  let timer,drill,scanOn;
   const actions=box.querySelectorAll('button[data-trial]:not([data-trial="labReset"])');
   return {
     draw,sketch,
+    hint(text){
+      clearTimeout(timer);
+      tip.textContent=text;tip.hidden=false;
+      timer=setTimeout(()=>{tip.hidden=true;},2700);
+    },
     key(e){
       const action=keys.get(e.code);
       if(!action)return false;
@@ -421,12 +434,21 @@ export function labControls(scene,dispatch,solar=false){
     sync(v,timing,simStats){
       if(!v)return;
       sketch(v);
-      for(const b of cutRow.children)b.setAttribute('aria-pressed',String(b.dataset.trial===v.drill));
-      const text=v.remaining!=null&&v.guide?
-        (v.drill==='labColumn'?'Kolon kesiti %'+v.bearing:'Kalan yüzey %'+v.remaining)+'  ·  Yük %'+v.load:
+      if(drill!==v.drill){
+        drill=v.drill;
+        if(!drill)tip.hidden=true;
+        for(const b of cutRow.children)b.setAttribute('aria-pressed',String(b.dataset.trial===drill));
+      }
+      const text=v.ties!=null?'Donatı '+v.ties+'  ·  Yük %'+v.load:
+        v.depth!=null&&v.depth<100?'Kesim %'+v.depth+'  ·  Yük %'+v.load:
+        v.remaining!=null&&v.guide?
+        (v.drill==='labColumn'?'Kolon kesiti %'+v.bearing:v.drill==='labBeam'?'Kiriş kesiti %'+v.bearing:'Kalan yüzey %'+v.remaining)+'  ·  Yük %'+v.load:
         'Kolon '+v.intact+'/'+v.cols+'  ·  Kırık cam '+v.broken+'  ·  Yük %'+v.load;
-      scan.setAttribute('aria-pressed',String(v.scan));
-      values.hidden=!v.scan;
+      if(scanOn!==v.scan){
+        scanOn=v.scan;
+        scan.setAttribute('aria-pressed',String(v.scan));
+        values.hidden=!v.scan;
+      }
       if(v.scan){
         const mm=v.mm.toFixed(1).replace('.',',');
         const data=v.tonnes+' t  ·  Düşey hareket '+mm+' mm  ·  Isı %'+v.heat+

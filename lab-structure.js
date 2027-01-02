@@ -3,7 +3,7 @@
 // İç kuvvetler ton-kuvvet, uzunluk metre. Eşikler oyun için ayarlanır.
 import {Vector3} from './vendor/three.module.min.js';
 
-import {occupied} from './lab-cut.js?v=189';
+import {occupied} from './lab-cut.js?v=190';
 import {wallConnections} from './lab-wall.js?v=189';
 
 const cache=new WeakMap();
@@ -110,9 +110,10 @@ function solve(graph,massOf,hp,original){
       if(u.type!=='beam'||!support[u.id])return false;
       const dx=u.pos.x-e.pos.x,dz=u.pos.z-e.pos.z;
       const edge=Math.abs(dx)>Math.abs(dz)?dx<0?1:2:dz>0?4:8;
-      contact|=edge;
+      contact|=mask&edge;
       return mask&edge;
     });
+    if(!original&&e.cut?.open)e.cut.contact=contact;
     if(!beams.length)continue;
     if(!original&&e.cut?.groups?.length>1){
       const fragments=e.cut.groups.filter(group=>!group.some(c=>c.sides&contact));
@@ -161,7 +162,8 @@ function solve(graph,massOf,hp,original){
     // daha büyük burulma yaratır. Merdivenin eğiminden etkilenmez.
     const span=Math.max(1,e.half.x,e.half.z);
     const twist=Math.hypot(x,z)/(sum*span);
-    ratios[id]=loads[id]*(1+.53*twist)*4/beams.length;
+    const lever=e.cut?.open&&!original&&beams.length===1?2.38:1;
+    ratios[id]=loads[id]*(1+.53*twist)*4*lever/beams.length;
   }
   let carriedMass=0,groundMass=0;
   matrix.fill(0);rhs.fill(0);

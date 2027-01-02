@@ -46,6 +46,12 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
   const drive=ground?0:Math.max(fly,ease(speed,6,23)*.85);
   const blend=state.preview?1:1-Math.exp(-dt*18);
   const firing=!!state.laser;
+  const yaw=state.yaw||0,delta=yaw-(p.turnFrom??yaw);
+  p.turnFrom=yaw;
+  const slew=T.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta))/Math.max(.01,dt),-3,3);
+  p.follow=T.MathUtils.lerp(p.follow||0,firing?slew:0,1-Math.exp(-dt*11));
+  p.sight=T.MathUtils.lerp(p.sight||0,firing?T.MathUtils.clamp(state.pitch||0,-1.18,1.18):0,1-Math.exp(-dt*16));
+  p.lever=T.MathUtils.lerp(p.lever||0,state.gripSide||0,1-Math.exp(-dt*13));
   p.light+=((firing?1:0)-p.light)*(1-Math.exp(-(firing?37:12)*dt));
   p.laserAge=firing?p.laserAge+dt:0;
   // Ses darbeleri ve hüzmenin yükleme anı fizik saatini izler. Düşük
@@ -165,12 +171,17 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     const aim=T.MathUtils.clamp(state.pitch||0,-1.15,1.25)*Math.max(voice,star);
     j.torso.x+=.32*aim+.18*recoil-.11*voice-.08*reach;
     j.torso.y*=1-.87*Math.max(voice,star);
+    j.torso.x+=.29*p.sight*tension;
+    j.torso.y-=.092*p.follow*tension;
+    j.torso.z-=.043*p.follow*tension;
     j.head.x+=.59*aim+.12*voice-.12*recoil-.05*tension;
     for(const s of [-1,1]){
       const arm=j['arm'+s],elbow=j['elbow'+s],hand=j['hand'+s];
       // Omuz açılırken ön kol gövdenin geri tepmesini karşılar.
       const press=voice*(.69+.31*p.beat);
-      arm.x+=press*.86+.24*tension-.22*recoil;
+      arm.y+=tension*(.047*p.follow+s*.10*p.sight);
+      elbow.x+=.09*s*p.follow*tension;
+      arm.x+=tension*(.18*p.sight-.049*s*p.follow)+press*.86+.24*tension-.22*recoil;
       arm.z+=s*(.43*press+.13*tension);
       elbow.x+=.26*voice+.21*tension-.21*recoil;
       hand.z+=s*(.25*press+.12*tension);
@@ -196,10 +207,11 @@ export function sampleSolar(h,state,t,phase,limp,kick,dt,fly,speed){
     const reach=carrying?0:Math.sin(Math.PI*(1-release/.38));
     const pitch=T.MathUtils.clamp(state.pitch||0,-.8,.82);
     j.torso.x=-.13-.14*load+.37*reach;
-    j.torso.z=.09*reach;j.head.x=.13+.11*load-.21*reach+.42*pitch;
+    j.torso.z=.09*reach-.19*p.lever*(.39+load);j.head.x=.13+.11*load-.21*reach+.42*pitch;
     for(const s of [-1,1]){
       j['arm'+s].set(2.42+pitch*.46+reach*.33,s*.11,s*(.36-.21*reach));
-      j['elbow'+s].x=.58+.24*load-.47*reach;
+      j['arm'+s].y+=.13*p.lever;
+      j['elbow'+s].x=.58+.24*load-.47*reach+.19*s*p.lever;
       j['hand'+s].z=s*(.61-.39*reach);
       j['knee'+s].x=-.27-.28*load+.23*reach;
       j['leg'+s].x=.24+.18*load+s*.14;

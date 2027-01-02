@@ -48,7 +48,7 @@ export function heatMarks(scene,mobile){
     }else if(f[0]==='labReset'){
       marks.length=0;mesh.visible=false;
     }else if(f[0]==='labHeat'){
-      if((f[10]==='partition'||f[10]==='plaster')&&f[8]>.56||f[10]==='col'&&f[8]>=.44||f[10]==='slab'&&f[8]>=.37)return;
+      if((f[10]==='partition'||f[10]==='plaster')&&f[8]>.56||(f[10]==='col'||f[10]==='slab'||f[10]==='beam')&&f[8]>=.99)return;
       n.fromArray(f,4);
       p.fromArray(f,1).addScaledVector(n,.008);
       const key=f[7];

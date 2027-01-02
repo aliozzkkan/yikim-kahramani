@@ -1,6 +1,6 @@
 // Hacim m³, kütle ton. Kaplamalarda boşluklu duvarın etkin yoğunluğu kullanılır.
 import {Vector3, Matrix4} from './vendor/three.module.min.js';
-import {loadPaths,labStages,labRelease} from './lab-structure.js?v=189';
+import {loadPaths,labStages,labRelease} from './lab-structure.js?v=190';
 
 const density={roomI:.24,col:2.4,beam:2.4,slab:2.25,metal:.54,brick:1.75,stucco:1.38,glass:2.5};
 function wallMass(size,kind){

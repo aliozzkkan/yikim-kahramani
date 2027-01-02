@@ -100,7 +100,7 @@ export function guideGaps(w,trial){
   for(let i=0;i<guideSteps;i++){
     const angle=(i+.25)*Math.PI*2/guideSteps,next=angle+Math.PI/guideSteps;
     const r=trial?.radius??1.03;
-    const solid=trial?.line?a=>occupied(w,.53*(a/(2*Math.PI)-.5),0):a=>occupied(w,r*Math.cos(a),r*Math.sin(a));
+    const solid=trial?.line?a=>trial.vertical?occupied(w,0,.436*(a/(2*Math.PI)-.5)):occupied(w,.53*(a/(2*Math.PI)-.5),0):a=>occupied(w,r*Math.cos(a),r*Math.sin(a));
     arcs+=solid(angle)||solid(next)?'1':'0';
   }
   return arcs;
@@ -152,7 +152,7 @@ export function markSupports(w,kind,mask=15){
       if(Math.abs(y-w.height*.5)<1e-6)sides|=8;
     }
     c.sides=sides;
-    c.anchor=!!(sides&(kind==='col'?12:mask));
+    c.anchor=!!(sides&(kind==='col'?12:kind==='beam'?3:mask));
   }
 }
 

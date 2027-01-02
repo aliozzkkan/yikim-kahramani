@@ -1,8 +1,9 @@
+import {tornEnds,cage,expose,heatBars,advanceSteel,dose,beamCapacity} from './reinforcement.js?v=190';
 import {cladding,skins,posts} from './lab-cladding.js?v=189';
-import {drills,matches} from './lab-guides.js?v=189';
-import {labAcceleration,sonicSpeed,transferEnergy} from './lab-speed.js?v=188';
-import {tieResponse} from './lab-structure.js?v=189';
-import {section,incise,occupied,skin,guideGaps,facadeSection,markSupports,columnCapacity,connectedGroups,slabEdges} from "./lab-cut.js?v=189";
+import {drills,matches} from './lab-guides.js?v=190';
+import {labAcceleration,sonicSpeed,transferEnergy} from './lab-speed.js?v=190';
+import {tieResponse} from './lab-structure.js?v=190';
+import {section,incise,occupied,skin,guideGaps,facadeSection,markSupports,columnCapacity,connectedGroups,slabEdges} from "./lab-cut.js?v=190";
 import {warm,soften,dissipate} from './lab-heat.js?v=188';
 import {furnishApartment} from './lab-rooms.js?v=187';
 import {laboratory,labPitch,labTypes,furnishings,trials,labSnapshot} from './lab.js?v=188';
@@ -29,7 +30,7 @@ import { resource } from './resources.js';
 import * as THREE from './vendor/three.module.min.js';
 import {carPose} from './carry.js?v=166';
 import {contactPatch,resolveLoad,fractureTime} from './contact-load.js?v=169';
-import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=189';
+import {labLoadPaths,projectFloor, sweptMember, massOf, floorBoxes, floorProperties, outerHalf, pointVelocity, bearingRisk, firstContact, fractureStages, islands, releaseMotion, debrisMaterial, blastSpeed} from './structural.js?v=190';
 import {rubbleField,rubblePressure,floorHit} from './burial.js?v=189';
 import RAPIER from './vendor/rapier.es.js';
 import { makeTerrain, mapFromUrl, mapFile, WATER_Y, bridgeApproaches } from './terrain.js?v=183';
@@ -350,6 +351,7 @@ function spawnPiece(kind, pos, quat, vel, color, force = false, size = null, cut
 function removePiece(p) {
   if (!p.alive) return;
   if(LAB&&held?.piece===p)held=null;
+  if(p.pin)unpin(p);
   if(p.cutId)out.fx.push(['section',p.cutId]);
   p.alive = false;
   pieces.delete(p.body.handle);
@@ -585,7 +587,7 @@ function makeElem(B, type, pos, quat, half, story) {
 function link(a, b) { if (a && b) { a.nbrs.push(b); b.nbrs.push(a); } }
 // eleman "sağlam" durumundan çıkıyor: kat sayacını düş (çağıran durumu hemen ardından değiştirir)
 function unStatic(e) {
-  if(LAB)discharge(e);
+  if(LAB||e.cut)discharge(e);
   if(e.cracked)crackTrace(e,0);
   if(e.state!=='static')return;
   const B=e.B;
@@ -922,7 +924,7 @@ function* constructGen(B) {
     const a=cols.get(K(...nA,j)),b=cols.get(K(...nB,j));
     link(e,a);link(e,b);
     // Y90 yerel +X yönünü dünya -Z yönüne döndürür.
-    if(LAB)e.mount={left:quat===Y90?b:a,right:quat===Y90?a:b,sill:links[0],head:links[1]};
+    if(LAB||BLOCK&&!ISTIKLAL&&B.id===12)e.mount={left:quat===Y90?b:a,right:quat===Y90?a:b,sill:links[0],head:links[1]};
     if(e.skin){
       const [l,r]=posts(e.skin);
       labModule(out>0?e.mount.left:e.mount.right,l,pos,quat,out,j);
@@ -1769,24 +1771,93 @@ function settlePanel(e) {
 }
 // İlk darbenin yüzü kesim düzlemini seçer. Aynı düzlemdeki delik
 // iki yüzden de görünür, fizik ağı da aynı koordinatları kullanır.
+// Only hot or yielding cages need stepping. Cold spans remain on the GPU.
+const steel=new Set(),exposedCages=new Set();
+function advanceCages(dt){
+  for(const e of steel){
+    const w=e.cut;
+    if(!w||e.state!=='static'){steel.delete(e);continue;}
+    const stress=e.B.labLoad?.ratios[e.id]??.58;
+    const {count,active}=advanceSteel(w,dt,stress,(b,g)=>{
+      const at=V3(b.vertical?b.k:g.spot,b.vertical?g.spot:b.k,b.z).applyQuaternion(w.q).add(e.pos);
+      if(!w.chime||w.chime<game.elapsed){
+        w.chime=game.elapsed+.062;
+        out.fx.push(['tear',...at.toArray(),.54+g.temp],['spall',...at.toArray(),.34,0,1,'column']);
+        Sfx.sizzle(at);
+      }
+      spawnParticles(at,inp.touch?3:7,SPARK,4,.4,6);
+    });
+    if(w.failure&&!count){
+      breakElem(e,null,0,'heat');continue;
+    }
+    w.reinforced=count;
+    if(!active||!w.publish||game.elapsed>=w.publish){
+      w.publish=game.elapsed+(inp.touch?.05:.033);
+      const spans=[];
+      for(const b of w.bars)for(const g of b.gaps)
+        spans.push(+b.vertical,b.k,b.z,g.lo,g.hi,b.r,g.temp,g.neck,+g.broken,g.age,g.spot);
+      out.fx.push(['steel',e.id,new Float32Array(spans),...e.pos.toArray(),...w.q.toArray()]);
+    }
+    if(!active&&!w.failure)steel.delete(e);
+  }
+}
+function sectionTrial(e){
+  return LAB||BLOCK&&!ISTIKLAL&&e?.B.id===12&&player.hero==='solar'&&
+    (e.type==='col'||e.type==='beam'||e.type==='slab'||e.mount);
+}
 function startSection(e,d){
   const col=e.type==='col',slab=e.type==='slab';
   const q=e.quat.clone(),h=e.half;
-  if(slab)q.setFromAxisAngle(V3(1,0,0),-Math.PI/2);
+  const underside=e.type==='beam'&&Math.abs(d?.y)>.707;
+  if(underside||slab)q.multiply(new THREE.Quaternion().setFromAxisAngle(V3(1,0,0),-Math.PI/2));
   if(col&&Math.abs(d?.x)>Math.abs(d?.z))q.copy(Y90);
-  const width=h.x*2,height=2*(slab?h.z:h.y);
-  const pitch=col?(inp.touch?.083:.068):inp.touch?.185:.151;
+  const width=h.x*2,height=2*(slab||underside?h.z:h.y);
+  const pitch=(col||e.type==='beam')?(inp.touch?.083:.068):inp.touch?.185:.151;
   const w=e.mount?facadeSection(width,height,e.st,e.items,e.id,pitch):section(width,height,e.id,pitch);
   if(!e.mount)markSupports(w,e.type);
-  w.q=q;w.inv=q.clone().invert();w.depth=2*(slab?h.y:h.z);
-  w.surface=col?'col':slab?(e.story===e.B.spec.ny-1?'roof':Math.abs(e.pos.x)<1?'tile':'wood'):'wall';
+  w.q=q;w.inv=q.clone().invert();w.depth=2*(slab||underside?h.y:h.z);
+  if(!e.items)cage(w,e.type);
+  w.surface=col?'col':e.type==='beam'?'beam':slab?(e.story===e.B.spec.ny-1?'roof':Math.abs(e.pos.x)<1?'tile':'wood'):'wall';
   w.tint=e.items?e.items[0].color:new THREE.Color().fromArray(e.B.cell.sm[e.pk].mesh.c,3*e.slot);
-  w.rho=col?2.4:slab?2.25:1.38;
+  w.rho=col||e.type==='beam'?2.4:slab?2.25:1.38;
   w.original=w.remaining;
   return w;
 }
 function sectionPoint(e,x,y){
   return V3(x,y,0).applyQuaternion(e.cut.q).add(e.pos);
+}
+// Location is in the original slab's local plane. Both joint bodies use
+// the same frame so the hinge cannot flip on a north/south edge.
+function pinSlab(p,w,side,u,v,pos){
+  const edge=side<4?V3(side===1?-w.width/2-u:w.width/2-u,0,0):
+    V3(0,side===4?-w.height/2-v:w.height/2-v,0);
+  const axis=side<4?V3(0,1,0):V3(1,0,0);
+  const pivot=edge.clone().applyQuaternion(w.q).add(pos);
+  const support=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setRotation(w.q).setTranslation(pivot.x,pivot.y,pivot.z));
+  world.createImpulseJoint(RAPIER.JointData.revolute(V3(),edge,axis),support,p.body,true);
+  p.pin={support,pivot,until:game.elapsed+Math.min(.9,.36+.6/(1+p.mass*edge.length()))};
+}
+function unpin(p){
+  world.removeRigidBody(p.pin.support);
+  p.pin=null;
+}
+// Use the actual Rapier contact pair, not the storey directly below an
+// estimated centre. A chunk falling through a previous hole transfers no load.
+function transmitImpact(p,energy){
+  const floors=new Set();
+  world.contactPairsWith(p.col,col=>{
+    const e=colRef.get(col.handle)?.elem;
+    if(e?.type==='slab'&&!e.stairs&&e.state==='static')floors.add(e);
+  });
+  if(!floors.size)return;
+  const at=V3().copy(p.body.translation()),dir=V3(0,-1,0);
+  for(const slab of floors){
+    const work=energy/floors.size;
+    const damage=work*2.36/Math.max(.36,slab.cut?.capacity??1);
+    hitElem(slab,damage,'fall',at,dir,Math.min(18,Math.sqrt(work)),0);
+    slab.B.supportDirty=true;
+    out.fx.push(['impactDust',...at.toArray(),Math.min(1.6,work*.014),0,0]);
+  }
 }
 function releaseSection(e,group,velocity){
   const w=e.cut;
@@ -1798,7 +1869,21 @@ function releaseSection(e,group,velocity){
   if(area<.002)return;
   u/=area;v/=area;
   const shell=skin(group,w.depth,u,v),pos=sectionPoint(e,u,v);
-  const p=spawnPiece('stucco',pos,w.q,velocity,w.tint,true,V3(x1-x0,y1-y0,w.depth),shell);
+  // The corner columns are 10 cm wider than the beams. Leave clearance
+  // around their shafts so a loose slab can rotate out of its frame.
+  let hull=shell;
+  if(e.type==='slab'){
+    const pts=[];
+    for(const c of group)for(const [x,y] of c.ring){
+      const dx=w.width*.5-Math.abs(x),dy=w.height*.5-Math.abs(y);
+      const bevel=Math.max(0,.15-dx-dy)*.5;
+      const a=x-Math.sign(x)*(Math.max(0,.022-dx)+bevel)-u;
+      const b=y-Math.sign(y)*(Math.max(0,.022-dy)+bevel)-v;
+      pts.push(a,b,w.depth*.5,a,b,-w.depth*.5);
+    }
+    hull={xyz:new Float32Array(pts)};
+  }
+  const p=spawnPiece('stucco',pos,w.q,velocity,w.tint,true,V3(x1-x0,y1-y0,w.depth),hull);
   if(!p){spawnParticles(pos,4,DUST,2,.6,1);return;}
   p.cutId='plug'+p.slot;
   // Dışbükey çarpışma kabuğu deliğin kütlesini geri eklememeli.
@@ -1806,12 +1891,26 @@ function releaseSection(e,group,velocity){
   p.col.setMass(p.mass);
   p.hx=(x1-x0)*.5;p.hy=(y1-y0)*.5;p.hz=w.depth*.5;p.lastY=pos.y;
   p.body.setAngvel(V3(.33,.07,-.47),true);
+  if(e.type==='slab'&&p.mass>.22){
+    const side=group.reduce((s,c)=>s|c.sides,0)&(w.contact??15);
+    if(side&&!(side&(side-1)))pinSlab(p,w,side,u,v,pos);
+    else if(!side&&w.bars.some(b=>b.gaps.some(g=>g.loose&&!g.broken))){
+      // Resist motion until the last bridging rod tears.
+      p.tether=w;p.body.setGravityScale(.12,true);
+      p.body.setLinvel(velocity.clone().multiplyScalar(.08),true);
+    }
+  }
   out.fx.push(['section',p.cutId,shell,w.tint.toArray(),...pos.toArray(),...w.q.toArray(),w.surface]);
+  if((e.type==='col'||e.type==='beam')&&area>.04){
+    const ends=tornEnds(w,group,u,v);
+    if(ends.length)out.fx.push(['steel',p.cutId,ends,...pos.toArray(),...w.q.toArray()]);
+  }
 }
 function openSection(e){
   const w=e.cut;
   if(w.open)return;
   w.open=true;
+  if(w.bars)exposedCages.add(e);
   for(const it of e.items||[e])if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
   if(e.items){
     for(const it of e.items)hideStatic(e.B,it.m,it.slot);
@@ -1825,7 +1924,7 @@ function openSection(e){
     }
   }else{
     hideStatic(e.B,e.pk,e.slot);
-    if(e.type==='col')hideDecos(e);
+    if(e.type==='col'||e.type==='beam')hideDecos(e);
     if(e.type==='slab'){
       // Aynı yuvaya bağlı zemin katını ve çatının tesisatını koru.
       e.decos=e.decos.filter(d=>{
@@ -1856,12 +1955,16 @@ function refreshSection(e){
     }
   }else if(e.partition){
     e.items[0].remaining=w.remaining/w.original;
-  }else if(e.type==='col'){
-    w.capacity=columnCapacity(w);
-    if(w.capacity<=0){
-      out.fx.push(['tear',...e.pos.toArray(),1.2]);
-      breakElem(e,null,0,'heat');return;
+  }else if(e.type==='col'||e.type==='beam'){
+    const col=e.type==='col';
+    const sectionLeft=col?columnCapacity(w):beamCapacity(w,connectedGroups(w));
+    if(!sectionLeft){
+      w.failure??={at:col?w.last.y:w.last.x,vertical:col};
+      steel.add(e);
     }
+    w.concrete=sectionLeft;
+    // Axial reinforcement temporarily bridges the breached cross section.
+    w.capacity=.23+.77*sectionLeft;
   }else{
     w.edges=slabEdges(w);
     w.capacity=Math.sqrt(Math.max(0,w.remaining/w.original));
@@ -1879,7 +1982,7 @@ function refreshSection(e){
   out.fx.push(['section',e.id,w.mesh,w.tint.toArray(),...e.pos.toArray(),...w.q.toArray(),w.surface]);
   if(e.B.active)cutCollider(e);
 }
-function cutPanel(e,point,dir,radius,heat=false){
+function cutPanel(e,point,dir,radius,heat=false,dt=0,flux=1){
   const w=e.cut??=startSection(e,dir);
   const at=point.clone().sub(e.pos).applyQuaternion(w.inv);
   const {x,y}=at;
@@ -1887,6 +1990,16 @@ function cutPanel(e,point,dir,radius,heat=false){
   const prev=heat&&w.last&&game.elapsed-w.last.time<.22&&Math.hypot(w.last.x-x,w.last.y-y)<.86?w.last:null;
   const {broken,islands}=incise(w,x,y,radius,prev);
   if(heat){w.last={x,y,time:game.elapsed};weld=e;}
+  if(w.bars){
+    if(broken.length){
+      expose(w,broken,x,y);
+      for(const group of islands){
+        expose(w,group,x,y);
+        for(const b of w.bars)for(const g of b.gaps)if(g.hi-g.lo>radius*2.3)g.loose=true;
+      }
+    }
+    heatBars(w,x,y,dt,flux);steel.add(e);
+  }
   if(!broken.length)return;
   openSection(e);
   const normal=V3(0,0,1).applyQuaternion(w.q);
@@ -1902,7 +2015,7 @@ function cutPanel(e,point,dir,radius,heat=false){
   for(let j=0;j<broken.length;j+=step){
     const cell=broken[j],a=Math.sqrt(cell.area);
     const velocity=normal.clone().multiplyScalar(heat?.95:5+Math.random()*6).add(V3(rnd(2),rnd(2),rnd(2)));
-    if(e.type==='panel')spawnPiece('masonry'+(cell.i%fractureCells.length),sectionPoint(e,...cell.p),w.q,velocity,C(0xffffff),false,V3(a,a,w.depth));
+    if(LAB&&e.type==='panel')spawnPiece('masonry'+(cell.i%fractureCells.length),sectionPoint(e,...cell.p),w.q,velocity,C(0xffffff),false,V3(a,a,w.depth));
     else spawnParticles(sectionPoint(e,...cell.p),3,DUST,2,.47,3);
   }
   const atWorld=sectionPoint(e,x,y);
@@ -1988,7 +2101,7 @@ const SHRINK = 0.04;
 // bağlıydı; gövdeye tek kutu eklemek/çıkarmak bile fizik motoruna gövdedeki BÜTÜN kutuları yeniden işletiyordu
 // (uçarken kutular sürekli açılıp kapandığı için fizik adımı 0,5 ms yerine 5-10 ms sürüyordu).
 function addCollider(e, half, pos, quat, ref, groups = GR_STATIC) {
-  const k = groups === GR_STATIC && !LAB ? SHRINK : 0;
+  const k = groups === GR_STATIC && !LAB && !(BLOCK&&!ISTIKLAL&&e.B.id===12) ? SHRINK : 0;
   const c = world.createCollider(
     RAPIER.ColliderDesc.cuboid(Math.max(0.02, half.x - k), Math.max(0.02, half.y - k), Math.max(0.02, half.z - k))
       .setTranslation(pos.x, pos.y, pos.z)
@@ -2421,7 +2534,7 @@ function tickStress(dt){
     if(!B.built||B.ruined||risk.e.state!=='static'){stressed.delete(B);continue;}
     if(B.supportDirty)continue;
     risk.delay-=dt;
-    if(risk.delay>0||!budget)continue;
+    if(risk.delay>0||!budget||risk.e.cut?.failure)continue;
     budget--;
     stressed.delete(B);
     breakElem(risk.e,null,0,'stress');
@@ -4088,7 +4201,7 @@ function pulseZone(z,i){
     if(!i)Sfx.ignition(p);
     for(const a of victims)if(shotHit(a,p,f,300,r))hurt(a,by,10.5,f,0,0,'B');
     if(LAB){
-      z.contact=starBurn(p,f)||z.contact;
+      z.contact=starBurn(p,f,z)||z.contact;
     }else for(const B of nearbyRay(p,f,300,r)){
       const span=rayBox(p,f,B.minX,-.5,B.minZ,B.maxX,B.maxY,B.maxZ,300);
       if(!span)continue;
@@ -4245,9 +4358,20 @@ function castPower(a,f,aim=null){
 }
 // Bir darbenin yönü çıkış anında sabitlenir. Sonraki nişan hareketi
 // yalnızca yeni darbeleri yönlendirir. Tuş bırakıldığında yoldakiler sürer.
+const roomEchoes=[];
 function emitSonic(by,p,dir){
   if(soundWaves.length>=sonic.capacity||dir.lengthSq()<.99)return;
   const limit=Math.min(sonic.range,surfaceDistance(p,dir,sonic.range));
+  if(LAB){
+    // Two side paths estimate how confined this pulse is. Delay a short
+    // reflection instead of playing it at the same instant as the source.
+    const side=V3(-dir.z,0,dir.x).normalize();
+    if(side.lengthSq()>.9){
+      const a=surfaceDistance(p,side,12),b=surfaceDistance(p,side.negate(),12);
+      const gap=Math.min(a,b);
+      if(gap<11)roomEchoes.push({at:game.elapsed+.032+gap*2/343,p:p.clone(),gain:.32*(1-gap/12)});
+    }
+  }
   soundWaves.push({by,p,dir,limit,age:0,reach:0,scanned:0,seen:new Set()});
   Sfx.pressurePulse(p);
 }
@@ -4297,10 +4421,15 @@ function stepSonic(dt){
           if(crosses(e,at,w.scanned,pad))impacted.push(e);
         }
         for(const e of impacted){
-          if(e.glass)shatterGlass(e,e.glass.pos);
-          else{
+          if(e.glass){
+            out.fx.push(['strain',...e.glass.pos.toArray(),.44]);
+            shatterGlass(e,e.glass.pos);
+          }else{
             refinePanel(e);
-            const force=Math.min(12,1.24/e.items[0].mass);
+            const offset=e.pos.clone().sub(p);
+            const pressure=Math.pow(Math.max(0,offset.normalize().dot(dir)),4)/(1+p.distanceTo(e.pos)*.068);
+            const force=Math.min(14,1.66*pressure/e.items[0].mass);
+            out.fx.push(['labDust',...e.pos.toArray(),1.8,pressure,dir.x*force,dir.z*force]);
             knockItem(e,e.items[0],'sonic',dir,force,p);
             settlePanel(e);
           }
@@ -4310,7 +4439,7 @@ function stepSonic(dt){
         hitProp(pr,6,'shot',dir,10);
       let budget=16;
       for(const pc of near.pieces)if(pc.alive&&crosses(pc,pc.body.translation(),w.scanned,.25)){
-        pushBody(pc.body,dir,9);
+        pushBody(pc.body,dir,LAB?Math.min(14,5.3/Math.sqrt(.16+pc.body.mass())):9);
         if(!--budget)break;
       }
       w.scanned=w.reach;
@@ -5144,6 +5273,10 @@ let trialQueue=[],trialStart=0,labClock=0,labRun=1;
 let labScan=false,lastScan,lastScanCount=0;
 function labStep(dt){
   dissipate(hotParts,dt);
+  for(let j=roomEchoes.length-1;j>=0;j--)if(game.elapsed>=roomEchoes[j].at){
+    const echo=roomEchoes.splice(j,1)[0];
+    out.fx.push(['roomEcho',...echo.p.toArray(),echo.gain]);
+  }
   player.castRubble=Math.max(0,(player.castRubble||0)-dt);
   const b=buildings[0];
   if(!b?.built)return;
@@ -5195,8 +5328,9 @@ function labStep(dt){
   const demo=labPractice&&b.elems.find(e=>matches(e,drills[labPractice]));
   const cut=demo?.cut;
   arena.lab={scan:labScan,run:labRun,practice:!!labPractice,drill:labPractice,arcs:cut?.arcs,
+    ties:cut?.failure?cut.reinforced:null,depth:demo?.hotTip&&game.elapsed-demo.hotTip.at<.13?Math.min(100,Math.round(100*demo.depth)):null,
     remaining:cut?.open?Math.round(100*cut.remaining/cut.original):null,
-    bearing:cut?.capacity!=null?Math.round(100*cut.capacity):null,guide:!!(demo&&demo.state==='static'&&!cut?.released&&(!cut?.arcs||cut.arcs.includes('1'))),cols,intact,broken,panes,
+    bearing:cut?.capacity!=null?Math.round(100*(cut.concrete??cut.capacity)):null,guide:!!(demo&&demo.state==='static'&&!cut?.released&&(!cut?.arcs||cut.arcs.includes('1'))),cols,intact,broken,panes,
     tonnes:Math.round(b.labLoad?.carriedMass||0),mm:Math.round(shift*10000)*.1,heat:Math.round(thermal*100),
     load:Math.min(999,Math.round(peak*100)),
     pending:trialQueue.length,falling:chunks.size,unstable:failing.has(b)||stressed.has(b)};
@@ -5204,7 +5338,7 @@ function labStep(dt){
 function rebuildLab(sectionMode=false){
   const b=buildings[0];
   if(!b?.built)return;
-  hotParts.clear();weld=null;player.castRubble=0;player.crash=0;dash.supersonic=false;
+  hotParts.clear();roomEchoes.length=0;steel.clear();exposedCages.clear();weld=null;player.castRubble=0;player.crash=0;dash.supersonic=false;
   sentTouched.delete(b.id);
   roomCheck=-1;trialQueue=[];labRun++;labClock=0;labScan=false;lastScan=null;burialTime=0;
   Object.assign(score,{pts:0,combo:1,heat:0,t:0});
@@ -5404,8 +5538,24 @@ function driveThrough(a,goal){
     if(!e.B||speed<26)break;
     const glass=e.glass?.alive&&Math.abs(e.glass.pos.y-a.pos.y)<.5*e.glass.size.y+.07;
     const kind=glass?'glass':e.type!=='panel'?'frame':e.partition?'partition':e.fixture?'fixture':'wall';
-    const strike=transferEnergy(speed,kind,massOf(e));
-    if(!strike.perforates||e.ramUntil>game.elapsed){speed=0;break;}
+    const local=a.pos.clone().sub(e.pos).applyQuaternion(_inv.copy(e.quat).invert());
+    const normal=V3();
+    let face='z';
+    for(const k of ['x','y'])if(Math.abs(local[k])-e.half[k]>Math.abs(local[face])-e.half[face])face=k;
+    normal[face]=Math.sign(local[face])||1;normal.applyQuaternion(e.quat);
+    const cosine=Math.abs(line.dot(normal));
+    const fraction=e.cut?.capacity??(e.cut?.open?e.cut.remaining/e.cut.original:1);
+    const strike=transferEnergy(speed,kind,massOf(e),cosine,fraction,pound.on);
+    if(cosine<.34&&speed>42){
+      const skim=line.clone().addScaledVector(normal,-normal.dot(line)).normalize();
+      a.vel.copy(skim).multiplyScalar(speed*.62);a.contact=true;a.crash=.48;
+      out.fx.push(['labDust',...a.pos.toArray(),1,.65,skim.x*6,skim.z*6]);
+      return hits;
+    }
+    if(!strike.perforates||e.ramUntil>game.elapsed){
+      if(pound.on&&e.type==='slab')damageMember(e,strike.damage*.31);
+      a.crash=Math.min(1,speed/170);speed=0;break;
+    }
     const at=a.pos.clone().addScaledVector(line,.39);
     hits++;
     if(glass)shatterGlass(e,at);
@@ -5432,7 +5582,7 @@ function driveThrough(a,goal){
   return hits;
 }
 function breakThrough(a, goal, radius = DASH_R,power=1) {
-  if(LAB&&a===player&&a.hero==='solar'&&!pound.on&&!a.knock)return driveThrough(a,goal);
+  if(LAB&&a===player&&a.hero==='solar'&&!a.knock)return driveThrough(a,goal);
   confine(zone,goal);
   const delta = goal.clone().sub(a.pos);
   const hit = sweepCity(a, delta, true);
@@ -5793,7 +5943,15 @@ function kerf(o,d,maxT){
   if(!hit)return;
   const p=o.clone().addScaledVector(d,hit[0]).sub(e.pos).applyQuaternion(w.inv);
   const jump=Math.hypot(p.x-w.last.x,p.y-w.last.y);
-  if(jump>.72||(!e.partition&&jump<.003))return;
+  if(jump>.72)return;
+  if(!e.partition&&jump<.003){
+    const bar=w.bars?.some(b=>Math.abs((b.vertical?p.x:p.y)-b.k)<b.r+.045&&b.gaps.some(g=>{
+      const v=b.vertical?p.y:p.x;
+      return !g.broken&&v>=g.lo&&v<=g.hi;
+    }));
+    if(!bar)return;
+    return {ref:{elem:e},part:e,toi:hit[0]};
+  }
   const reach=e.type==='col'?.14:.243;
   const edge=w.cells.find(c=>c.live&&Math.abs(c.p[0]-p.x)<reach&&Math.hypot(c.p[0]-p.x,c.p[1]-p.y)<reach);
   if(!edge)return;
@@ -5838,6 +5996,19 @@ function radiate(e,part,point,d,dt,flux){
   const member=e===part;
   const kind=member?e.type:e.deck?'deck':e.partition?'partition':e.guard||part.m==='labHvac'?'metal':e.fixture?'wood':'plaster';
   const t=warm(part,kind,dt,flux);
+  let depth=0;
+  if(member&&!e.stairs){
+    const offset=point.clone().sub(e.pos);
+    if(e.cut)offset.applyQuaternion(e.cut.inv);
+    else if(e.type==='slab')offset.y=-offset.z;
+    else if(e.type==='col'&&Math.abs(d.x)>Math.abs(d.z))offset.x=-offset.z;
+    else {
+      offset.applyQuaternion(_inv.copy(e.quat).invert());
+      if(e.type==='beam'&&Math.abs(d.y)>.707)offset.y=-offset.z;
+    }
+    depth=dose(e,offset.x,offset.y,game.elapsed,dt,flux);
+    e.depth=depth;
+  }
   part.warming=true;hotParts.add(part);
   e.B.touched=true;
   if(!part.nextGlow||game.elapsed>=part.nextGlow){
@@ -5853,14 +6024,14 @@ function radiate(e,part,point,d,dt,flux){
     const n=V3();n[axis]=-Math.sign(local[axis])||1;
     n.applyQuaternion(e.quat);
     part.mark=member?e.id*32:e.id*32+1+part.r*4+part.c;
-    out.fx.push(['labHeat',...point.toArray(),...n.toArray(),part.mark,t,flux,kind]);
+    out.fx.push(['labHeat',...point.toArray(),...n.toArray(),part.mark,member&&!e.stairs?Math.min(depth,1)*.99:t,flux,kind]);
     part.nextGlow=game.elapsed+(e.partition?.028:.044);
   }
   if(member){
     soften(e,t);
-    if(e.type==='col'||e.type==='slab'&&!e.stairs){
-      const column=e.type==='col';
-      if(t>=(column?.44:.37))cutPanel(e,point,d,flux>1?(column?.24:.37):(column?.09:.163),true);
+    if(!e.stairs){
+      const slim=e.type!=='slab';
+      if(depth>=1)cutPanel(e,point,d,flux>1?(slim?.094+.062*flux:.17+.085*flux):(slim?.09:.163),true,dt,flux);
     }else hitElem(e,dt*flux*(256+746*t),'heat',point,d,1.7,0);
   }else if(e.partition||e.mount){
     if(t>.56||e.mount&&e.cut?.last&&game.elapsed-e.cut.last.time<.12)
@@ -5873,27 +6044,62 @@ function radiate(e,part,point,d,dt,flux){
   }
 }
 function discharge(e){
-  if(e.cut){if(weld===e)weld=null;out.fx.push(['section',e.id]);e.cut=null;}
+  if(e.cut){e.cut.free=true;steel.delete(e);exposedCages.delete(e);if(weld===e)weld=null;out.fx.push(['section',e.id]);e.cut=null;}
   if(e.mark!==undefined)out.fx.push(['labCool',e.mark]);
   if(e.items)for(const it of e.items)if(it.mark!==undefined)out.fx.push(['labCool',it.mark]);
 }
-function starBurn(eye,dir){
+function starBurn(eye,dir,z){
   const b=buildings[0],hits=[];
   traceStructure(b,eye,dir,300,[0,300],hits,false,true);
   hits.sort((a,b)=>a.toi-b.toi);
+  const spent=z.spent??=new Map();
   for(const h of hits){
     const e=h.ref.elem;
     const {part,distance}=labContact(e,eye,dir,h.toi);
     if(!part)continue;
+    // Only the layers this ray actually passed through attenuate it.
+    let flux=3.6;
+    for(const [old,loss] of spent)if(old!==e&&elemRay(old,eye,dir,distance))flux*=loss;
     const spot=eye.clone().addScaledVector(dir,distance);
-    radiate(e,part,spot,dir,.125,3.6);
-    // Dar çekirdek keser, çevrede kalan yüzey daha düşük basınç alır.
-    impactStructures(spot,2.55,'shot',dir,118);
-    spawnParticles(spot,10,SPARK,9,.45,5);
+    if(flux<.46)return spot;
+    const glass=part===e.glass;
+    if(!glass||!spent.has(e))spent.set(e,glass?.94:e.type==='panel'?.78:e.type==='slab'?.62:.52);
+    radiate(e,part,spot,dir,.125,flux);
+    if(e.cut?.open&&e.cut.bars){
+      // The wider stellar core also heats steel outside the centre line.
+      const a=spot.clone().sub(e.pos).applyQuaternion(e.cut.inv);
+      heatBars(e.cut,a.x,a.y,.074,flux);
+    }
+    out.fx.push(['labDust',...spot.toArray(),flux*.62,.52,dir.x*3,dir.z*3]);
+    spawnParticles(spot,Math.ceil(flux*3),SPARK,9,.45,5);
     return spot;
   }
 }
 
+// A new trigger pull has no molten lip. Test exposed metal independently
+// of the concrete collider, which now has a hole at this exact location.
+function catchRebar(o,d,limit,hits){
+  for(const e of exposedCages){
+    const w=e.cut;
+    if(!w||!elemRay(e,o,d,limit))continue;
+    const origin=localRayOrigin.copy(o).sub(e.pos).applyQuaternion(w.inv);
+    const dir=localRayDir.copy(d).applyQuaternion(w.inv);
+    if(Math.abs(dir.z)<.0001)continue;
+    let hit;
+    for(const b of w.bars){
+      if(!b.gaps.length)continue;
+      const t=(b.z-origin.z)/dir.z;
+      if(t<=0||t>=limit)continue;
+      const x=origin.x+t*dir.x,y=origin.y+t*dir.y;
+      if(Math.abs((b.vertical?x:y)-b.k)>b.r+.024)continue;
+      const v=b.vertical?y:x;
+      if(!b.gaps.some(g=>!g.broken&&v>=g.lo&&v<=g.hi))continue;
+      hit={ref:{elem:e},part:e,toi:t,bar:true,x,y};
+      limit=t;
+    }
+    if(hit)hits.push(hit);
+  }
+}
 function laserCast(o, d, seen, cut) {
   laserRay.origin = { x: o.x, y: o.y, z: o.z };
   laserRay.dir = { x: d.x, y: d.y, z: d.z };
@@ -5906,13 +6112,14 @@ function laserCast(o, d, seen, cut) {
     return true;
   }, undefined, undefined, undefined, playerBody);
   analyticHits(o, d, end, hits);
-  if(LAB){
-    for(const h of hits)if(h.ref.elem?.type==='panel'||h.ref.elem?.cut?.open){
+  if(BLOCK&&!ISTIKLAL){
+    for(const h of hits)if(sectionTrial(h.ref.elem)&&(h.ref.elem?.type==='panel'||h.ref.elem?.cut?.open)){
       const contact=labContact(h.ref.elem,o,d,h.toi);
       h.toi=contact.distance;h.part=contact.part;
     }
   }
-  if(LAB&&weld){const h=kerf(o,d,end);if(h)hits.push(h);}
+  if(weld){const h=kerf(o,d,end);if(h)hits.push(h);}
+  if(exposedCages.size)catchRebar(o,d,end,hits);
   laserHitsLale(o, d, end);
   laserHitsCivs(o, d, end);
   hits.sort((a, b) => a.toi - b.toi);
@@ -5922,12 +6129,15 @@ function laserCast(o, d, seen, cut) {
     const ref = h.ref;
     if (ref.chunk&&!LAB) continue;
     const point = o.clone().addScaledVector(d, h.toi);
-    if(LAB&&(ref.elem||ref.chunk||ref.piece)){
+    if(sectionTrial(ref.elem)&&(ref.elem||ref.chunk||ref.piece)){
       end=h.toi;first=point;
       const target=ref.elem?.mount?ref.elem:h.part||ref.elem||ref.piece;
       if(target&&!seen.has(target)){
         seen.add(target);
-        if(ref.elem)radiate(ref.elem,h.part||target,point,d,cut.dt,1);
+        if(h.bar){
+          heatBars(target.cut,h.x,h.y,cut.dt,1);
+          steel.add(target);
+        }else if(ref.elem)radiate(ref.elem,h.part||target,point,d,cut.dt,1);
         else if(ref.piece)hitPiece(ref.piece,162*cut.dt,'heat',d,1);
       }
       break;
@@ -6725,7 +6935,8 @@ function steerPlayer(f, dt) {
   if(pound.on){
     const speed=({volta:450,pulse:350,vega:230,hukum:260,esik:600}[a.hero]||POUND_SPEED);
     const goal=pound.goal,dy=Math.max(.01,a.pos.y-goal.y);
-    a.vel.copy(goal).sub(a.pos).setY(-dy).normalize().multiplyScalar(speed);
+    const diveSpeed=LAB&&a.hero==='solar'?Math.min(268,105+Math.max(0,pound.y0-a.pos.y)*9):speed;
+    a.vel.copy(goal).sub(a.pos).setY(-dy).normalize().multiplyScalar(diveSpeed);
     if(a.vel.length()*dt>=a.pos.distanceTo(goal))a.vel.copy(goal).sub(a.pos).divideScalar(Math.max(dt,.001));
   }
   else if (dash.on) player.vel.copy(f).multiplyScalar(dash.speed); // süper hız modu: baktığın yöne sabit hız
@@ -6822,6 +7033,13 @@ function secondaryBreak(p,energy){
 function syncPieces() {
   const dead = [], now = nowS(), impacts=[];
   for (const p of pieces.values()) {
+    if(p.pin&&game.elapsed>=p.pin.until){
+      out.fx.push(['tear',...p.pin.pivot.toArray(),1.26]);
+      unpin(p);
+    }
+    if(p.tether&&(p.tether.free||!p.tether.bars.some(b=>b.gaps.some(g=>g.loose&&!g.broken)))){
+      p.body.setGravityScale(1,true);p.tether=null;
+    }
     if(p.launch)thrownContact(p);
     if (now - p.born > p.K.life&&!(LAB&&p.K.big&&p.body.isSleeping())) { dead.push(p); continue; }
     const b = p.body;
@@ -6830,10 +7048,10 @@ function syncPieces() {
     if (t.y < -30) { dead.push(p); continue; }
     const r = b.rotation();
     _p.set(t.x, t.y, t.z); _q.set(r.x, r.y, r.z, r.w);
-    if(LAB&&p.K.big&&!p.split&&!p.launch&&p!==held?.piece){
+    if(LAB&&(p.K.big||p.cutId)&&!p.split&&!p.launch&&p!==held?.piece){
       const vy=b.linvel().y,prev=p.prevY??0;
       const energy=.5*p.mass*Math.max(0,prev*prev-vy*vy);
-      if(prev< -8.4&&vy-prev>6&&energy>12&&impacts.length<(inp.touch?1:2))impacts.push([p,energy]);
+      if(prev< -5.2&&vy-prev>4&&energy>9&&impacts.length<(inp.touch?2:4))impacts.push([p,energy,prev]);
       p.prevY=vy;
     }
     if(p.cutId){
@@ -6844,7 +7062,10 @@ function syncPieces() {
     p.K.pool.dirty = true;
     p.dirty = false;
   }
-  for(const [p,energy] of impacts)secondaryBreak(p,energy);
+  for(const [p,energy,prev] of impacts)if(p.alive){
+    transmitImpact(p,energy);
+    if(!p.cutId&&prev< -8.4&&energy>12)secondaryBreak(p,energy);
+  }
   for (const p of dead) {
     if (Math.random() < 0.3) { const t = p.body.translation(); spawnParticles(_p.set(t.x, t.y, t.z), 1, DUST, 1, 0.8, 1); }
     removePiece(p);
@@ -7135,7 +7356,7 @@ function looseTarget(){
   const facing=lookDir(),eye=player.pos.clone().addScaledVector(UP,.47);
   let best=null,score=Infinity;
   for(const p of pieces.values()){
-    if(!p.alive||p.launch||!(p.K.big||p.cutId||p.K.shape||p.kind==='rubble'||furnishings[p.kind]))continue;
+    if(!p.alive||p.pin||p.tether||p.launch||!(p.K.big||p.cutId||p.K.shape||p.kind==='rubble'||furnishings[p.kind]))continue;
     const line=V3().copy(p.body.translation()).sub(eye),d=line.length();
     if(d>7||!d||p.body.mass()>2.5)continue;
     line.divideScalar(d);
@@ -7149,22 +7370,26 @@ function carryPiece(p){
   const pov=camMode==='pov',dir=lookDir();
   const pos=player.pos.clone().addScaledVector(UP,pov?.72:1.72);
   const reach=Math.min(pov?1.6:.86,surfaceDistance(pos,dir,2)-p.thin);
-  pos.addScaledVector(dir,Math.max(.15,reach));
-  if(pov)pos.addScaledVector(UP,-.64);
+  const swing=held.lever,load=Math.min(1,held.weight*.72);
+  pos.addScaledVector(dir,Math.max(.15,reach-.16*load));
+  if(pov)pos.addScaledVector(UP,-.55-.16*load);
+  const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(.14*load,player.yaw,-swing*.46,'YXZ'));
+  pos.sub(held.anchor.clone().applyQuaternion(rotation));
   p.body.setTranslation(pos,true);
-  p.body.setRotation(new THREE.Quaternion().setFromAxisAngle(UP,player.yaw),true);
+  p.body.setRotation(rotation,true);
   p.born=nowS();p.dirty=true;
 }
 function throwPiece(p){
   const at=V3().copy(p.body.translation());
   const aim=crosshair(105).sub(at).normalize();
-  const speed=57/Math.sqrt(1+.72*held.weight);
+  const lever=held.lever;
+  const speed=57/Math.sqrt(1+.72*held.weight+.26*Math.abs(lever));
   held=null;
   p.col.setEnabled(true);
   p.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
   p.body.enableCcd(true);
   const v=aim.multiplyScalar(speed).addScaledVector(UP,2.3).addScaledVector(player.vel,.36);
-  p.body.setLinvel(v,true);p.body.setAngvel(V3(2.4,-1,.7),true);
+  p.body.setLinvel(v,true);p.body.setAngvel(V3(2.4,-1+lever*4,.7-lever*6),true);
   p.launch={v,time:game.elapsed};p.dirty=true;
   player.castRubble=.38;
   Sfx.punch(at,false,'solar');
@@ -7191,7 +7416,14 @@ function grabOrThrow() {
   if(ARENA && !dash.on && !pound.on && tryGrab())return;
   const loose=looseTarget();
   if(loose){
-    held={piece:loose,weight:loose.body.mass()};
+    const eye=player.pos.clone().addScaledVector(UP,.75),aim=lookDir();
+    const hit=loose.col.castRay(new RAPIER.Ray(eye,aim),8,false);
+    const centre=V3().copy(loose.body.translation());
+    const contact=hit>=0?eye.clone().addScaledVector(aim,hit):V3().copy(loose.col.projectPoint(eye,false).point);
+    const radial=contact.sub(centre);
+    const lever=THREE.MathUtils.clamp(radial.dot(V3().crossVectors(aim,UP).normalize())*1.65,-1,1);
+    const anchor=radial.applyQuaternion(new THREE.Quaternion().copy(loose.body.rotation()).invert()).clampLength(0,.68);
+    held={piece:loose,weight:loose.body.mass(),lever,anchor};
     loose.col.setEnabled(false);
     loose.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
     carryPiece(loose);Sfx.grab();return;
@@ -8331,7 +8563,7 @@ function postState() {
       mine:b.attacker===player && game.elapsed-b.attackedAt<.55,yaw: b.yaw, tilt: b.tilt, punchAnim: b.punchAnim, windup: b.windup, incoming: b.boss && campaign.warning?.counter ? campaign.warning.time : b.attack && (!BLOCK||b.attack.target===player) ? (1-b.windup)*b.attack.duration : null,
       attackType: b.boss && campaign.warning ? 'Alan saldırısı' : !b.attack ? '' : b.attack.power ? 'Özel güç' : b.attack.strike ? 'Yumruk' : 'Atış' })),
     story: STORY ? {...campaign,route:undefined} : null,
-    player: { ...fighterState(player),gravity:player.hero==='esik'&&!!endsAt(null,'gravity'),yaw:player.yaw,canGrab:canGrab(), grip:melee.grip,strikePoint:punchAnim&&strikePoint?strikePoint.toArray():null, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, rubbleKg:held?.piece?Math.round(held.weight*1000):0,castRubble:player.castRubble||0,crash:player.crash||0, heldCar:held?.type==='car'?held.slot:-1, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
+    player: { ...fighterState(player),gravity:player.hero==='esik'&&!!endsAt(null,'gravity'),yaw:player.yaw,canGrab:canGrab(), grip:melee.grip,strikePoint:punchAnim&&strikePoint?strikePoint.toArray():null, strike:melee.kind, strikeFlash:melee.flash, damage:melee.damage, kick:melee.kick, parry: parry.open, parryCd: parry.cooldown, counter: parry.success, pos: player.pos.toArray(), vel: player.vel.toArray(), tilt: player.tilt, punchAnim, held: !!held, gripSide:held?.lever||0,rubbleKg:held?.piece?Math.round(held.weight*1000):0,castRubble:player.castRubble||0,crash:player.crash||0, heldCar:held?.type==='car'?held.slot:-1, slamCd, dash: dash.on, dashLevel: dash.level, pound: pound.on },
     camK, laser: laserState,
     lois: L ? { pos: L.g.position.toArray(), rotX: L.g.rotation.x, alive: L.alive, rescued: L.rescued, fall: L.fall } : null,
     game: { ...arena, leftBots: bots.filter(b => b.hp > 0).length, state: game.state, elapsed: game.elapsed, clarity: game.clarity, destroyed: game.destroyed, blockers: game.blockers, civDead: game.civDead || 0, end: game.endInfo || null, limit: TIME_LIMIT, score: Math.round(score.pts), combo: score.combo, comboT: score.t, left: MODE === 'yaris' ? Math.max(0, RACE_T - game.elapsed) : 0, drones: game.dronesDown || 0 },
@@ -8430,6 +8662,8 @@ function tick() {
   { const _t = performance.now(); updateThrown(dt); sect('updateThrown', _t); }
   updateShips(dt);
   updateArena(dt);
+  if(!LAB&&hotParts.size)dissipate(hotParts,dt);
+  if(steel.size)advanceCages(dt);
   updateDrones(dt);
   updateRace(dt);
   { const _t = performance.now(); updateCivilians(dt); sect('updateCivilians', _t); }

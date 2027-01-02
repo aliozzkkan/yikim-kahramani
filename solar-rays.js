@@ -3,7 +3,7 @@
 import * as T from './vendor/three.module.min.js';
 import {beamOrigin} from './fighters.js';
 import {starEmitter} from './solar-kit.js?v=186';
-import {aimSolar} from './heroes/solar-asset.js?v=188';
+import {aimSolar} from './heroes/solar-asset.js?v=190';
 
 const vertex=`
 attribute vec4 aWidth, bKind;

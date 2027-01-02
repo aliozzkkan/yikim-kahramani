@@ -8,7 +8,9 @@ export const drills={
   labColumn:{key:7,title:'Kolon',start:[10,1.39,10.19],yaw:0,pitch:-.28,
     target:'col',center:[10,1.6,8],surface:[10,1.6,8.287],line:true,rotation:[0,0,0]},
   labSlab:{key:8,title:'Döşeme',start:[4,21.14,8.1],yaw:0,pitch:-.908,
-    target:'slab',center:[4,19.09,6],surface:[4,19.212,6],radius:1.12,rotation:[-Math.PI/2,0,0]}
+    target:'slab',center:[4,19.09,6],surface:[4,19.212,6],radius:1.12,rotation:[-Math.PI/2,0,0]},
+  labBeam:{key:9,title:'Kiriş',start:[-4,1,4.52],yaw:0,pitch:1.09,
+    target:'beam',center:[-4,2.975,4],surface:[-4,2.744,4],line:true,vertical:true,rotation:[-Math.PI/2,0,Math.PI/2]}
 };
 export function matches(e,trial){
   if(!trial||e.type!==trial.target)return false;

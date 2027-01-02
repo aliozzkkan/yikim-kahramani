@@ -187,7 +187,15 @@ export function viewArms(scene,hero,drawFirst=false){
       point.y+=.055*push;
       point.lerp(goal.set(side*.312*ratio*zoom,p.held&&!car?.015:heavy?.127:.147,-.42),carry);
       if(sun?.cover&&side<0)point.lerp(goal.set(-.098*ratio,.076,-.37),sun.cover*free*(1-heat));
-      if(stone)point.lerp(goal.set(side*.284*ratio,-.184-.052*(sun?.carryLoad||0),-.5),carry);
+      if(sun){
+        point.x-=.021*sun.follow*heat;
+        point.y+=heat*(.062*sun.sight-.014*side*sun.follow);
+        point.z+=.022*side*sun.follow*heat;
+      }
+      if(stone){
+        const lever=p.gripSide||0;
+        point.lerp(goal.set(side*.284*ratio+.055*lever,-.184-.052*(sun?.carryLoad||0)-side*.064*lever,-.5+.072*side*lever),carry);
+      }
       point.lerp(goal.set(side*.124*ratio,.02,-.59),launch);
       const scale=(heavy?.72:h.id==='hukum'?.96:1.06)*Math.max(.68,ratio)*(1-.13*carry);
       const length=scale+straight*.28+guard*.18+carry*1.28+launch*.55;
