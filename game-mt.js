@@ -43,7 +43,7 @@ import { encounters } from './encounter-view.js?v=171';
 import {mappedKey,practiceHints} from './preferences.js?v=178';
 import {matchStart,openingQuality} from './match-start.js?v=175';
 import {povTarget,povShortcut} from './pov-camera.js?v=174';
-import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=190';
+import { useTouchPad, setPovFov, personalBest,restorePractice,career,finishChapter,settings, sel, refreshMenu, audioContext, loadError, play } from './menu.js?v=191';
 const HERO_ID = sel.hero, MODE = sel.mode, DIFF = sel.diff;
 const RIVAL=MODE==='arena'?sel.rival:'';
 const STORY=MODE==='hikaye', DUEL=TRAINING||BLOCK||MODE==='arena'||STORY;
@@ -475,7 +475,7 @@ const boxTypes=new Set(['brick','stucco','col','beam','slab','metal','deco','col
 const boxDepth=mobileDistrict?facingBox(chunkPatch(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})),true):null;
 const STATIC_MAT = { col: flatStatic(MAT.concrete, [COLW, CLEAR, COLW]), beam: flatStatic(MAT.concrete, [PW, BEAMH, BEAMW]), slab: flatStatic(MAT.concrete, [S - BEAMW, SLABT, S - BEAMW]),
   brick: flatStatic(MAT.brick, [1, 1, 1]), stucco: flatStatic(MAT.stucco, [1, 1, 1]), metal: flatStatic(MAT.metal, [1, 1, 1]), glass: flatStatic(MAT.glass, [1, 1, 1]), deco: flatStatic(MAT.deco, [1, 1, 1]), roof: tileRoofMaterial() };
-import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=182';
+import {districtView,signMaterial,plaza,tireShadows} from './neighborhood-view.js?v=191';
 const drawDistrict=BLOCK?districtView(scene):null;
 if(BLOCK){
   const signs=avenue?.buildings.map(b=>b.name),addresses=avenue?.buildings.map(b=>b.address);

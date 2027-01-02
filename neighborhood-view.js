@@ -103,9 +103,11 @@ export function districtView(scene){
 export function plaza(scene){
   routeSurfaces(scene);
   const canvas=document.createElement('canvas');
-  canvas.height=canvas.width=512*cols;
+  // Meydanın merkezindeki rozet, tabela atlasından bağımsız bir kare dokudur.
+  const size=1024;
+  canvas.height=canvas.width=size;
   const ctx=canvas.getContext('2d');
-  ctx.translate(512,512);
+  ctx.translate(size/2,size/2);
   const ring=(r,w,color)=>{
     ctx.strokeStyle=color;ctx.lineWidth=w;
     ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
@@ -144,7 +146,7 @@ export function plaza(scene){
   const next=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>16)/65536;
   for(let i=0;i<46000;i++){
     ctx.fillStyle=i%3?'#16181a38':'#ffe7ca28';
-    const x=next()*1024-512,y=next()*1024-512;
+    const x=next()*size-size/2,y=next()*size-size/2;
     if(x*x+y*y<350**2)ctx.fillRect(x,y,1+next()*6,1+next()*3);
   }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;

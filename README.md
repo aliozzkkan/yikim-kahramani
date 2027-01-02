@@ -2,13 +2,13 @@
 
 Taksim Meydanı, İstiklal Caddesi veya Kül Meydanı’nda yedi kahramandan birini seç ve altı rakibe karşı hayatta kal. Dükkânlardan geç, üst katlardan saldır ve çöken binadan zamanında çık. Şehir modlarında Hollywood, İstanbul ve Manhattan’ı keşfedebilir, çevrimiçi odalarda dokuz oyuncuyla daha karşılaşabilirsin.
 
-[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=190) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
+[Tarayıcıda oyna](https://aliozzkkan.github.io/yikim-kahramani/?v=191) · [Kahramanlar](#kahramanlar) · [Kontroller](#kontroller) · [Testler](#testler)
 
-[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=vega&isik=day&v=182) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
+[**Test sahasında antrenman yap**](https://aliozzkkan.github.io/yikim-kahramani/?mod=antrenman&hero=volta&v=182) · [**Kül Meydanı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=kul&hero=vega&isik=day&v=191) · [v164 Blender kadrosu, yıkım ve denge](docs/kadro.md) · [v163 Solar ve uçuş animasyonları](docs/solar.md) · [v162 Titan ve kat kat yıkım](docs/titan.md) · [v161 güçler, araç tutuşu ve denge](docs/yetenekler.md) · [10 fazlık geliştirme raporu](docs/mahalle.md)
 
 **v190 · Solar ile beton ve donatı kesimi**
 
-[**Yıkım Laboratuvarı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=solar&v=190) · [**Kül Meydanı’nda DURU’yu dene**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&hero=solar&v=190) · [10 faz, yakın plan görüntüler ve ölçümler](docs/v190.md)
+[**Yıkım Laboratuvarı’nda oyna**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=lab&hero=solar&v=190) · [**Kül Meydanı’nda DURU’yu dene**](https://aliozzkkan.github.io/yikim-kahramani/?mod=mahalle&harita=kul&hero=solar&v=191) · [10 faz, yakın plan görüntüler ve ölçümler](docs/v190.md)
 
 **7 · Kolon** veya **9 · Kiriş** seç. **F** ile çizginin bir ucunu yaklaşık yarım saniye ısıt. Beton açıldığında demiri takip et. Lazer çekilince çelik soğur. Yeniden ısıtınca yük altındaki demir incelip kopar. Telefonda **Lazer** düğmesini kullan.
 
